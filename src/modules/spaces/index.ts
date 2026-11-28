@@ -3,4 +3,4 @@ export { useSpaces } from './lib/useSpaces';
 export { useSpacesBoot } from './lib/useSpacesBoot';
 export { useToolsContext } from './lib/useToolsContext';
 export { bridgeSpaceEvents, editSpace, useSavedSpaces } from './spaceEvents';
-export { type SpaceStatusLook, SpacesView } from './SpacesView';
+export { spaceInitial, type SpaceStatusLook, SpacesView } from './SpacesView';

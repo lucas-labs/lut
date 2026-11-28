@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Kbd } from '@/components/ui/kbd';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useElementWidth } from '@/lib/useElementWidth';
 import { useRovingFocus } from '@/lib/useRovingFocus';
 import { cn } from '@/lib/utils';
 import {
@@ -42,6 +43,8 @@ type Props = {
   orientation: TabNavigatorLayout;
   /** The column's heading: the active space's name. */
   heading?: string;
+  /** The heading on a column too narrow for it (`ICON_ONLY_WIDTH`): the space's initial. */
+  headingMark?: string;
   /** Narrow window: shorter titles in the strip. */
   narrow?: boolean;
   /** The strip's `data-tauri-drag-region` value: "false" while the window is full screen. */
@@ -51,6 +54,9 @@ type Props = {
 
 /** Why a private terminal's tab carries the incognito icon. */
 const PRIVATE_TAB_HINT = "This terminal isn't saved in the Space, so it won't come back after a restart.";
+
+/** At this width or less the column shows each tab by its icon alone, its name in a tooltip. */
+const ICON_ONLY_WIDTH = 70;
 
 const HIDDEN_SCROLLBAR = '[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
 
@@ -63,7 +69,16 @@ export function tabMark(index: number): string {
  * The tabs of the active space, per the E11-02 design: a strip (horizontal) or a column (vertical); or, on the compact
  * sidebar (E27-02), a column of buttons with the tabs' numbers.
  */
-export function TabNavigator({ items, actions, orientation, heading, narrow, dragRegion = '', newTabMenu }: Props) {
+export function TabNavigator({
+  items,
+  actions,
+  orientation,
+  heading,
+  headingMark,
+  narrow,
+  dragRegion = '',
+  newTabMenu,
+}: Props) {
   // The compact buttons are a column: they take the column's keys, drag and drop mark.
   const vertical = orientation !== 'horizontal';
   const rail = orientation === 'compact';
@@ -76,6 +91,10 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
   // the focus to the tab's content, so the arrows must not select or the keys would land in the terminal.
   // The column's and the compact list's background, below the tabs, drags the window.
   const backgroundDrag = useDragRegion();
+  // A column too narrow for the names: each tab is its icon, named by a tooltip as the compact buttons are.
+  const [columnRef, columnWidth] = useElementWidth<HTMLElement>();
+  const iconOnly = vertical && !rail && columnWidth !== null && columnWidth <= ICON_ONLY_WIDTH;
+  const tipped = rail || iconOnly;
   const roving = useRovingFocus(
     items.map((t) => t.id),
     activeId ?? null,
@@ -168,7 +187,8 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
         )
       : vertical
         ? cn(
-            'group/vt flex h-8 w-full min-w-0 shrink-0 items-center gap-2 rounded-md px-2.5 text-left text-sm text-foreground outline-none',
+            'group/vt relative flex h-8 w-full min-w-0 shrink-0 items-center gap-2 rounded-md text-left text-sm text-foreground outline-none',
+            iconOnly ? 'justify-center' : 'px-2.5',
             'hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring',
             // The active tab is ringed and the others' names are dimmed, so it stands out among coloured tabs.
             t.active ? 'bg-accent' : 'opacity-70 hover:opacity-100',
@@ -203,7 +223,7 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
 
     // While renaming, the cell is not the tab button: an <input> inside a <button> is invalid HTML, and WebKit
     // blocks focus and selection in it. A compact button has no room for it: its field opens beside it (below).
-    if (editingId === t.id && t.renamable && !rail) {
+    if (editingId === t.id && t.renamable && !tipped) {
       return (
         <Fragment key={t.id}>
           {showGap(i) && <DropIndicator vertical={vertical} />}
@@ -230,7 +250,7 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
         aria-selected={t.active}
         // The compact button's current state (the `rail` button variant) and its name, which shows as a number.
         aria-current={rail && t.active ? 'true' : undefined}
-        aria-label={rail ? (t.dirty ? `${t.title}, unsaved changes` : t.title) : undefined}
+        aria-label={tipped ? (t.dirty ? `${t.title}, unsaved changes` : t.title) : undefined}
         {...roving.item(t.id)}
         onKeyDown={(e) => {
           roving.item(t.id).onKeyDown(e);
@@ -238,7 +258,7 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
         }}
         data-tab-id={t.id}
         {...cellProps(t)}
-        title={t.private && !rail ? PRIVATE_TAB_HINT : undefined}
+        title={t.private && !tipped ? PRIVATE_TAB_HINT : undefined}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           if ((e.target as HTMLElement).closest('[data-no-drag]')) return;
@@ -295,6 +315,14 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
             {/* The agent's state, on the button's corner (E27-03). */}
             <TabStatus id={t.id} as="dot" />
           </>
+        ) : iconOnly ? (
+          <>
+            <TabIcon id={t.id} menu />
+            <span aria-live="polite" className="sr-only">
+              <TabStatus id={t.id} />
+            </span>
+            <TabStatus id={t.id} as="dot" />
+          </>
         ) : (
           <>
             <TabIcon id={t.id} menu />
@@ -316,7 +344,7 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
     const menu = (
       <ContextMenu open={menuId === t.id} onOpenChange={(open) => setMenuId(open ? t.id : null)}>
         <ContextMenuTrigger asChild>
-          {rail ? (
+          {tipped ? (
             // The rename field (below) opens beside the button, and its tooltip names it.
             <PopoverAnchor asChild>
               <TooltipTrigger asChild>{tab}</TooltipTrigger>
@@ -366,7 +394,7 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
     return (
       <Fragment key={t.id}>
         {showGap(i) && <DropIndicator vertical={vertical} />}
-        {rail ? (
+        {tipped ? (
           <Popover
             open={editingId === t.id}
             onOpenChange={(open) => {
@@ -445,13 +473,19 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
 
   if (vertical) {
     return (
-      <nav aria-label="Tabs" className="flex h-full min-h-0 w-full flex-col">
+      <nav ref={columnRef} aria-label="Tabs" className="flex h-full min-h-0 w-full flex-col">
         {/* `deep`: the heading drags the window too, the + stays a button. */}
         <div
           data-tauri-drag-region={backgroundDrag === '' ? 'deep' : 'false'}
-          className="flex h-[30px] shrink-0 items-center gap-2 pr-1.5 pl-[18px]"
+          className={cn('flex h-[30px] shrink-0 items-center gap-2', iconOnly ? 'px-1' : 'pr-1.5 pl-[18px]')}
         >
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{heading}</span>
+          {iconOnly ? (
+            <span title={heading} className="flex-1 text-center text-xs font-semibold text-muted-foreground">
+              {headingMark ?? heading}
+            </span>
+          ) : (
+            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{heading}</span>
+          )}
           {newTabButton}
         </div>
         <div
