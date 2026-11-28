@@ -8,7 +8,7 @@ import { dragRegion, DragRegionProvider, getLaunchDir, IS_MAC, useWindowFullScre
 import { useProfilesLoadNotice, useShellTitlePolicy } from '@/modules/profiles';
 import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import { usePreferencesStore } from '@/modules/settings/preferences';
-import { CompactRail, CompactViewButtons } from '@/modules/sidebar';
+import { CompactRail, CompactViewButtons, sidebarMinWidth } from '@/modules/sidebar';
 import { SpacesView, useSpaces, useToolsContext } from '@/modules/spaces';
 import { type NewTabMenuActions, TabNavigator, useTabs, useWindowTitle } from '@/modules/tabs';
 import { canAddPane, findLeafCwd } from '@/modules/terminal';
@@ -271,6 +271,7 @@ export default function App() {
             sidebarRef={panels.sidebarRef}
             sidebarInitialWidth={sidebarHidden ? 0 : panels.sidebarWidthRef.current}
             sidebarWidth={panels.sidebarWidthRef.current}
+            sidebarMinWidth={sidebarMinWidth(panels.sidebarView)}
             onSidebarLayout={panels.persistSidebarWidth}
             onSidebarHiddenChange={panels.persistSidebarHidden}
             sidebar={

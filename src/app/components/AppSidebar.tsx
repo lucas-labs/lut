@@ -1,6 +1,7 @@
+import { useElementWidth } from '@/lib/useElementWidth';
 import { FileExplorer } from '@/modules/explorer';
 import { useNavigationStore } from '@/modules/navigation';
-import { SidebarRail } from '@/modules/sidebar';
+import { sidebarFit,SidebarRail } from '@/modules/sidebar';
 import { GitPanel } from '@/modules/source-control';
 import { SpacesView } from '@/modules/spaces';
 import type { Tab } from '@/modules/tabs';
@@ -11,6 +12,7 @@ import type { useAppSourceControl } from '../hooks/useAppSourceControl';
 import type { useSidePanels } from '../hooks/useSidePanels';
 import type { useWorkspaceCoordinator } from '../hooks/useWorkspaceCoordinator';
 import { explorerFilePath } from '../lib/activeFilePath';
+import { SpaceAgentStatus } from '../tabPresenters';
 
 /** The navigation store's current state, for callbacks that must not close over a render's. */
 const nav = () => useNavigationStore.getState();
@@ -66,13 +68,18 @@ export function AppSidebar({
   }, []);
 
   const canReplaceExplorerPath = useCallback((path: string) => !hasOpenPathTab(nav().tabs, path), []);
+  // Narrowed below its views' width (the Spaces view goes down to the rail's), the sidebar lays out step by step.
+  const [rootRef, width] = useElementWidth<HTMLDivElement>();
+  const fit = sidebarFit(width ?? Number.POSITIVE_INFINITY);
 
   return (
-    <div className="h-full min-h-0">
+    <div ref={rootRef} className="h-full min-h-0">
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <div key={sidebarView} className="min-h-0 flex-1 lut-panel-in">
           {sidebarView === 'spaces' ? (
             <SpacesView
+              narrow={fit.spacesCompact}
+              Status={SpaceAgentStatus}
               tabs={tabs}
               onNewSpace={() => void workspace.newSpace()}
               onDeleteSpace={workspace.deleteSpace}
@@ -114,6 +121,7 @@ export function AppSidebar({
         </div>
         {compact ? null : (
           <SidebarRail
+            layout={fit.switcher}
             activeView={sidebarView}
             onSelectView={persistSidebarView}
             changedCount={git.sourceControl.changedCount}

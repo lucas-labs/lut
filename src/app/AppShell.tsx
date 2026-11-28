@@ -5,7 +5,6 @@ import { IS_MAC } from '@/modules/platform';
 import {
   COMPACT_RAIL_WIDTH,
   SIDEBAR_MAX_WIDTH,
-  SIDEBAR_MIN_WIDTH,
   SidebarHeaderRow,
   type SidebarTrafficLights,
   useEdgeDrag,
@@ -113,6 +112,8 @@ type Props = {
   sidebarInitialWidth: number;
   /** The sidebar's stored width in px, hidden or not: the views open at it beside the rail. */
   sidebarWidth: number;
+  /** How narrow the sidebar can be on its current view (`sidebarMinWidth`). */
+  sidebarMinWidth: number;
   onSidebarLayout: (width: number, isUserInteraction: boolean) => void;
   /** The sidebar, or in compact mode the rail, hiding or showing. */
   onSidebarHiddenChange: (hidden: boolean) => void;
@@ -146,6 +147,7 @@ export function AppShell({
   sidebarRef,
   sidebarInitialWidth,
   sidebarWidth,
+  sidebarMinWidth,
   onSidebarLayout,
   onSidebarHiddenChange,
   workspace,
@@ -252,7 +254,7 @@ export function AppShell({
               id="sidebar"
               panelRef={sidebarRef}
               defaultSize={`${sidebarMountWidth}px`}
-              minSize={`${SIDEBAR_MIN_WIDTH}px`}
+              minSize={`${sidebarMinWidth}px`}
               maxSize={`${SIDEBAR_MAX_WIDTH}px`}
               collapsible
               collapsedSize={0}

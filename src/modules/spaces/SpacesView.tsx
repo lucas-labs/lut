@@ -41,6 +41,8 @@ type Props = {
    * heading and over a +. The same menu (less Expand, as no space lists its tabs), rename and drag.
    */
   compact?: boolean;
+  /** The full sidebar narrowed to about the rail's width: the Spaces show as the compact sidebar's buttons. */
+  narrow?: boolean;
   /** A compact button's live state (its agents', E27-03): a dot on the button and words in its tooltip. */
   Status?: ComponentType<{ tabs: Tab[]; as: SpaceStatusLook }>;
 };
@@ -99,9 +101,12 @@ export function SpacesView({
   onMoveTabToSpace,
   onReorderTab,
   onReorderSpaces,
-  compact = false,
+  compact: onRail = false,
+  narrow = false,
   Status,
 }: Props) {
+  // A narrowed sidebar draws the Spaces as the rail does.
+  const compact = onRail || narrow;
   const allowsShellTitle = useShellTitlePolicy();
   const spaces = useSpaces((s) => s.spaces);
   const activeId = useSpaces((s) => s.activeId);
@@ -301,7 +306,7 @@ export function SpacesView({
 
   // The compact sidebar's spaces: the buttons scroll on their own above the +.
   if (compact) {
-    return (
+    const buttons = (
       <div data-tauri-drag-region={dragRegion} className="flex min-h-0 flex-col items-center gap-1">
         <fieldset
           {...roving.group}
@@ -334,6 +339,14 @@ export function SpacesView({
           </TooltipContent>
         </Tooltip>
         {dragOverlay}
+      </div>
+    );
+    // In the narrowed sidebar they keep the rail's room above and below them.
+    return onRail ? (
+      buttons
+    ) : (
+      <div data-tauri-drag-region={dragRegion} className="flex h-full min-h-0 flex-col items-center py-2">
+        {buttons}
       </div>
     );
   }

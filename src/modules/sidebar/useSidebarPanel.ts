@@ -1,10 +1,9 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import type { PanelImperativeHandle } from 'react-resizable-panels';
+import { SIDEBAR_FLOOR_WIDTH, SIDEBAR_MAX_WIDTH, sidebarMinWidth } from './sidebarWidth';
 import type { SidebarViewId } from './types';
 
 const SIDEBAR_DEFAULT_WIDTH = 260;
-export const SIDEBAR_MIN_WIDTH = 220;
-export const SIDEBAR_MAX_WIDTH = 480;
 const SIDEBAR_WIDTH_STORAGE_KEY = 'lut.sidebar.width';
 const SIDEBAR_VIEW_STORAGE_KEY = 'lut.sidebar.view';
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'lut.sidebar.collapsed';
@@ -14,7 +13,7 @@ export function shouldPersistSidebarWidth(width: number, isUserInteraction: bool
 }
 
 function clampSidebarWidth(width: number): number {
-  return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, Math.round(width)));
+  return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_FLOOR_WIDTH, Math.round(width)));
 }
 
 function readSidebarWidth(): number {
@@ -78,10 +77,14 @@ const isOpen = (panel: PanelImperativeHandle | null) =>
  */
 export function useSidebarPanel(explorerRef: RefObject<FocusableExplorer | null>, compact = false) {
   const sidebarRef = useRef<PanelImperativeHandle | null>(null);
-  const sidebarWidthRef = useRef(readSidebarWidth());
+  const [sidebarView, setSidebarViewState] = useState<SidebarViewId>(readSidebarView);
+  // A width saved on the Spaces view can be narrower than the view lut starts on allows.
+  const [initialWidth] = useState(() =>
+    Math.max(readSidebarWidth(), sidebarMinWidth(readSidebarView())),
+  );
+  const sidebarWidthRef = useRef(initialWidth);
   const sidebarWidthWriteTimerRef = useRef(0);
   const explorerReturnFocusRef = useRef<HTMLElement | null>(null);
-  const [sidebarView, setSidebarViewState] = useState<SidebarViewId>(readSidebarView);
   const [initialSidebarHidden] = useState(readSidebarHidden);
   const hiddenRef = useRef(initialSidebarHidden);
   const [sidebarHidden, setSidebarHidden] = useState(initialSidebarHidden);
@@ -99,7 +102,19 @@ export function useSidebarPanel(explorerRef: RefObject<FocusableExplorer | null>
   // refreshes).
   const sidebarCollapsed = compact ? !compactViewsShown : sidebarHidden;
 
+  /**
+   * Switches the view. A view that needs more room than the sidebar has (Files or Git after a narrow Spaces view)
+   * widens it to its minimum first; the user narrows only the Spaces view below that.
+   */
   const persistSidebarView = useCallback((view: SidebarViewId) => {
+    const min = sidebarMinWidth(view);
+    const panel = sidebarRef.current;
+    const width = panel ? panel.getSize().inPixels : 0;
+    if (width > 0 && width < min) panel?.resize(`${min}px`);
+    if (sidebarWidthRef.current < min) {
+      sidebarWidthRef.current = min;
+      storeSidebarItem(SIDEBAR_WIDTH_STORAGE_KEY, String(min));
+    }
     setSidebarViewState(view);
     storeSidebarItem(SIDEBAR_VIEW_STORAGE_KEY, view);
   }, []);
