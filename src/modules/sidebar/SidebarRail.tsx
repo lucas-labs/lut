@@ -1,6 +1,6 @@
 import { useRovingFocus } from '@/lib/useRovingFocus';
 import { cn } from '@/lib/utils';
-import { DashboardIcon, FolderIcon, GitBranchIcon, type LutIconComponent } from '@lut/lut-icons';
+import { FolderIcon, GitBranchIcon, type LutIconComponent, SpacesIcon } from '@lut/lut-icons';
 import type { SidebarViewId } from './types';
 
 type RailItem = {
@@ -19,7 +19,7 @@ type Props = {
 /** The sidebar's view switcher, at its bottom (E11-02 design). */
 export function SidebarRail({ activeView, onSelectView, changedCount }: Props) {
   const items: RailItem[] = [
-    { id: 'spaces', label: 'Spaces', icon: DashboardIcon },
+    { id: 'spaces', label: 'Spaces', icon: SpacesIcon },
     { id: 'explorer', label: 'Files', icon: FolderIcon },
     { id: 'source-control', label: 'Git', icon: GitBranchIcon, badge: changedCount },
   ];

@@ -12,6 +12,7 @@ import {
   LayersIcon,
   type LutIconComponent,
   OptionsIcon,
+  SpacesIcon,
   TerminalIcon,
   ThemesIcon,
 } from '@lut/lut-icons';
@@ -24,6 +25,7 @@ import { EditorSection } from './sections/EditorSection';
 import { GeneralSection } from './sections/GeneralSection';
 import { ProfilesSection } from './sections/ProfilesSection';
 import { ShortcutsSection } from './sections/ShortcutsSection';
+import { SpacesSection } from './sections/SpacesSection';
 import { TerminalSection } from './sections/TerminalSection';
 import { ThemesSection } from './sections/ThemesSection';
 
@@ -38,6 +40,7 @@ const TABS: {
   { id: 'general', label: 'General', icon: OptionsIcon, component: GeneralSection },
   { id: 'terminal', label: 'Terminal', icon: TerminalIcon, component: TerminalSection },
   { id: 'profiles', label: 'Profiles', icon: LayersIcon, component: ProfilesSection, wide: true },
+  { id: 'spaces', label: 'Spaces', icon: SpacesIcon, component: SpacesSection, wide: true },
   { id: 'editor', label: 'Editor', icon: FileEditIcon, component: EditorSection },
   { id: 'themes', label: 'Themes', icon: ThemesIcon, component: ThemesSection },
   { id: 'shortcuts', label: 'Shortcuts', icon: KeyboardIcon, component: ShortcutsSection },
@@ -49,13 +52,20 @@ function toTab(id: string | null): SettingsTab {
   return TABS.find((t) => t.id === id)?.id ?? 'general';
 }
 
-function readInitialTab(): SettingsTab {
-  if (typeof window === 'undefined') return 'general';
-  return toTab(new URL(window.location.href).searchParams.get('tab'));
+/** Where the main window opened Settings: a section, and an item in it (`open_settings_window`). */
+type SettingsTarget = { tab: string; item: string | null };
+
+function readInitialTarget(): { tab: SettingsTab; item?: string } {
+  if (typeof window === 'undefined') return { tab: 'general' };
+  const params = new URL(window.location.href).searchParams;
+  return { tab: toTab(params.get('tab')), item: params.get('item') ?? undefined };
 }
 
 export function SettingsApp() {
-  const [active, setActive] = useState<SettingsTab>(readInitialTab);
+  const [initial] = useState(readInitialTarget);
+  const [active, setActive] = useState<SettingsTab>(initial.tab);
+  // The item a deep link asked for, kept with its section so leaving the section and coming back keeps the choice.
+  const [linked, setLinked] = useState(initial);
   const init = usePreferencesStore((s) => s.init);
 
   useEffect(() => {
@@ -63,9 +73,11 @@ export function SettingsApp() {
   }, [init]);
 
   useEffect(() => {
-    const unlistenPromise = getCurrentWebviewWindow().listen<string>('lut:settings-tab', (e) =>
-      setActive(toTab(e.payload)),
-    );
+    const unlistenPromise = getCurrentWebviewWindow().listen<SettingsTarget>('lut:settings-tab', (e) => {
+      const tab = toTab(e.payload.tab);
+      setActive(tab);
+      setLinked({ tab, item: e.payload.item ?? undefined });
+    });
     return () => {
       void unlistenPromise.then((un) => un());
     };
@@ -122,7 +134,7 @@ export function SettingsApp() {
               value={id}
               className={cn('mx-auto w-full focus-visible:outline-none', wide ? 'max-w-205' : 'max-w-170')}
             >
-              <Section openTab={setActive} />
+              <Section openTab={setActive} item={id === linked.tab ? linked.item : undefined} />
             </TabsPrimitive.Content>
           ))}
         </div>

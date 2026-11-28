@@ -1,5 +1,5 @@
 import { DEFAULT_SPACE_ID, useNavigationStore } from '@/modules/navigation';
-import { useSpacePersistence, useSpaces, useSpacesBoot } from '@/modules/spaces';
+import { bridgeSpaceEvents, useSpacePersistence, useSpaces, useSpacesBoot } from '@/modules/spaces';
 import { useCallback, useEffect, useRef } from 'react';
 import { useHostDirs } from './useHostDirs';
 
@@ -35,6 +35,9 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     activeSpaceId: activeSpaceId ?? DEFAULT_SPACE_ID,
     enabled: spacesHydrated,
   });
+
+  // Settings › Spaces reads and edits the Spaces through this window (E18-02).
+  useEffect(() => bridgeSpaceEvents(), []);
 
   const prevSpaceRef = useRef(activeSpaceId);
   useEffect(() => {

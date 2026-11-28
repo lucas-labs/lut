@@ -75,10 +75,10 @@ Sizes count non-test `.ts`/`.tsx` files; tests are the `*.test.*` files in the m
 | `navigation`      | The tab model (E08): the navigation store with tabs, panes, spaces of tabs and MRU, its planners, tab titles and icons, the navigator types.                                                                   | 12    | 1 519  | 17    |
 | `profiles`        | Terminal profiles (E14, E15): the list store read from native, the shell-title policy, each profile's appearance and close behaviour, the profile menu items, built-in and image icons, the load-error notice. | 10    | 801    | 7     |
 | `git-history`     | Commit log pane.                                                                                                                                                                                               | 7     | 1 364  | 3     |
-| `spaces`          | Spaces (workspace groups): store, persistence, boot, overview; each Space's root and the tools' context (ADR-009).                                                                                             | 13    | 1 401  | 3     |
+| `spaces`          | Spaces (workspace groups): store, persistence, boot, overview; each Space's root and the tools' context (ADR-009); the events Settings › Spaces edits them through.                                            | 14    | 1 512  | 3     |
 | `markdown`        | Markdown preview tabs.                                                                                                                                                                                         | 12    | 1 094  | 5     |
 | `tabs`            | Tab navigator (strip and column) and its tab menu with the colour row, new-tab menu, Ctrl+Tab switcher, tab column state, window title; `useTabs` seeds the launch tab.                                        | 10    | 867    | 5     |
-| `settings`        | Settings persistence (`store.ts`, `LazyStore`), preferences store, `openSettingsWindow`.                                                                                                                       | 3     | 830    | 8     |
+| `settings`        | Settings persistence (`store.ts`, `LazyStore`), preferences store, `openSettingsWindow`.                                                                                                                       | 3     | 831    | 8     |
 | `header`          | Title bar, cwd breadcrumb and inline search.                                                                                                                                                                   | 6     | 765    | 2     |
 | `shortcuts`       | Shortcut registry, per-OS defaults, resolver, the global `keydown` handler.                                                                                                                                    | 8     | 732    | 5     |
 | `control`         | Control bridge to the CLI (`useControlBridge`); `agents.ts` and most of `lib/` are a staged agent-event API not yet wired.                                                                                     | 8     | 576    | 6     |
@@ -168,8 +168,8 @@ for `app/hooks/useAppCloseGuard.ts`, `onWindowResized` for `components/WindowCon
 
 1. Handles the `__lut_notify <agent> <event>` argv subcommand (Windows agent hooks), resolves the launch target
    (directory or files from argv) and snapshots the launch cwd (`workspace::init_launch_cwd`).
-2. **Plugins:** clipboard-manager, window-state (without `VISIBLE`), store, os, notification, log (Info),
-   opener; on macOS also the app menu (`modules/app_menu.rs`).
+2. **Plugins:** clipboard-manager, window-state (without `VISIBLE`), store, os, notification, dialog (the folder
+   picker of a Space's root), log (Info), updater, opener; on macOS also the app menu (`modules/app_menu.rs`).
 3. **URI schemes:** `lut-pty` → `pty::stream_protocol` (terminal output, see [Channels](#channels-and-uri-schemes)),
    `asset` → `fs::assets::serve`.
 4. **Page load** (`Started`): revokes the webview's asset grants, resets its PTY streams and
@@ -416,7 +416,7 @@ reducer; E20-08 and E20-10 the hooks manager. `agent_hooks_status` and `agent_en
 | Event                       | Emitted by                                                                     | Listened in                                                                                                              |
 | --------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | `lut:open-file`             | `lib.rs` (macOS Open With), to all windows                                     | `app/hooks/useLaunchFiles.ts`                                                                                            |
-| `lut:settings-tab`          | `lib.rs::open_settings_window`, to `settings`                                  | `settings/SettingsApp.tsx`                                                                                               |
+| `lut:settings-tab`          | `lib.rs::open_settings_window`, to `settings`, with `{ tab, item }`            | `settings/SettingsApp.tsx`                                                                                               |
 | `lut:control-request`       | `modules/control.rs`, to `main` (CLI `identify` and `open`)                    | `modules/control/useControlBridge.ts`                                                                                    |
 | `lut:agent-signal`          | `modules/pty/session.rs` (OSC detection) and `modules/agent_events.rs` (hooks) | `modules/terminal/lib/agentActivity.ts`                                                                                  |
 | `lut:agent-event`           | `modules/agent_events.rs`, to the window that owns the pane                    | `modules/control/lib/agentEvents.ts`, not loaded by the app (see above)                                                  |
@@ -430,11 +430,12 @@ reducer; E20-08 and E20-10 the hooks manager. `agent_hooks_status` and `agent_en
 
 Emitted with `emit` from `@tauri-apps/api/event` so that the other window (main or settings) reloads its copy:
 
-| Event                         | Emitted and listened in         |
-| ----------------------------- | ------------------------------- |
-| `lut://prefs-changed`         | `modules/settings/store.ts`     |
-| `lut://custom-themes-changed` | `modules/theme/customThemes.ts` |
-| `lut://theme-edit`            | `modules/theme/themeFiles.ts`   |
+| Event                                                                                         | Emitted and listened in                                              |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `lut://prefs-changed`                                                                         | `modules/settings/store.ts`                                          |
+| `lut://custom-themes-changed`                                                                 | `modules/theme/customThemes.ts`                                      |
+| `lut://theme-edit`                                                                            | `modules/theme/themeFiles.ts`                                        |
+| `lut:spaces-request`, `lut:space-edit` (settings → main), `lut:spaces-list` (main → settings) | `modules/spaces/spaceEvents.ts`: main alone writes `lut-spaces.json` |
 
 ### Channels and URI schemes
 

@@ -12,9 +12,10 @@ import { type RovingItem, useRovingFocus } from '@/lib/useRovingFocus';
 import { cn } from '@/lib/utils';
 import { labelFor, type Tab, TabIcon } from '@/modules/navigation';
 import { useShellTitlePolicy } from '@/modules/profiles';
+import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import { useShortcutLabel } from '@/modules/shortcuts';
 import { SidebarViewHeader } from '@/modules/sidebar';
-import { ChevronIcon, DeleteIcon, GhostIcon, PencilIcon, PlusIcon, XIcon } from '@lut/lut-icons';
+import { ChevronIcon, DeleteIcon, GhostIcon, OptionsIcon, PencilIcon, PlusIcon, XIcon } from '@lut/lut-icons';
 import { type ComponentType, type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { InlineRename } from './components/InlineRename';
@@ -272,6 +273,7 @@ export function SpacesView({
       onCancelRename={() => setEditingId(null)}
       onDelete={() => onDeleteSpace(sp.id)}
       onNewTab={() => onNewTabInSpace(sp.id)}
+      onOpenSettings={() => openSpaceSettings(sp.id)}
       onJumpTab={onJumpTab}
       onCloseTab={onCloseTab}
     />
@@ -341,6 +343,12 @@ export function SpacesView({
   );
 }
 
+/** A saved Space opens on its own page in Settings › Spaces; the ephemeral one is set up in General. */
+function openSpaceSettings(id: string): void {
+  const opening = isEphemeralSpace(id) ? openSettingsWindow('general') : openSettingsWindow('spaces', id);
+  opening.catch((error: unknown) => console.error('[lut] failed to open the Space settings:', error));
+}
+
 type SpaceRowProps = {
   space: SpaceMeta;
   /** The compact sidebar's button (SpacesView's `compact`). */
@@ -367,6 +375,7 @@ type SpaceRowProps = {
   onCancelRename: () => void;
   onDelete: () => void;
   onNewTab: () => void;
+  onOpenSettings: () => void;
   onJumpTab: (id: number) => void;
   onCloseTab: (id: number) => void;
 };
@@ -395,6 +404,7 @@ function SpaceRow({
   onCancelRename,
   onDelete,
   onNewTab,
+  onOpenSettings,
   onJumpTab,
   onCloseTab,
 }: SpaceRowProps) {
@@ -516,6 +526,10 @@ function SpaceRow({
         <ContextMenuItem onSelect={onNewTab}>
           <PlusIcon size="sm" />
           <span className="flex-1">New tab</span>
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={onOpenSettings}>
+          <OptionsIcon size="sm" />
+          <span className="flex-1">Space settings…</span>
         </ContextMenuItem>
         {canDelete && (
           <>

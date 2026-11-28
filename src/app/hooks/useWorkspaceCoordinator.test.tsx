@@ -19,6 +19,7 @@ vi.mock('@/modules/spaces/lib/store', () => ({
 vi.mock('@/modules/spaces', async () => ({
   useSpaces: (await import('@/modules/spaces/lib/useSpaces')).useSpaces,
   useSpacesBoot: () => {},
+  bridgeSpaceEvents: () => () => {},
   useSpacePersistence: () => {},
 }));
 vi.mock('./useHostDirs', () => ({

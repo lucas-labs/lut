@@ -18,6 +18,8 @@ vi.mock('./lib/store', async (importOriginal) => ({
   saveState: vi.fn(async () => {}),
   deleteSpaceData: vi.fn(async () => {}),
 }));
+const openSettingsWindow = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@/modules/settings/openSettingsWindow', () => ({ openSettingsWindow }));
 
 let root: Root;
 let host: HTMLElement;
@@ -194,6 +196,16 @@ describe('SpacesView', () => {
     expect(row('b')?.querySelector('input')).not.toBeNull();
   });
 
+  it('opens a saved Space in Settings › Spaces, and the ephemeral one in General (E18-02)', async () => {
+    await render();
+    await openMenu('b');
+    await chooseItem('Space settings…');
+    expect(openSettingsWindow).toHaveBeenCalledWith('spaces', 'b');
+    await openMenu(EPHEMERAL_SPACE_ID);
+    await chooseItem('Space settings…');
+    expect(openSettingsWindow).toHaveBeenLastCalledWith('general');
+  });
+
   it('returns focus to the row when the menu closes, but not after Rename', async () => {
     await render();
     // Opened from the keyboard: the focused row is where the menu returns focus.
@@ -261,7 +273,12 @@ describe('SpacesView on the compact sidebar (E27-01)', () => {
   it("offers the Spaces view's menu, less Expand", async () => {
     await render(tabsInB(), true);
     await openMenu('b');
-    expect(menuItems().map((el) => el.textContent)).toEqual(['Rename space', 'New tab', 'Delete space']);
+    expect(menuItems().map((el) => el.textContent)).toEqual([
+      'Rename space',
+      'New tab',
+      'Space settings…',
+      'Delete space',
+    ]);
     await chooseItem('New tab');
     expect(props.onNewTabInSpace).toHaveBeenCalledWith('b');
   });

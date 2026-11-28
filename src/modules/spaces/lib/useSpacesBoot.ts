@@ -43,8 +43,11 @@ function restoreTabs(
   });
 }
 
-async function authorizeCwds(tabs: Tab[]): Promise<void> {
-  await Promise.allSettled(uniqueCwds(tabs).map((cwd) => workspaceNative.workspaceAuthorize(cwd)));
+/** The restored tabs' folders and the Spaces' roots: terminals open there, and the Files view writes there. */
+async function authorizeDirs(tabs: Tab[], spaces: SpaceMeta[]): Promise<void> {
+  const roots = spaces.flatMap((s) => (s.root ? [s.root] : []));
+  const dirs = new Set([...uniqueCwds(tabs), ...roots]);
+  await Promise.allSettled([...dirs].map((dir) => workspaceNative.workspaceAuthorize(dir)));
 }
 
 /** Each saved Space's active tab index, so saving keeps it for Spaces not opened this session. */
@@ -79,7 +82,7 @@ export async function bootSpaces({ launchCwd, home }: Omit<Params, 'ready'>): Pr
       setActiveSpaceForNewTabs(EPHEMERAL_SPACE_ID);
       const tab = freshTerminalTab(EPHEMERAL_SPACE_ID, root, allocId);
       const restored = [tab, ...restoreTabs(saved, states, allocId)];
-      await authorizeCwds(restored);
+      await authorizeDirs(restored, saved);
       useSpaces.getState().hydrate(spaces, EPHEMERAL_SPACE_ID, activeIndexes(states));
       replaceTabs(restored, tab.id);
       return;
@@ -114,7 +117,7 @@ export async function bootSpaces({ launchCwd, home }: Omit<Params, 'ready'>): Pr
       restored.push(freshTerminalTab(active, cwd, allocId));
     }
 
-    await authorizeCwds(restored);
+    await authorizeDirs(restored, spaces);
     useSpaces.getState().hydrate(spaces, active, activeIndexes(states));
 
     const inActive = restored.filter((t) => t.spaceId === active);
