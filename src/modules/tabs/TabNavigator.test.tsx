@@ -103,6 +103,18 @@ describe('TabNavigator', () => {
     expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual(list.map((t) => String(t.active)));
   });
 
+  it('shrinks the tabs of a full strip to their icon, the active one keeping some title, cutting titles not boxes', async () => {
+    await render();
+    for (const tab of tabs()) {
+      expect(tab.classList.contains('shrink')).toBe(true);
+      const active = tab.getAttribute('aria-selected') === 'true';
+      expect(tab.style.minWidth).toBe(active ? '64px' : '44px');
+      expect(tab.classList.contains('shrink-0')).toBe(false);
+      const title = [...tab.querySelectorAll('span')].find((el) => el.classList.contains('truncate'));
+      expect(title?.classList.contains('min-w-0')).toBe(true);
+    }
+  });
+
   it('has no close button on the tabs', async () => {
     await render();
     expect(host.querySelector('[aria-label="Close tab"]')).toBeNull();

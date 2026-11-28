@@ -1,4 +1,4 @@
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -25,6 +25,7 @@ import { ShortcutKeys, useShortcutLabel } from '@/modules/shortcuts';
 import { ColorMenu, colorTint } from '@/modules/theme';
 import { CancelCircleIcon, ChevronIcon, PencilIcon, XIcon } from '@lut/lut-icons';
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { TAB_AREA_MIN_WIDTH, TAB_GAP, tabMinWidth, useVisibleTabs } from './lib/useVisibleTabs';
 import { NewTabMenu, type NewTabMenuActions } from './NewTabMenu';
 
 /**
@@ -70,6 +71,7 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
   const closeHint = useShortcutLabel('tab.close');
   const jumpHint = useShortcutLabel('tab.selectByIndex');
   const scrollRef = useRef<HTMLDivElement>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
   // One Tab stop on the active tab; the arrow keys move the focus, Enter or Space selects (E27-13). Selecting gives
   // the focus to the tab's content, so the arrows must not select or the keys would land in the terminal.
   // The column's and the compact list's background, below the tabs, drags the window.
@@ -107,14 +109,35 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
   /** Pointer position along the navigator: x for the strip, y for the rail. */
   const along = (e: { clientX: number; clientY: number }) => (vertical ? e.clientY : e.clientX);
 
+  // The strip shows whole tabs only: those that fit, with arrows when they don't all (the column scrolls natively).
+  const shown = useVisibleTabs(areaRef, items, activeId, !vertical);
+  const firstShown = shown.range?.start ?? 0;
+  const isShown = (i: number) => !shown.range || (i >= shown.range.start && i < shown.range.end);
+  // A tab the arrow keys reached past the shown ones: focused once it shows.
+  const focusOnShow = useRef<number | null>(null);
+  useEffect(() => {
+    const id = focusOnShow.current;
+    if (id === null || !shown.range || !isShown(items.findIndex((t) => t.id === id))) return;
+    focusOnShow.current = null;
+    scrollRef.current?.querySelector<HTMLElement>(`[data-tab-id="${id}"]`)?.focus();
+  });
+
+  // The arrow keys past the shown tabs bring the next one into sight; the focus follows it once it shows.
+  const revealByKey = (key: string, index: number) => {
+    const to = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: items.length - 1 }[key];
+    if (to === undefined || to < 0 || to >= items.length || isShown(to)) return;
+    focusOnShow.current = items[to].id;
+    shown.reveal(items[to].id);
+  };
+
   const gapAt = (position: number) => {
     const els = Array.from(scrollRef.current?.querySelectorAll<HTMLElement>('[data-tab-id]') ?? []);
     for (let i = 0; i < els.length; i++) {
       const r = els[i].getBoundingClientRect();
       const middle = vertical ? r.top + r.height / 2 : r.left + r.width / 2;
-      if (position < middle) return i;
+      if (position < middle) return firstShown + i;
     }
-    return els.length;
+    return firstShown + els.length;
   };
 
   const endDrag = (currentTarget: HTMLElement) => {
@@ -126,25 +149,12 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
     setPageTextSelection(true);
   };
 
-  // Horizontal wheel scroll without holding shift (the rail scrolls natively).
+  // Keep the active tab visible after selection / open, in the column and the rail.
   useEffect(() => {
-    const el = scrollRef.current;
-    if (!el || vertical) return;
-    const onWheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-      if (el.scrollWidth <= el.clientWidth) return;
-      e.preventDefault();
-      el.scrollLeft += e.deltaY;
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, [vertical]);
-
-  // Keep the active tab visible after selection / open.
-  useEffect(() => {
+    if (!vertical) return;
     const active = scrollRef.current?.querySelector<HTMLElement>(`[data-tab-id="${activeId}"]`);
     active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [activeId]);
+  }, [activeId, vertical]);
 
   const srcIndex = items.findIndex((x) => x.id === draggingId);
   const showGap = (gap: number) => draggingId !== null && dropGap === gap && gap !== srcIndex && gap !== srcIndex + 1;
@@ -164,22 +174,31 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
             t.active ? 'bg-accent' : 'opacity-70 hover:opacity-100',
           )
         : cn(
-            'relative flex shrink-0 items-center gap-1.5 rounded-t-md px-3 text-xs whitespace-nowrap outline-none',
+            // A full strip shrinks its tabs, as a browser's: each keeps its whole box down to its smallest width
+            // (`cellProps`) and cuts its title.
+            'relative flex shrink items-center gap-1.5 overflow-hidden rounded-t-md px-3 text-xs whitespace-nowrap outline-none',
             'focus-visible:ring-1 focus-visible:ring-ring',
             t.active
               ? 'z-[1] h-[25px] bg-background text-foreground shadow-[inset_1px_0_0_var(--border),inset_-1px_0_0_var(--border),inset_0_1px_0_var(--border)]'
               : 'mb-px h-6 text-muted-foreground hover:bg-accent hover:text-foreground',
           );
 
+  // A strip tab's colour and its smallest width, the one the strip counts with.
+  const cellProps = (t: TabNavigatorItem) => {
+    const tint = colorTint(t.color, orientation);
+    return vertical ? tint : { ...tint, style: { ...tint.style, minWidth: tabMinWidth(!!t.active) } };
+  };
+
   const titleClass = (t: TabNavigatorItem) =>
     cn(
       'truncate',
-      vertical ? 'min-w-0 flex-1' : narrow ? 'max-w-48' : 'max-w-80',
+      vertical ? 'min-w-0 flex-1' : cn('min-w-0', narrow ? 'max-w-48' : 'max-w-80'),
       vertical && !t.active && 'text-foreground/55 group-hover/vt:text-foreground',
       t.preview && 'italic',
     );
 
   const cells = items.map((t, i) => {
+    if (!isShown(i)) return null;
     const isNew = !restored.has(t.id);
 
     // While renaming, the cell is not the tab button: an <input> inside a <button> is invalid HTML, and WebKit
@@ -188,7 +207,7 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
       return (
         <Fragment key={t.id}>
           {showGap(i) && <DropIndicator vertical={vertical} />}
-          <div data-tab-id={t.id} className={cellClass(t)} {...colorTint(t.color, orientation)}>
+          <div data-tab-id={t.id} className={cellClass(t)} {...cellProps(t)}>
             <TabIcon id={t.id} />
             <TabRenameInput
               initial={t.title}
@@ -213,8 +232,12 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
         aria-current={rail && t.active ? 'true' : undefined}
         aria-label={rail ? (t.dirty ? `${t.title}, unsaved changes` : t.title) : undefined}
         {...roving.item(t.id)}
+        onKeyDown={(e) => {
+          roving.item(t.id).onKeyDown(e);
+          revealByKey(e.key, i);
+        }}
         data-tab-id={t.id}
-        {...colorTint(t.color, orientation)}
+        {...cellProps(t)}
         title={t.private && !rail ? PRIVATE_TAB_HINT : undefined}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
@@ -445,19 +468,48 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
     );
   }
 
+  const arrow = (direction: 'back' | 'forward') => (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      aria-label={direction === 'back' ? 'Show the tabs before' : 'Show the tabs after'}
+      title={direction === 'back' ? 'Show the tabs before' : 'Show the tabs after'}
+      disabled={direction === 'back' ? !shown.canBack : !shown.canForward}
+      onClick={direction === 'back' ? shown.back : shown.forward}
+      className="shrink-0 self-center"
+    >
+      <ChevronIcon size="xs" rotate={direction === 'back' ? 180 : 0} />
+    </Button>
+  );
+
   return (
-    <div className="flex min-w-0 shrink items-center gap-1 self-stretch">
+    // The tabs' area takes the bar's free room, whatever its tabs (as a browser's strip does): its width never depends
+    // on its content, so which tabs show is derived from it alone. The tabs and the + lead it, the rest of it drags the
+    // window. Its floor keeps the active tab whole (64 px) with the arrows (20 px each) and the + (22 px).
+    <div
+      ref={areaRef}
+      data-tab-area
+      className="flex grow-[100] basis-0 items-center gap-1 self-stretch"
+      style={{ minWidth: TAB_AREA_MIN_WIDTH }}
+    >
+      {shown.range ? arrow('back') : null}
       <div
         ref={scrollRef}
         role="tablist"
         aria-orientation="horizontal"
         {...roving.group}
         data-tauri-drag-region={dragRegion}
-        className={cn('flex h-full min-w-0 items-end gap-0.5 overflow-x-auto', HIDDEN_SCROLLBAR)}
+        onWheel={shown.onWheel}
+        style={{ columnGap: TAB_GAP }}
+        className="relative flex h-full min-w-16 items-end overflow-hidden"
       >
         {cells}
       </div>
-      {newTabButton}
+      {shown.range ? arrow('forward') : null}
+      <span data-new-tab className="flex shrink-0">
+        {newTabButton}
+      </span>
+      <span data-tauri-drag-region={dragRegion} className="h-full min-w-0 flex-1" />
     </div>
   );
 }
