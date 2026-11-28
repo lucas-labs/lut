@@ -5028,6 +5028,8 @@ after E17-19); panes without it (cmd, nu, profiles without integration) keep no 
 
 - [ ] The pane records the command text at command start and clears it at command end (133;D); the saved state holds it only while it runs.
 - [ ] Relaunch sends the captured line to the same profile's shell as typed input after the E17-11 ready event; it is never rebuilt by concatenating parts (14.1:2).
+- [ ] A restored tab is cold until it is first shown (decision 33), so its commands relaunch when its shell starts
+      then, not when lut starts; E17-13 asks at that moment.
 - [ ] A user-triggered "Relaunch" action runs the pane's command once (P0 manual); it is offered only for panes with
       a saved command, so only while command saving is on (decision 28).
 
@@ -5311,7 +5313,8 @@ Settings › General has "Start in an ephemeral Space" with its Name, Colour and
       It replaces today's on/off switch.
 - [ ] The relaunch switch of E17-14 is in the same section, with a warning that running command lines are saved
       locally to relaunch them and may contain secrets (decisions 28 and 33).
-- [ ] Changes are saved through the settings store and apply at the next launch.
+- [ ] Changes are saved through the settings store. The startup mode and the ephemeral Space's settings apply at the
+      next launch; the relaunch switch applies at once: turning it off stops saving commands and clears the saved ones.
 - [ ] Component tests for each mode, the ephemeral sub-settings and the relaunch switch.
 
 **Verification:** `pnpm test`; manual: choose each mode, relaunch.
@@ -8146,9 +8149,9 @@ add any discovered work to plan.md (or state 'nothing new').
 - `6.5:6` — Done: every tab, split and pane gets a new runtime id when the saved Spaces load (`spaces/lib/serialize.ts`).
 - `6.5:8` — Done: restored tabs start new shells in their saved cwd; no process state is kept.
 - `PRJ-009` — Done: every Space is always open, so reopening one is switching to it; there is no second instance (decision 33).
-- `PRJ-011` — Done: every saved Space is restored at startup and switching Spaces keeps every session alive (`useSpacesBoot.ts`, `WorkspaceSurface.tsx`; decision 33).
+- `PRJ-011` — Done: every saved Space is restored at startup, each tab's shell starts the first time it is shown, and switching Spaces keeps every started session alive (`useSpacesBoot.ts`, cold tabs in `navigation/store.ts`; decision 33).
 - `F4:6` — Done: every Space is active at once and switching never kills a session; opening one is switching to it (decision 33).
-- `16:10` — Done: switching to another Space keeps the others' sessions (decision 33).
+- `16:10` — Done: switching to another Space keeps the sessions already started in the others (decision 33).
 - `13.2:11` — Done: a Space cannot be opened twice; every Space is always open once (decision 33).
 - `8.4:1` — Done: the saved Spaces are validated on load (E16-03); a pane whose profile is gone offers Retry, the default profile or another one (E15-01).
 - `8.4:2` — Done: a missing profile or WSL distro offers recovery (E15-01); a missing cwd opens in home with a `CwdUnavailable` warning (`pty/mod.rs`).
@@ -8158,7 +8161,7 @@ add any discovered work to plan.md (or state 'nothing new').
 - `8.4:10` — Done: Space persistence starts only after the Spaces are hydrated (`useSpacePersistence` with `enabled: spacesHydrated`).
 - `16:8` — Done: every saved Space is restored after a restart with its tabs, splits, ratios, cwds and profiles (E16-03, E16-05).
 - `16:13` — Done: an unusable Spaces file is set aside and lut starts with defaults (E16-03); a failing pane offers recovery without blocking the app (E15-01).
-- `8.4:5` — Progressive PTY creation at startup: every saved Space's shells start at boot; revisit if E17-17's restore-time measurement asks for it.
+- `8.4:5` — Done: restored tabs are cold, and each tab's shell starts the first time it is shown (`selectLiveTerminals`, `navigation/store.ts`); tabs are validated to 4 panes (E16-03).
 - `14.1:5` — Done: workspace authorization is unchanged; restored folders and each new pane folder are authorized (`useSpacesBoot.ts`, `useTerminalPanes.ts`).
 - `F7:1` — Multiwindow (post-v1).
 - `F7:2` — Multiwindow (post-v1).

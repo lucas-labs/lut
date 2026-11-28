@@ -16,12 +16,6 @@ Also to review in a future round (no proposal item yet):
   translating the pnpm workspace, `catalog:`, overrides, `minimumReleaseAge` and `allowBuilds`, and updating the Tauri
   `before*Command`s, scripts and `.docs/development/build.md`.
 
-## Progressive PTY creation at startup
-
-`8.4:5` — every saved Space is always open (decision 33), so each start launches the shells of every saved Space at
-once, within the renderer's limits (4 panes per tab). Starting them progressively waits for E17-17's restore-time
-measurement.
-
 ## Data folder chosen in Settings
 
 Let the user move lut's data (settings, profiles, spaces and the webview's storage) to a folder of their choice from
