@@ -188,6 +188,22 @@ describe('the sidebar width per view', () => {
     expect(panel.resize).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the minimum saved when Files is chosen right after narrowing Spaces', () => {
+    vi.useFakeTimers();
+    try {
+      window.localStorage.setItem('lut.sidebar.view', 'spaces');
+      act(() => root.render(createElement(Harness)));
+      panel.width = 48;
+      // The narrowing is written a moment later; Files is chosen before that.
+      act(() => controls.persistSidebarWidth(48, true));
+      act(() => controls.persistSidebarView('explorer'));
+      act(() => vi.runAllTimers());
+      expect(window.localStorage.getItem('lut.sidebar.width')).toBe('200');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('starts Files or Git at least at their minimum, whatever width was saved on Spaces', () => {
     window.localStorage.setItem('lut.sidebar.view', 'source-control');
     window.localStorage.setItem('lut.sidebar.width', '48');

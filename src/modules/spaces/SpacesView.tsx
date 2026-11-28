@@ -128,13 +128,14 @@ export function SpacesView({
     activeId,
     'vertical',
   );
-  // The rail's spaces scroll on their own (E27-12): the active one is kept in view.
+  // The rail's spaces scroll on their own (E27-12): the active one is kept in view, also when a narrowing sidebar
+  // switches to this list.
   const railRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     railRef.current
       ?.querySelector<HTMLElement>(`[data-space-id="${CSS.escape(activeId ?? '')}"]`)
       ?.scrollIntoView({ block: 'nearest' });
-  }, [activeId]);
+  }, [activeId, compact]);
   const [dragging, setDragging] = useState<{
     kind: 'space' | 'tab';
     id: string | number;

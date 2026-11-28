@@ -113,6 +113,9 @@ export function useSidebarPanel(explorerRef: RefObject<FocusableExplorer | null>
     if (width > 0 && width < min) panel?.resize(`${min}px`);
     if (sidebarWidthRef.current < min) {
       sidebarWidthRef.current = min;
+      // A narrower width still waiting to be written would land after this one.
+      window.clearTimeout(sidebarWidthWriteTimerRef.current);
+      sidebarWidthWriteTimerRef.current = 0;
       storeSidebarItem(SIDEBAR_WIDTH_STORAGE_KEY, String(min));
     }
     setSidebarViewState(view);

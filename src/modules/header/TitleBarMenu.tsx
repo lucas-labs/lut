@@ -32,8 +32,9 @@ type Props = {
 /** The folders a `cd` can go to from the path: the current directory's ancestors, or all of a file's folders. */
 function pathTargets(cwd: string | null, filePath: string | null, home: string | null): Segment[] {
   if (filePath) {
+    // A file at the root (`/notes.txt`) is in `/`, as the breadcrumb has it.
     const i = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
-    return i > 0 ? segmentsFromCwd(filePath.slice(0, i), home) : [];
+    return segmentsFromCwd(i <= 0 ? '/' : filePath.slice(0, i), home);
   }
   return cwd ? segmentsFromCwd(cwd, home).slice(0, -1) : [];
 }

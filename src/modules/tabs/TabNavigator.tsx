@@ -95,8 +95,13 @@ export function TabNavigator({
   const [columnRef, columnWidth] = useElementWidth<HTMLElement>();
   const iconOnly = vertical && !rail && columnWidth !== null && columnWidth <= ICON_ONLY_WIDTH;
   const tipped = rail || iconOnly;
+  // The strip shows whole tabs only: those that fit, with arrows when they don't all (the column scrolls natively).
+  const shown = useVisibleTabs(areaRef, items, activeId, !vertical);
+  const firstShown = shown.range?.start ?? 0;
+  const isShown = (i: number) => !shown.range || (i >= shown.range.start && i < shown.range.end);
+  // The Tab stop is a shown tab: the active one, or the first shown while the active one is out of sight.
   const roving = useRovingFocus(
-    items.map((t) => t.id),
+    items.filter((_, i) => isShown(i)).map((t) => t.id),
     activeId ?? null,
     vertical ? 'vertical' : 'horizontal',
   );
@@ -128,10 +133,6 @@ export function TabNavigator({
   /** Pointer position along the navigator: x for the strip, y for the rail. */
   const along = (e: { clientX: number; clientY: number }) => (vertical ? e.clientY : e.clientX);
 
-  // The strip shows whole tabs only: those that fit, with arrows when they don't all (the column scrolls natively).
-  const shown = useVisibleTabs(areaRef, items, activeId, !vertical);
-  const firstShown = shown.range?.start ?? 0;
-  const isShown = (i: number) => !shown.range || (i >= shown.range.start && i < shown.range.end);
   // A tab the arrow keys reached past the shown ones: focused once it shows.
   const focusOnShow = useRef<number | null>(null);
   useEffect(() => {

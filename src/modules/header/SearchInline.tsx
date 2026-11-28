@@ -66,11 +66,14 @@ export const SearchInline = forwardRef<SearchInlineHandle, Props>(function Searc
 
   const expanded = !compact || openInCompact;
 
+  // A field on screen takes the focus at once; one still to show takes it as it mounts.
   const focus = useCallback(() => {
+    if (inputRef.current) {
+      inputRef.current.focus();
+      return;
+    }
     pendingFocusRef.current = true;
     if (compact) setOpenInCompact(true);
-    else inputRef.current?.focus();
-    if (inputRef.current) pendingFocusRef.current = false;
   }, [compact]);
 
   useImperativeHandle(ref, () => ({ focus }), [focus]);
