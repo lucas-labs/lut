@@ -315,7 +315,7 @@ Public API: what `index.ts` exports. Owned state: zustand stores, plugin-store f
 
 #### spaces
 
-- **Public API** (`modules/spaces/index.ts`): `SpaceStatusLook`, `SpacesView`, `bridgeSpaceEvents`, `editSpace`, `useSavedSpaces`, `useSpacePersistence`, `useSpaces`, `useSpacesBoot`, `useToolsContext`
+- **Public API** (`modules/spaces/index.ts`): `SpaceStatusLook`, `SpacesView`, `bridgeSpaceEvents`, `editSpace`, `spaceInitial`, `useSavedSpaces`, `useSpacePersistence`, `useSpaces`, `useSpacesBoot`, `useToolsContext`
 - **Owned state:** `lut-spaces.json` (store file), `useSpaces`
 - **Commands:** `spaces_store_copy_aside`, `spaces_store_move_aside`, `spaces_store_open`; through wrappers: `workspace_authorize`
 - **Events:** `lut:space-edit`, `lut:spaces-list`, `lut:spaces-request`
