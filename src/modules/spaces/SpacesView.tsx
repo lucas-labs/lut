@@ -15,12 +15,13 @@ import { useShellTitlePolicy } from '@/modules/profiles';
 import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import { useShortcutLabel } from '@/modules/shortcuts';
 import { SidebarViewHeader } from '@/modules/sidebar';
+import { ColorMenu, colorTint } from '@/modules/theme';
 import { ChevronIcon, DeleteIcon, GhostIcon, OptionsIcon, PencilIcon, PlusIcon, XIcon } from '@lut/lut-icons';
-import { type ComponentType, type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { InlineRename } from './components/InlineRename';
 import { isEphemeralSpace } from './lib/ephemeral';
-import { accentFor, spaceTint } from './lib/spaceColor';
+import { accentFor } from './lib/spaceColor';
 import type { SpaceMeta } from './lib/store';
 import { useSpaces } from './lib/useSpaces';
 
@@ -105,6 +106,7 @@ export function SpacesView({
   const activeId = useSpaces((s) => s.activeId);
   const setActive = useSpaces((s) => s.setActive);
   const rename = useSpaces((s) => s.rename);
+  const setColor = useSpaces((s) => s.setColor);
   const shortcut = useShortcutLabel('space.overview');
   const [editingId, setEditingId] = useState<string | null>(null);
   // Every Space starts collapsed; its menu expands it (E18-09).
@@ -274,6 +276,7 @@ export function SpacesView({
       onDelete={() => onDeleteSpace(sp.id)}
       onNewTab={() => onNewTabInSpace(sp.id)}
       onOpenSettings={() => openSpaceSettings(sp.id)}
+      onSetColor={(color) => setColor(sp.id, color ?? undefined)}
       onJumpTab={onJumpTab}
       onCloseTab={onCloseTab}
     />
@@ -376,6 +379,7 @@ type SpaceRowProps = {
   onDelete: () => void;
   onNewTab: () => void;
   onOpenSettings: () => void;
+  onSetColor: (color: string | null) => void;
   onJumpTab: (id: number) => void;
   onCloseTab: (id: number) => void;
 };
@@ -405,6 +409,7 @@ function SpaceRow({
   onDelete,
   onNewTab,
   onOpenSettings,
+  onSetColor,
   onJumpTab,
   onCloseTab,
 }: SpaceRowProps) {
@@ -414,7 +419,9 @@ function SpaceRow({
   const moveTarget = drop?.kind === 'into-space' && drop.spaceId === space.id;
   const reorderEdge = drop?.kind === 'space' && drop.spaceId === space.id ? drop.edge : null;
   // A coloured Space is tinted like a coloured vertical tab; the drop highlight wins while a tab is over it.
-  const tint = moveTarget ? null : spaceTint(space);
+  const tint = moveTarget ? {} : colorTint(space.color, compact ? 'compact' : 'vertical');
+  // The menu is held open while a custom colour is picked, and closed once it is applied.
+  const [menuOpen, setMenuOpen] = useState(false);
   const ephemeral = isEphemeralSpace(space.id);
 
   const row = (
@@ -425,11 +432,7 @@ function SpaceRow({
       role="button"
       aria-current={isActive ? 'true' : undefined}
       aria-label={compact ? space.name : undefined}
-      {...(tint !== null && {
-        'data-tab-color': '',
-        'data-orientation': compact ? 'compact' : 'vertical',
-        style: { '--tab-color': tint } as CSSProperties,
-      })}
+      {...tint}
       data-roving-id={roving['data-roving-id']}
       tabIndex={editing ? -1 : roving.tabIndex}
       onFocus={roving.onFocus}
@@ -485,7 +488,7 @@ function SpaceRow({
   );
 
   const menu = (
-    <ContextMenu>
+    <ContextMenu open={menuOpen} onOpenChange={setMenuOpen}>
       <ContextMenuTrigger asChild>
         {compact ? (
           // The rename field (below) opens beside the button, and its tooltip names it.
@@ -527,6 +530,15 @@ function SpaceRow({
           <PlusIcon size="sm" />
           <span className="flex-1">New tab</span>
         </ContextMenuItem>
+        <ColorMenu
+          color={space.color ?? null}
+          label="Space color"
+          onChoose={(color) => {
+            onSetColor(color);
+            setMenuOpen(false);
+          }}
+        />
+        <ContextMenuSeparator />
         <ContextMenuItem onSelect={onOpenSettings}>
           <OptionsIcon size="sm" />
           <span className="flex-1">Space settings…</span>

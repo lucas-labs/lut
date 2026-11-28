@@ -1,32 +1,31 @@
 import { ColorPicker, ColorSwatch } from '@/components/ui/color-picker';
 import { ContextMenuLabel, ContextMenuRadioGroup, ContextMenuSwatchItem } from '@/components/ui/context-menu';
-import { colorCss, currentHex, isHexColor, THEME_COLORS } from '@/modules/theme';
-import { useState } from 'react';
+import { THEME_COLORS } from './themeColors';
+import { useColorChoice } from './useColorChoice';
 
 type Props = {
-  /** The tab's colour: a theme colour's name or a `#rrggbb` hex; null for none. */
+  /** The colour: a theme colour's name or a `#rrggbb` hex; null for none. */
   color: string | null;
+  /** The row's accessible name, e.g. "Tab color". */
+  label: string;
   /** Picking a swatch or applying a custom colour; null removes it. The caller closes the menu. */
   onChoose: (color: string | null) => void;
 };
 
 /**
- * The colour row of a tab's menu (E11-04 design): "No color", the theme's colours and a custom one. The custom swatch
- * keeps the menu open and shows a picker under the row; Apply keeps its hex. A theme colour is kept by name, so it
- * follows a theme change.
+ * The colour row of a tab's or a Space's menu (E11-04 design): "No color", the theme's colours and a custom one. The
+ * custom swatch keeps the menu open and shows a picker under the row; Apply keeps its hex. A theme colour is kept by
+ * name, so it follows a theme change.
  */
-export function TabColorMenu({ color, onChoose }: Props) {
-  const [picking, setPicking] = useState(false);
-  const custom = color !== null && isHexColor(color) ? color.toLowerCase() : null;
-  const value = color === null ? 'none' : custom ? 'custom' : color;
-  const startHex = () => custom ?? currentHex(colorCss(color ?? '') ?? 'var(--primary)') ?? '#808080';
+export function ColorMenu({ color, label, onChoose }: Props) {
+  const { value, custom, picking, setPicking, startHex } = useColorChoice(color);
 
   return (
     <>
       <ContextMenuLabel>Color</ContextMenuLabel>
       <ContextMenuRadioGroup
         value={value}
-        aria-label="Tab color"
+        aria-label={label}
         className="flex flex-wrap items-center gap-0.5 px-1 pb-1.5"
       >
         <ContextMenuSwatchItem

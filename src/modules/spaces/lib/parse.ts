@@ -119,7 +119,8 @@ function state(value: unknown, path: string, spaceId: string, broken: BrokenTab[
 
 function space(value: unknown, path: string): SpaceMeta {
   const raw = dict(value, path);
-  const color = optional(raw.color, `${path}.color`, count);
+  // A colour is kept as a tab's is; one of another kind (an old palette index) is dropped, not refused.
+  const color = typeof raw.color === 'string' ? raw.color : undefined;
   return {
     id: text(raw.id, `${path}.id`),
     name: text(raw.name, `${path}.name`),

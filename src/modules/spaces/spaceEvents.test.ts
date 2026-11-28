@@ -44,20 +44,25 @@ beforeEach(() => {
   authorize.mockClear();
   useSpaces
     .getState()
-    .hydrate([space(EPHEMERAL_SPACE_ID), space('a', { color: 2 }), space('b')], 'a');
+    .hydrate([space(EPHEMERAL_SPACE_ID), space('a', { color: 'red' }), space('b')], 'a');
 });
 
 describe('editing a Space from Settings (E18-02)', () => {
   it('renames, recolours and points its tools at the root', () => {
     applySpaceEdit({ id: 'a', patch: { name: '  App ', color: null, toolsFollow: 'space' } });
     expect(find('a')).toMatchObject({ name: 'App', color: undefined, toolsFollow: 'space' });
-    applySpaceEdit({ id: 'a', patch: { color: 5 } });
-    expect(find('a')?.color).toBe(5);
+    applySpaceEdit({ id: 'a', patch: { color: '#ff8800' } });
+    expect(find('a')?.color).toBe('#ff8800');
+    applySpaceEdit({ id: 'a', patch: { color: 'cyan' } });
+    expect(find('a')?.color).toBe('cyan');
   });
 
-  it('keeps what is not valid: a blank name, an unknown colour or Tools follow', () => {
-    applySpaceEdit({ id: 'a', patch: { name: '  ', color: 99, toolsFollow: 'tab' as never } });
-    expect(find('a')).toMatchObject({ name: 'A', color: 2, toolsFollow: 'pane' });
+  it('keeps what is not valid: a blank name, a colour that is not text or Tools follow', () => {
+    applySpaceEdit({
+      id: 'a',
+      patch: { name: '  ', color: 99 as never, toolsFollow: 'tab' as never },
+    });
+    expect(find('a')).toMatchObject({ name: 'A', color: 'red', toolsFollow: 'pane' });
   });
 
   it('saves a root as a host path and authorizes it; an empty one clears it', () => {

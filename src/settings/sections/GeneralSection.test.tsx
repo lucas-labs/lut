@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GeneralSection } from './GeneralSection';
 
 const theme = vi.hoisted(() => ({ mode: 'dark', setMode: vi.fn() }));
-vi.mock('@/modules/theme', () => ({
+vi.mock('@/modules/theme', async () => ({
+  THEME_COLORS: (await import('@/modules/theme/themeColors')).THEME_COLORS,
+  useColorChoice: (await import('@/modules/theme/useColorChoice')).useColorChoice,
   useTheme: () => ({
     mode: theme.mode,
     setMode: theme.setMode,
@@ -110,15 +112,25 @@ describe('GeneralSection', () => {
     expect(sound?.closest('[data-slot="setting-expander-body"]')?.hasAttribute('inert')).toBe(true);
   });
 
-  it('saves the ephemeral Space colour picked from its swatches (E16-15)', () => {
+  it("saves the ephemeral Space colour picked from a tab's swatches (E16-15)", () => {
     const swatches = [...host.querySelectorAll('[data-slot="radio-group-swatch-item"]')];
-    expect(swatches.map((s) => s.getAttribute('aria-label'))).toContain('Theme accent');
-    const violet = swatches.find((s) => s.getAttribute('aria-label') === 'Violet') as HTMLElement;
-    act(() => violet.click());
+    expect(swatches.map((s) => s.getAttribute('aria-label'))).toEqual([
+      'No color',
+      'Primary',
+      'Red',
+      'Yellow',
+      'Green',
+      'Cyan',
+      'Blue',
+      'Magenta',
+      'Custom color',
+    ]);
+    const red = swatches.find((s) => s.getAttribute('aria-label') === 'Red') as HTMLElement;
+    act(() => red.click());
     expect(setEphemeralSpace).toHaveBeenCalledWith({
       enabled: true,
       name: 'Scratch',
-      color: 1,
+      color: 'red',
       root: '',
       toolsFollow: 'pane',
     });

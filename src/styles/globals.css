@@ -453,29 +453,30 @@ html *::-webkit-scrollbar {
   animation: lut-tab-in var(--dur-base) var(--ease-premium);
 }
 
-/* A tab the user coloured (E15-04, E11-04 design): `--tab-color` tints it, more on hover and while active. The
- * active tab of the strip fades into the workspace below it. Outside a layer, these win over the cell's utilities. */
-[data-tab-color] {
-  background: color-mix(in srgb, var(--tab-color) 5%, transparent);
+/* A tab or Space the user coloured (E15-04, E11-04 design; `colorTint`): `--tint` tints it, more on hover and while
+ * active. The active tab of the strip fades into the workspace below it. Outside a layer, these win over the cell's
+ * utilities. */
+[data-tint] {
+  background: color-mix(in srgb, var(--tint) 5%, transparent);
 }
-[data-tab-color]:hover {
-  background: color-mix(in srgb, var(--tab-color) 10%, var(--accent));
+[data-tint]:hover {
+  background: color-mix(in srgb, var(--tint) 10%, var(--accent));
 }
-[data-tab-color][data-orientation='horizontal'][aria-selected='true'] {
+[data-tint][data-orientation='horizontal'][aria-selected='true'] {
   background: linear-gradient(
-    color-mix(in srgb, var(--tab-color) 12%, var(--background)),
+    color-mix(in srgb, var(--tint) 12%, var(--background)),
     var(--background)
   );
 }
-[data-tab-color][data-orientation='vertical']:is([aria-selected='true'], [aria-current='true']) {
-  background: color-mix(in srgb, var(--tab-color) 12%, var(--accent));
+[data-tint][data-orientation='vertical']:is([aria-selected='true'], [aria-current='true']) {
+  background: color-mix(in srgb, var(--tint) 12%, var(--accent));
 }
 /* The compact sidebar's space and tab buttons (E27-02): the colour at 10 %, 30 % on the current one. */
-[data-tab-color][data-orientation='compact'] {
-  background: color-mix(in srgb, var(--tab-color) 10%, transparent);
+[data-tint][data-orientation='compact'] {
+  background: color-mix(in srgb, var(--tint) 10%, transparent);
 }
-[data-tab-color][data-orientation='compact']:is([aria-selected='true'], [aria-current='true']) {
-  background: color-mix(in srgb, var(--tab-color) 30%, transparent);
+[data-tint][data-orientation='compact']:is([aria-selected='true'], [aria-current='true']) {
+  background: color-mix(in srgb, var(--tint) 30%, transparent);
 }
 
 /* File icon colours (E10-18). The icon engine draws each Catppuccin colour as

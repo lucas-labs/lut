@@ -1,13 +1,11 @@
 import { Button } from '@/components/ui/button';
-import { ColorSwatch } from '@/components/ui/color-picker';
-import { RadioGroup, RadioGroupSwatchItem } from '@/components/ui/radio-group';
 import { cn } from '@/lib/utils';
 import { editSpace, useSavedSpaces } from '@/modules/spaces';
-import { accentFor, SPACE_COLOR_NAMES, SPACE_COLORS } from '@/modules/spaces/lib/spaceColor';
+import { spaceTint } from '@/modules/spaces/lib/spaceColor';
 import type { SpaceMeta } from '@/modules/spaces/lib/store';
 import { useState } from 'react';
+import { ColorSetting } from '../components/ColorSetting';
 import { SectionHeader } from '../components/SectionHeader';
-import { SettingRow } from '../components/SettingRow';
 import { SettingsGroup } from '../components/SettingsGroup';
 import type { SectionProps } from '../sectionProps';
 import { TextSetting } from './profiles/fields';
@@ -24,26 +22,11 @@ function SpaceForm({ space }: { space: SpaceMeta }) {
           if (name.trim()) edit({ name });
         }}
       />
-      <SettingRow title="Color" description="The Space's accent.">
-        {(a11y) => (
-          <RadioGroup
-            {...a11y}
-            orientation="horizontal"
-            className="flex w-auto gap-1"
-            value={space.color === undefined ? 'none' : String(space.color)}
-            onValueChange={(v) => edit({ color: v === 'none' ? null : Number(v) })}
-          >
-            <RadioGroupSwatchItem value="none" aria-label="Theme accent">
-              <ColorSwatch kind="none" />
-            </RadioGroupSwatchItem>
-            {SPACE_COLORS.map((color, i) => (
-              <RadioGroupSwatchItem key={color} value={String(i)} aria-label={SPACE_COLOR_NAMES[i]}>
-                <ColorSwatch kind="color" color={color} />
-              </RadioGroupSwatchItem>
-            ))}
-          </RadioGroup>
-        )}
-      </SettingRow>
+      <ColorSetting
+        description="The Space's color, as a tab's."
+        color={space.color ?? null}
+        onChoose={(color) => edit({ color })}
+      />
       <RootSetting value={space.root ?? ''} onCommit={(root) => edit({ root: root || null })} />
       <ToolsFollowSetting value={space.toolsFollow} onChange={(toolsFollow) => edit({ toolsFollow })} />
     </SettingsGroup>
@@ -93,6 +76,7 @@ export function SpacesSection({ openTab, item }: SectionProps) {
         <nav aria-label="Spaces" className="flex w-48 shrink-0 flex-col gap-0.5">
           {spaces.map((space) => {
             const current = space.id === chosen.id;
+            const tint = spaceTint(space);
             return (
               <Button
                 key={space.id}
@@ -104,8 +88,8 @@ export function SpacesSection({ openTab, item }: SectionProps) {
                 {/* A Space with no colour of its own shows a neutral dot, not the theme accent. */}
                 <span
                   aria-hidden
-                  className={cn('size-2 shrink-0 rounded-full', space.color === undefined && 'bg-muted-foreground')}
-                  style={space.color === undefined ? undefined : { backgroundColor: accentFor(space) }}
+                  className={cn('size-2 shrink-0 rounded-full', !tint && 'bg-muted-foreground')}
+                  style={tint ? { backgroundColor: tint } : undefined}
                 />
                 <span className="min-w-0 flex-1 truncate text-left">{space.name}</span>
               </Button>

@@ -63,7 +63,7 @@ async function enter(title: string, text: string) {
 }
 
 beforeEach(() => {
-  spaces.list = [space('a', { root: 'C:/a' }), space('b', { color: 1 })];
+  spaces.list = [space('a', { root: 'C:/a' }), space('b', { color: 'blue' })];
   spaces.edits = [];
   folders.clear();
   picked.path = null;
@@ -121,11 +121,22 @@ describe('Settings › Spaces (E18-02)', () => {
     expect(spaces.edits).toEqual([['a', { root: '//wsl.localhost/Ubuntu/home/u' }]]);
   });
 
-  it('sends the colour and Tools follow picked', async () => {
+  it("sends the colour, as a tab's, and Tools follow picked", async () => {
     await render('b');
-    const swatch = rowOf('Color').querySelector('[aria-label="Theme accent"]') as HTMLElement;
-    await act(async () => swatch.click());
+    const swatch = (label: string) => rowOf('Color').querySelector(`[aria-label="${label}"]`) as HTMLElement;
+    expect(swatch('Blue').getAttribute('aria-checked')).toBe('true');
+    await act(async () => swatch('No color').click());
     expect(spaces.edits).toEqual([['b', { color: null }]]);
+    await act(async () => swatch('Custom color').click());
+    const hex = document.querySelector<HTMLInputElement>('input[aria-label="Hex color"]') as HTMLInputElement;
+    await act(async () => {
+      setValue?.call(hex, 'FF8800');
+      hex.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const apply = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Apply');
+    await act(async () => apply?.click());
+    expect(spaces.edits[spaces.edits.length - 1]).toEqual(['b', { color: '#ff8800' }]);
+    expect(document.querySelector('input[aria-label="Hex color"]')).toBeNull();
     await act(async () => {
       rowOf('Tools follow')
         .querySelector('[role="combobox"]')

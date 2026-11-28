@@ -12,8 +12,8 @@ export type SpaceMeta = {
   /** The Space's root: new tabs open there, and its tools look there when they follow the Space. */
   root: string | null;
   toolsFollow: ToolsFollow;
-  /** Opt-in accent, index into SPACE_COLORS. Undefined = theme primary. */
-  color?: number;
+  /** Its colour, as a tab's: a theme colour's name or a `#rrggbb` hex. Undefined is none. */
+  color?: string;
   createdAt: number;
   updatedAt: number;
 };

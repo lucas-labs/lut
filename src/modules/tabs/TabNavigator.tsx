@@ -21,11 +21,10 @@ import {
   TabStatus,
 } from '@/modules/navigation';
 import { ShortcutKeys, useShortcutLabel } from '@/modules/shortcuts';
-import { colorCss } from '@/modules/theme';
+import { ColorMenu, colorTint } from '@/modules/theme';
 import { CancelCircleIcon, ChevronIcon, PencilIcon, XIcon } from '@lut/lut-icons';
-import { type CSSProperties, Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { NewTabMenu, type NewTabMenuActions } from './NewTabMenu';
-import { TabColorMenu } from './TabColorMenu';
 
 /**
  * How the tabs are drawn: the tab orientation's strip or column, or the compact sidebar's rail (E27-02), a column of
@@ -52,17 +51,6 @@ type Props = {
 const PRIVATE_TAB_HINT = "This terminal isn't saved in the Space, so it won't come back after a restart.";
 
 const HIDDEN_SCROLLBAR = '[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
-
-/** A coloured tab's tint (the `data-tab-color` rules of globals.css); nothing for a tab with no colour. */
-function tabTint(t: Pick<TabNavigatorItem, 'color'>, orientation: TabNavigatorLayout) {
-  const css = t.color === null ? null : colorCss(t.color);
-  if (css === null) return {};
-  return {
-    'data-tab-color': '',
-    'data-orientation': orientation,
-    style: { '--tab-color': css } as CSSProperties,
-  };
-}
 
 /** A tab's mark on the compact sidebar: its position 1 to 9, the "Jump to tab" digits; "…" from the 10th on. */
 export function tabMark(index: number): string {
@@ -197,7 +185,7 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
       return (
         <Fragment key={t.id}>
           {showGap(i) && <DropIndicator vertical={vertical} />}
-          <div data-tab-id={t.id} className={cellClass(t)} {...tabTint(t, orientation)}>
+          <div data-tab-id={t.id} className={cellClass(t)} {...colorTint(t.color, orientation)}>
             <TabIcon id={t.id} />
             <TabRenameInput
               initial={t.title}
@@ -223,7 +211,7 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
         aria-label={rail ? (t.dirty ? `${t.title}, unsaved changes` : t.title) : undefined}
         {...roving.item(t.id)}
         data-tab-id={t.id}
-        {...tabTint(t, orientation)}
+        {...colorTint(t.color, orientation)}
         title={t.private && !rail ? PRIVATE_TAB_HINT : undefined}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
@@ -318,8 +306,9 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
               <span className="flex-1">Rename</span>
             </ContextMenuItem>
           )}
-          <TabColorMenu
+          <ColorMenu
             color={t.color}
+            label="Tab color"
             onChoose={(color) => {
               actions.setColor(t.id, color);
               setMenuId(null);
