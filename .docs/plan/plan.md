@@ -4689,8 +4689,9 @@ refs: [ADR-006, F4, 6.4, 6.5, .docs/plan/analysis/state-settings.md, .docs/plan/
 
 Spaces already save their live state (decision 26: no presets) in `lut-spaces.json`: tabs, pane tree, cwd and profile
 per pane, and the active tab and pane, with fresh runtime ids at load. This epic validates that file on load, adds the
-split ratios, and finishes how Spaces behave: the active tab per Space, tools that follow the focused pane, empty
-Spaces and the ephemeral Space, which is never saved. lut has no releases: a shape change drops the old data, nothing is migrated.
+split ratios, and finishes how Spaces behave: each Space's root folder and where the tools look (decision 33), empty
+Spaces and the ephemeral Space, which is never saved unless the user saves it. lut has no releases: a shape change
+drops the old data, nothing is migrated.
 
 ### E16-03 — Validate the spaces store on load
 
@@ -4752,71 +4753,56 @@ restored split gets equal shares. The still-running command is added by E17-12.
 
 **Verification:** `pnpm test`; manual: resize splits, restart, ratios kept.
 
-### E16-12 — Restore each space's active tab when switching to it
-
-```yaml
-id: E16-12
-depends-on: []
-refs: [PRJ-002, .docs/testing/phase2-gate.md]
-covers: [PRJ-002]
-type: task
-scope: ui
-size: S
-```
-
-**Goal:** Switching to a space shows the tab that was active in it, instead of its last tab. Found by the Phase 2 gate;
-it predates E05. At startup only the active space's saved `activeTabIndex` is applied (`useSpacesBoot.ts`); the
-others are kept for persistence only, and the space-switch effect in `App.tsx` falls back to the space's last tab.
-
-**Acceptance criteria:**
-
-- [ ] Each space remembers its active tab during the session; switching back to it selects that tab.
-- [ ] After a restart, the first switch to a space that was not active selects the tab saved in its `activeTabIndex`.
-- [ ] A cross-space jump that sets the active tab explicitly (e.g. from an agent notification) still wins.
-- [ ] Tests cover the switch with a remembered tab, a saved index and a closed remembered tab.
-
-**Verification:** `pnpm test`; manual: two spaces, a non-last tab active in each, restart and switch between them.
-
-### E16-13 — Tools follow the focused pane or the Space's pinned folder; drop the workspace env selector
+### E16-13 — The Space's root and where its tools look; drop the workspace env
 
 ```yaml
 id: E16-13
 depends-on: [E14-10, E16-03]
-refs: [PRO-006, .docs/plan/analysis/app-shell.md, .docs/plan/analysis/backend-core.md]
+refs: [PRO-006, .docs/plan/analysis/app-shell.md, .docs/plan/analysis/backend-core.md, .docs/plan/analysis/decisions.md]
 covers: [PRO-006]
 type: task
 scope: ui
 size: M
 ```
 
-**Goal:** A Space mixes Windows and WSL panes (decision 29). The window-wide workspace env (local or a WSL distro) and
-the switch that tears down every session (`useWorkspaceSwitcher`) go away; its status-bar selector was already
-removed in #398. The terminal's environment comes from its profile (E14-10), and the tools (Files, Git, editor, LSP) use the
-location of the focused pane (its cwd in its own filesystem, e.g. `\\wsl$\Ubuntu\...` for a WSL pane), or the Space's
-pinned folder when it has one, so they stay put while panes move between folders.
+**Goal:** Decision 33. Every Space has one root folder: set to the active cwd when the Space is created, as today, and
+editable later (Settings › Spaces, E18-02). New tabs open there; panes and tabs keep any folder, inside the root or
+not, and restore it. A Space also chooses where its tools (Files, Git, editor, LSP) look: **Tools follow: pane**
+(the default, today's behaviour) or **space** (its root). A Space mixes Windows and WSL panes (decision 29): the
+window-wide workspace env (`useWorkspaceEnvStore`, `adoptWorkspaceEnv` on each Space switch) and each Space's `env` go
+away; a terminal's environment comes from its profile (E14-10).
 
 **Acceptance criteria:**
 
-- [ ] Without a pinned folder, Files and Git follow the focused pane's cwd and filesystem; focusing a pane of another
-      profile or folder switches them, with no session torn down. While a tab without a terminal is active (editor,
-      preview, graph), they keep the last focused terminal pane of the Space.
-- [ ] A Space can pin a folder (and unpin it) from its menu; while pinned, the tools use it whatever pane has focus. The
-      pin is its own field (`pinnedFolder`): the existing `root` (launch directory or home for the default Space) stays
-      the Space's base directory and is never turned into a pin.
-- [ ] The Spaces' stored `env` and the `defaultWorkspaceEnv` preference (and its Settings control) are removed, with
-      nothing migrated: lut has no releases. A pane without a profile opens with the default profile.
-- [ ] ADR-009 records the change to the Space model and to where the tools take their location from.
-- [ ] The window-wide env store (`useWorkspaceEnvStore`) and the interactive local⇄WSL switch are removed.
-- [ ] Tests: tool location for a focused pwsh pane, a focused WSL pane, an active editor tab and a pinned folder.
+- [ ] The tools' folder is derived from the active tab every time, never stored: the Space **of the active tab**
+      decides. In `space` mode with a root, its root; in `pane` mode, the focused pane's cwd in its own filesystem (e.g.
+      `\\wsl$\Ubuntu\...` for a WSL pane). A tab without a terminal (editor, preview, Git) uses the last focused
+      terminal pane **of the same Space**, else the Space's root; a Space with no tab, or in `space` mode without a
+      root, uses its root, else home. Activating a tab of another Space recomputes it from that Space's setting, so
+      nothing stays pinned from the previous Space.
+- [ ] The last-terminal fallback is kept per Space: today it is window-wide (`useWorkspaceCwd`), so an editor of
+      one Space can show a folder of another.
+- [ ] A new tab (Ctrl+T, the + button, the Space's "new tab") opens in the Space's root, else the default profile's
+      starting directory. A split keeps opening in the split pane's cwd, with its profile.
+- [ ] `SpaceMeta` gets `toolsFollow: "pane" | "space"` (default `pane`), validated by the store parser; `root` is the
+      Space's root. The ephemeral Space has both too: its Folder setting is its root.
+- [ ] The Spaces' stored `env`, the `defaultWorkspaceEnv` preference (and its Settings control), the window-wide env
+      store and `adoptWorkspaceEnv` are removed, with nothing migrated: lut has no releases.
+- [ ] ADR-009 records the root, the tools rule and the removed env.
+- [ ] Tests: tools folder for a focused pwsh pane, a focused WSL pane, an editor tab, `space` mode, a jump to a tab of
+      a Space in the other mode, and the per-Space fallback; a new tab opens in the root, a split in the pane's cwd.
 
 **Verification:** `pnpm test`; manual on Windows with WSL: a Space with a pwsh pane and an Ubuntu pane, focus each and
-check Files and Git; pin a folder and focus both again.
+check Files and Git; set the other Space to `space` and jump between tabs of both; Ctrl+T opens in the root.
+
+**Notes:** the root and Tools follow are edited in Settings › Spaces (E18-02); for the ephemeral Space, in its
+startup settings (E18-07). Both issues go in one PR.
 
 ### E16-14 — Let a space have no tabs: close the last tab, show an empty workspace
 
 ```yaml
 id: E16-14
-depends-on: [E16-12]
+depends-on: []
 refs: [TER-002, PRJ-002]
 covers: [TER-002]
 type: task
@@ -4878,11 +4864,44 @@ fresh from its settings; open lut with a folder: its terminal opens there; turn 
 
 **Notes:** the mark in the Space list waits for the user's design.
 
+### E16-16 — Save the ephemeral Space as a Space
+
+```yaml
+id: E16-16
+depends-on: [E16-15, E16-13]
+refs: [PRJ-018, .docs/plan/analysis/decisions.md]
+covers: [PRJ-018]
+type: task
+scope: ui
+size: M
+```
+
+**Goal:** Decision 33: the easiest way to create a Space is `lut .`, which opens the ephemeral Space in that folder,
+then rename it and save it. Renaming alone still saves nothing (E16-15); saving is an explicit action, and lut asks
+before a renamed ephemeral Space is lost.
+
+**Acceptance criteria:**
+
+- [ ] The ephemeral Space's menu has **Save**, at any time in the session. It turns the ephemeral Space into a common
+      Space with what it has then (name, colour, root, Tools follow, tabs), saved from then on like any other; its
+      tabs stop being ephemeral.
+- [ ] After saving, the session has no ephemeral Space: the ephemeral mark leaves the list and Save leaves the menu.
+      The next start creates a new ephemeral Space from its settings when the startup mode asks for it (E17-07).
+- [ ] Quitting lut while the ephemeral Space exists and was renamed in the session asks: "You renamed the ephemeral
+      Space "<name>". It will be lost when lut closes. Save it as a Space?" with **Save** (saves it, then quits),
+      **Don't save** (quits) and cancel or Escape (lut stays open). It is an alert dialog like the existing ones,
+      shown before the existing quit confirmation (`CloseDialogs.tsx`), which follows as today.
+- [ ] Tests: save keeps the tabs and settings and persists them; nothing is saved before Save; the quit question shows
+      only after a rename, and each answer.
+
+**Verification:** `pnpm test`; manual: `lut .`, rename the ephemeral Space, Save, restart: it is a common Space with
+its tabs, next to a new ephemeral Space; rename the new one and quit: asked.
+
 ### E16-11 — Close-out: spaces model and persistence
 
 ```yaml
 id: E16-11
-depends-on: [E16-03, E16-05, E16-12, E16-13, E16-14, E16-15]
+depends-on: [E16-03, E16-05, E16-13, E16-14, E16-15, E16-16]
 refs: [F4]
 covers: []
 type: closeout
@@ -4893,7 +4912,7 @@ size: XS
 **Goal:** Verify every item of this epic is delivered (validator coverage), run the epic's verification commands, and add
 any discovered work to plan.md (or state 'nothing new').
 
-## E17 — Space restore, command relaunch and multi-space
+## E17 — Startup, archived Spaces and command relaunch
 
 ```yaml
 id: E17
@@ -4901,239 +4920,71 @@ depends-on: [E16, E14]
 refs: [8.4, 8.5, 14.1, F4, .docs/plan/analysis/state-settings.md, .docs/plan/analysis/decisions.md]
 ```
 
-Restore orchestrator (§8.4), last-session restore at startup, multiple open spaces, archiving, and relaunching the commands that were still running, with their consent and safety rules (§8.5, §14.1; decision 26). Per decision 8 the P0 restore rebuilds layout and cwd only; relaunching is P1.
+Every Space is always open (decision 33): each start restores all saved Spaces with their tabs, layouts and cwds, and
+switching Spaces keeps every session alive. This epic adds what lut starts with (the last Space or the ephemeral one),
+archiving, which hides a Space and closes its sessions without losing it, and relaunching the commands that were still
+running, with their consent and safety rules (§8.5, §14.1; decision 26).
 
-### E17-01 — Persist the open-spaces session separately from the space catalogue
-
-```yaml
-id: E17-01
-depends-on: [E16-03]
-refs: [F4:7, PRJ-016, .docs/plan/analysis/state-settings.md]
-covers: [PRJ-016]
-type: task
-scope: ui
-size: S
-```
-
-**Goal:** Record which spaces are open and which is active, apart from the list of spaces that exist, so startup can reopen exactly that set.
-
-**Acceptance criteria:**
-
-- [ ] A versioned `session` record (open space ids in order, active space id, active tab per space) is stored separately from the spaces catalogue.
-- [ ] Opening, closing and switching spaces update the record; ids that no longer exist are dropped on read.
-- [ ] Malformed session data is schema-validated and falls back to an empty session with a logged error, never a crash (16:13).
-
-**Verification:** `pnpm test` (session store round-trip and malformed-input tests); `pnpm typecheck`.
-
-**Notes:** Terax restores every space cold (`useSpacesBoot.ts:87-117`); lut needs "open" distinct from "exists" (state-settings.md).
-
-### E17-02 — Add restore orchestrator: load, validate and resolve environment
-
-```yaml
-id: E17-02
-depends-on: [E16-03, E14-12]
-refs: [8.4, .docs/plan/analysis/state-settings.md]
-covers: [8.4:1, 8.4:2, 16:13]
-type: task
-scope: ui
-size: M
-```
-
-**Goal:** First stages of the §8.4 algorithm as a pure, testable orchestrator: load the space's saved state, validate, and check that profiles, WSL distros, cwds and executables are available.
-
-**Acceptance criteria:**
-
-- [ ] `restoreSpace(id)` loads metadata and saved state, validates the saved state and profile existence, and returns a typed plan plus a list of per-pane problems.
-- [ ] A missing profile / distro / cwd / executable yields a repairable per-pane problem with a fallback suggestion, not an exception.
-- [ ] One failing space never blocks the app or other spaces (16:13).
-- [ ] No PTY is spawned and no command runs in these stages.
-
-**Verification:** `pnpm test` (orchestrator tests with missing profile, missing cwd, invalid saved state); `pnpm typecheck`.
-
-### E17-03 — Build layout and spawn sessions without running commands
-
-```yaml
-id: E17-03
-depends-on: [E17-02, E16-05]
-refs: [8.4, PRJ-008, .docs/plan/analysis/terminal.md]
-covers: [8.4:4, 8.4:5, 8.4:7, 16:7, 13.2:10]
-type: task
-scope: ui
-size: M
-```
-
-**Goal:** From a validated plan, create the tab/pane structure with persisted ids separate from runtime ids, then create PTY sessions progressively with profile overrides and pane cwd applied.
-
-**Acceptance criteria:**
-
-- [ ] Runtime pane/session ids are generated; persisted ids are kept as a mapping and never reused as runtime ids.
-- [ ] Topology, ratios, profiles and cwd match the saved state (13.2:10).
-- [ ] Sessions are created progressively within renderer limits (4 panes per tab, decision 12); an active hidden session is kept.
-- [ ] Profile overrides and pane cwd are applied before any startup step; this stage relaunches no command.
-
-**Verification:** `pnpm test` (save → restore round-trip of a three-pane space); manual: save a three-pane space, restart, structure and cwds match.
-
-### E17-04 — Enable autosave only after hydration and cancel restore on close
-
-```yaml
-id: E17-04
-depends-on: [E17-03]
-refs: [8.4, 13.5]
-covers: [8.4:10, 13.5:5]
-type: task
-scope: ui
-size: S
-```
-
-**Goal:** Prevent partial state from overwriting saved data, and handle closing a space while it is still restoring.
-
-**Acceptance criteria:**
-
-- [ ] Space persistence stays disabled per space until its restore completes successfully.
-- [ ] Closing a space mid-restore cancels pending spawns, kills the PTYs already created for it and leaves the stored state untouched.
-
-**Verification:** `pnpm test` (autosave gated by hydration; cancel mid-restore leaves the store unchanged and no orphan sessions).
-
-### E17-05 — Keep debounced autosave and flush on hide/close for spaces
-
-```yaml
-id: E17-05
-depends-on: [E17-04]
-refs: [PRJ-002, .docs/proposal.md, .docs/plan/analysis/proposal.md, .docs/plan/analysis/state-settings.md]
-covers: [PRJ-002]
-type: task
-scope: ui
-size: S
-```
-
-**Goal:** The spaces store keeps the save semantics of Spaces (§5.6, IR-50): a 3 s debounce while working, plus an immediate flush when the window is hidden or closed, so quitting never loses the last layout change.
-
-**Acceptance criteria:**
-
-- [ ] Space and session persistence save with a 3 s debounce; pending saves are flushed on window hide and on app close (close guard path), and the close waits for the flush (bounded).
-- [ ] The flush respects the hydration gate of E17-04 (nothing is flushed for a space that is still restoring).
-- [ ] Tests with fake timers: debounce coalesces writes; hide and close flush pending changes; a restoring space is not flushed.
-
-**Verification:** `pnpm test`; manual: resize a split and quit immediately (under 3 s), relaunch → the new ratio is restored.
-
-### E17-06 — Restore the last session at startup (layout and cwd)
-
-```yaml
-id: E17-06
-depends-on: [E17-01, E17-04]
-refs: [F4:7, PRJ-016, 16:9]
-covers: [F4:7, 16:8, 16:9, 13.2:20]
-type: task
-scope: ui
-size: M
-```
-
-**Goal:** On launch, reopen the spaces that were open using the §8.4 orchestrator and focus the previously active one. P0: layout and cwd only, commands manual (decision 8).
-
-**Acceptance criteria:**
-
-- [ ] Boot reads the session record and restores each open space through the orchestrator; the active space and its active tab are focused.
-- [ ] No command is relaunched during the P0 restore; panes open a shell in the saved cwd.
-- [ ] A space that fails to restore is reported and skipped; the others still open.
-- [ ] An empty or missing session starts with the "Default" space, or only the ephemeral Space while it is on (E16-15).
-
-**Verification:** `pnpm test` (boot restore integration test); manual: open two spaces with different layouts, quit, relaunch → both restored with the same active space (13.2:20).
-
-### E17-07 — Startup mode setting: restore last session, a chosen space or the ephemeral Space
+### E17-07 — Startup setting: the last Space or the ephemeral Space
 
 ```yaml
 id: E17-07
-depends-on: [E17-06, E16-15]
+depends-on: [E16-15]
 refs: [PRJ-016, PRJ-018, F4:7, .docs/plan/analysis/proposal.md, .docs/plan/analysis/decisions.md]
-covers: [PRJ-016, F4:7]
+covers: [PRJ-016, F4:7, 16:9, 13.2:20]
 type: task
 scope: ui
 size: S
 ```
 
-**Goal:** PRJ-016 defines three startup behaviours: restore the last session, open a chosen space, or open the ephemeral
-Space (E16-15), which replaces IR-28's empty terminal (decision 31). E17-06 implements the first and E16-15 opens the
-ephemeral Space at every start; this issue adds the setting and the choice between them. The settings control is added
-by E18-07.
+**Goal:** Decision 33: lut starts with the last active Space or with the ephemeral Space (E16-15). The startup mode
+replaces the ephemeral Space's on/off switch. Either way every saved Space is restored, as today; the mode only decides
+which Space is active and whether the ephemeral one is created. The settings control is added by E18-07.
 
 **Acceptance criteria:**
 
-- [ ] Preferences `startupMode: "restoreLast" | "defaultSpace" | "ephemeralSpace"` (default `ephemeralSpace`) and
-      `defaultSpaceId`, validated; unknown values fall back to the default.
-- [ ] Boot honours the mode: `restoreLast` reopens the last session, `defaultSpace` opens only that space and
-      `ephemeralSpace` makes the ephemeral Space active. The ephemeral Space is created whatever the mode while it is on.
-- [ ] `ephemeralSpace` with the ephemeral Space off starts as `restoreLast`. A missing or archived `defaultSpaceId`
-      opens the ephemeral Space while it is on, else starts as `restoreLast`, with a reported warning.
-- [ ] Opening lut with a folder makes the ephemeral Space active, in that folder, whatever the mode, while it is on.
-- [ ] Tests for each mode, the two fallbacks and the launch folder.
+- [ ] Preference `startupMode: "lastSpace" | "ephemeralSpace"` (default `ephemeralSpace`), validated; an unknown value
+      falls back to the default. It replaces `ephemeralSpace.enabled`; the ephemeral Space's name, colour, folder and
+      Tools follow stay its settings. Nothing is migrated: lut has no releases.
+- [ ] `ephemeralSpace` creates the ephemeral Space first in the list and makes it active, as E16-15 does today.
+- [ ] `lastSpace` creates no ephemeral Space and makes the last active saved Space active, with its active tab; with
+      no saved Space, "Default" is created.
+- [ ] Opening lut with a folder (`lut <folder>`) always opens the ephemeral Space, active, with that folder as its root
+      for the session and its terminal there, in either mode.
+- [ ] Tests: each mode with and without saved Spaces, the launch folder in each mode, an unknown value.
 
-**Verification:** `pnpm test`; manual: set each mode in the settings file, relaunch; open lut with a folder.
+**Verification:** `pnpm test`; manual: set each mode in the settings file and relaunch; run `lut .` in each mode.
 
-### E17-08 — Open other saved spaces and handle live instances
-
-```yaml
-id: E17-08
-depends-on: [E17-06]
-refs: [PRJ-017, PRJ-009, PRJ-011, F4:6, 8.4]
-covers: [PRJ-017, PRJ-009, PRJ-011, F4:6, 8.4:3, 16:10, 13.2:11]
-type: task
-scope: ui
-size: M
-```
-
-**Goal:** Open any saved space without closing the open ones, with explicit rules when it is already open.
-
-**Acceptance criteria:**
-
-- [ ] `openSpace(id)` adds the space to the session and makes it active; other open spaces keep their sessions.
-- [ ] If the space is already open the caller chooses focus / open another instance / cancel; the default is focus and nothing is respawned (13.2:11).
-- [ ] Switching the active space neither kills nor restarts PTYs of the others.
-- [ ] Exposed as store actions and palette commands; visuals come from E18.
-
-**Verification:** `pnpm test` (open twice → one set of sessions); manual: open A, open B, both alive; open A again → focuses A, process count unchanged.
-
-### E17-09 — Define and implement the close-space policy
-
-```yaml
-id: E17-09
-depends-on: [E17-08]
-refs: [6.5]
-covers: [6.5:7]
-type: task
-scope: ui
-size: S
-```
-
-**Goal:** Closing an active space follows one explicit policy for its PTYs and resources.
-
-**Acceptance criteria:**
-
-- [ ] The chosen policy (close PTYs, suspend presentation, or keep in memory) is written into `.docs/proposal.md` and implemented.
-- [ ] Closing a space removes it from the session record but keeps it in the catalogue.
-- [ ] Running processes trigger the existing close confirmation before being killed.
-
-**Verification:** `pnpm test`; manual: close a space with a running process → confirmation, then no orphan processes.
-
-### E17-10 — Archive and unarchive spaces
+### E17-10 — Archive and unarchive Spaces
 
 ```yaml
 id: E17-10
-depends-on: [E17-09, E16-03]
+depends-on: [E16-03]
 refs: [.docs/plan/analysis/decisions.md]
-covers: [PRJ-001]
+covers: [PRJ-001, 6.5:7, 13.5:5]
 type: task
 scope: ui
 size: S
 ```
 
-**Goal:** Implement the behaviour of decision 19: archiving hides a space from the list and keeps all its data. It adds the `archived` flag to the spaces store and to its validation (E16-03).
+**Goal:** Decisions 19 and 33: archiving is the in-between state of a Space, hidden but kept to restore later. It is
+the only way a saved Space stops running: its sessions are closed and its saved state is kept. It adds the `archived`
+flag to the spaces store and to its validation (E16-03). The actions are store functions; E18-03 adds their UI.
 
 **Acceptance criteria:**
 
-- [ ] Archiving (setting the Space's `archived` flag) closes the space if open and removes it from the session.
-- [ ] Archived spaces are excluded from the default list and from startup restore; unarchiving restores visibility with its data intact.
+- [ ] Archiving a Space saves its state, then closes its tabs and kills their PTYs; running processes go through the
+      existing close confirmation first. The Space leaves the Space list, the rail and the command palette; when it was
+      active, another Space becomes active.
+- [ ] Archived Spaces are skipped at startup and never become active; their data stays in `lut-spaces.json`.
+- [ ] Unarchiving restores the Space's tabs, layout and cwds the way startup does, and shows it again in the list.
+- [ ] The ephemeral Space cannot be archived (it is never saved), nor can the last Space in the list.
+- [ ] Archiving a Space that is still being unarchived stops its restore, closes the sessions already created and
+      leaves its saved state untouched (13.5:5).
+- [ ] Tests: archive keeps the data and closes the sessions; archived skipped at boot; unarchive restores the tabs;
+      archive during an unarchive.
 
-**Verification:** `pnpm test` (archive/unarchive keeps space data; archived space skipped at boot).
+**Verification:** `pnpm test`; manual: archive a Space with two tabs, restart, unarchive it: tabs and cwds back.
 
 ### E17-11 — Emit a shell-ready event for startup execution
 
@@ -5163,7 +5014,7 @@ size: M
 id: E17-12
 depends-on: [E17-11, E17-19]
 refs: [PRJ-004, PRJ-008, 14.1]
-covers: [PRJ-004, PRJ-008, 14.1:2]
+covers: [PRJ-004, PRJ-008, 14.1:2, 16:7]
 type: task
 scope: ui
 size: M
@@ -5186,7 +5037,7 @@ after E17-19); panes without it (cmd, nu, profiles without integration) keep no 
 
 ```yaml
 id: E17-13
-depends-on: [E17-12, E17-06, E14-02]
+depends-on: [E17-12, E14-02]
 refs: [PRJ-007, 8.4, 8.5, 14.1]
 covers: [PRJ-007, F4:5, 8.4:8, 8.5:1, 8.5:6, 16:14, 13.2:18]
 type: task
@@ -5220,10 +5071,11 @@ size: S
 
 **Acceptance criteria:**
 
-- [ ] A per-session guard relaunches each command at most once per restore, including duplicate ready events and a space opened twice; an explicit "Retry" after a failed run (E17-15) starts a new attempt.
-- [ ] A global `relaunchCommands` setting (default on) turns relaunching off (panes reopen with an empty shell); it is checked at execution time, not only at plan time.
-- [ ] Command text is saved only while `relaunchCommands` is on and `startupMode` is `restoreLast` (decision 28); turning either off clears the saved commands.
-- [ ] Tests: dedupe under duplicate ready events and double open; Retry after a failure runs again; global switch off → no command runs, consent is not even requested.
+- [ ] A per-session guard relaunches each command at most once per restore, including duplicate ready events and a Space unarchived during the session; an explicit "Retry" after a failed run (E17-15) starts a new attempt.
+- [ ] A global `relaunchCommands` setting (default off) turns relaunching on; while off, panes reopen with an empty shell. It is checked at execution time, not only at plan time.
+- [ ] Command text is saved only while `relaunchCommands` is on (decisions 28 and 33: every start restores the saved
+      Spaces, so this switch is the opt-in of §14.2); turning it off clears the saved commands.
+- [ ] Tests: dedupe under duplicate ready events and an unarchived Space; Retry after a failure runs again; global switch off → no command runs, consent is not even requested.
 
 **Verification:** `pnpm test`; manual: disable relaunching, restart a space with an approved command → nothing runs.
 
@@ -5253,9 +5105,9 @@ size: S
 
 ```yaml
 id: E17-17
-depends-on: [E17-08, E17-10, E17-15]
+depends-on: [E17-07, E17-10, E17-15]
 refs: [F4, 13.2, 13.4]
-covers: [F4:9, F4:gate, 13.4:8]
+covers: [F4:9, F4:gate, 13.4:8, 13.2:10]
 type: task
 scope: ui
 size: M
@@ -5265,7 +5117,7 @@ size: M
 
 **Acceptance criteria:**
 
-- [ ] Unit tests for saved-state/session serialization; integration tests for boot restore including last-session restore.
+- [ ] Unit tests for saved-state serialization; integration tests for boot restore in both startup modes and for unarchive.
 - [ ] Gate scenario covered: restart, open a three-pane space, structure recovered, only authorized commands run, errors reported, no duplicated processes.
 - [ ] Restore time of a space with multiple tools measured and recorded in the PR (13.4:8).
 
@@ -5294,11 +5146,11 @@ size: S
 **Verification:** the bash and zsh script tests pass; manual: run a command with quotes in bash (WSL) and check the 133;C
 text in the PTY output.
 
-### E17-18 — Close-out: space restore
+### E17-18 — Close-out: startup, archive and relaunch
 
 ```yaml
 id: E17-18
-depends-on: [E17-01, E17-02, E17-03, E17-04, E17-05, E17-06, E17-07, E17-08, E17-09, E17-10, E17-11, E17-12, E17-13, E17-14, E17-15, E17-17, E17-19]
+depends-on: [E17-07, E17-10, E17-11, E17-12, E17-13, E17-14, E17-15, E17-17, E17-19]
 refs: []
 covers: []
 type: closeout
@@ -5308,7 +5160,7 @@ size: XS
 
 **Goal:** Verify every item of this epic is delivered (validator coverage), run the epic's verification commands, and add any discovered work to plan.md (or state 'nothing new').
 
-## E18 — Space navigator and relaunch UI
+## E18 — Spaces settings and relaunch UI
 
 ```yaml
 id: E18
@@ -5316,7 +5168,8 @@ depends-on: [E11, E16, E17, E13]
 refs: [UX-003, 10.2, 8.5, F4, .docs/plan/analysis/app-shell.md, .docs/plan/analysis/state-settings.md]
 ```
 
-Spaces sidebar navigator, archive, relaunch consent modal and restore error surfaces, built on the user's E11 designs.
+The Spaces view of the sidebar, a Settings › Spaces page to configure Spaces and restore archived ones, the startup
+settings, the relaunch consent modal and the restore error surfaces, built on the user's E11 designs.
 
 ### E18-09 — Spaces sidebar view on the design
 
@@ -5343,31 +5196,34 @@ store. Look only: the spaces model and its actions come with E18-02.
 
 **Verification:** `pnpm test`; manual on Windows: both tab orientations, sidebar open and closed.
 
-### E18-02 — Implement the spaces sidebar navigator
+### E18-02 — Settings › Spaces: configure each Space
 
 ```yaml
 id: E18-02
-depends-on: [E18-09, E11-05, E16-03, E17-09, E16-13]
-refs: [10.2:6, PRJ-017, .docs/plan/analysis/state-settings.md]
-covers: [app-shell/sidebar-logic, state-settings/spaces-ui, 10.2:6, UX-003]
+depends-on: [E16-13, E11-03]
+refs: [PRJ-001, .docs/plan/analysis/state-settings.md, .docs/plan/analysis/decisions.md]
+covers: [PRJ-001, state-settings/spaces-ui]
 type: task
 scope: ui
 size: M
 ```
 
-**Goal:** The Spaces view (E18-09) becomes the full spaces navigator: it lists spaces and acts on them through the E17
-store actions, keeping the E18-09 look.
+**Goal:** Decision 33: the Settings window gets a **Spaces** page, the place where Spaces are configured. It lists the
+saved Spaces and edits each one's name, colour, root folder and Tools follow (E16-13). The ephemeral Space is not
+listed: its settings live with the startup settings (E18-07). An icon of its own per Space comes with E26-15.
 
 **Acceptance criteria:**
 
-- [ ] The navigator lists spaces, marks open and active ones, and opens/focuses/closes spaces via the E17 store actions.
-- [ ] Create, rename, reorder and remove go through the spaces store; pinning and unpinning the Space's folder
-      (E16-13) stays available from the navigator.
-- [ ] `SidebarRail.tsx`, `SpaceSwitcher.tsx`, `SpaceAvatar.tsx` and `src/modules/spaces/components/` are removed or replaced.
+- [ ] Settings has a Spaces page listing the saved Spaces in their sidebar order, built with the existing settings
+      controls (`src/components/ui`) and the patterns of the other pages.
+- [ ] Each Space edits its name, colour, root (a folder picker; empty is allowed) and Tools follow (`pane` / `space`);
+      changes apply at once in the running app and are saved.
+- [ ] The Space menu in the sidebar opens its entry in this page.
+- [ ] Component tests: edit each field, a Space renamed in the sidebar shows the new name here.
 
-**Verification:** `pnpm test`; `pnpm typecheck`; manual: open two spaces from the sidebar, collapse/resize, restart → width and collapsed state persisted.
+**Verification:** `pnpm test`; manual: change a Space's root and Tools follow, check Ctrl+T and Files; restart.
 
-### E18-03 — Add archive and unarchive to the navigator
+### E18-03 — Archive from the Space menu, unarchive from Settings › Spaces
 
 ```yaml
 id: E18-03
@@ -5379,20 +5235,22 @@ scope: ui
 size: S
 ```
 
-**Goal:** Expose space archiving (decision 19) in the navigator as designed in E11-05.
+**Goal:** The UI of archiving (decisions 19 and 33): hide a Space without losing it, and bring it back.
 
 **Acceptance criteria:**
 
-- [ ] The archive action hides the space; an archived list allows unarchiving.
-- [ ] Uses the E17 archive store actions; no data is lost.
+- [ ] The Space menu in the sidebar has **Archive**, which calls the E17-10 action; not offered for the ephemeral
+      Space or the last Space.
+- [ ] Settings › Spaces lists the archived Spaces apart, each with **Unarchive**, which calls the E17-10 action.
+- [ ] Component tests: archive from the menu, unarchive from the page.
 
-**Verification:** `pnpm test`; manual: archive, restart, unarchive → data intact.
+**Verification:** `pnpm test`; manual: archive, restart, unarchive from Settings → tabs and cwds back.
 
 ### E18-05 — Implement the relaunch consent modal with command preview
 
 ```yaml
 id: E18-05
-depends-on: [E18-02, E11-05, E17-13]
+depends-on: [E11-05, E17-13]
 refs: [8.5, 14.1]
 covers: [F4:3, 8.5:2, 8.5:3, 14.1:3]
 type: task
@@ -5431,30 +5289,34 @@ size: S
 
 **Verification:** `pnpm test`; manual: space with a missing cwd → error shown, "Open shell without command" works.
 
-### E18-07 — Startup mode and default space in settings
+### E18-07 — Startup and relaunch settings
 
 ```yaml
 id: E18-07
-depends-on: [E17-07, E17-14, E11-03, E11-05, E13-07]
-refs: [PRJ-016, 8.5, .docs/plan/analysis/proposal.md]
+depends-on: [E17-07, E17-14, E11-03, E13-07]
+refs: [PRJ-016, PRJ-018, 8.5, .docs/plan/analysis/proposal.md, .docs/plan/analysis/decisions.md]
 covers: [PRJ-016, 8.5:5]
 type: task
 scope: ui
 size: S
 ```
 
-**Goal:** Users choose what lut opens at startup and can disable relaunching globally, in the settings surface designed in E11-03.
+**Goal:** Users choose what lut starts with and turn relaunching on, in the settings surface designed in E11-03. Today
+Settings › General has "Start in an ephemeral Space" with its Name, Colour and Folder; it becomes the startup choice.
 
 **Acceptance criteria:**
 
-- [ ] A startup section offers the `startupMode` values of E17-07, the ephemeral Space only while it is on; choosing "default space" shows a space picker (archived spaces excluded).
-- [ ] The global relaunch switch of E17-14 is shown in the same section, with a warning that running command lines are saved locally to relaunch them and may contain secrets (decision 28).
-- [ ] Changes are saved through the settings store and apply at the next launch; matches the E11-03 design.
-- [ ] Component tests for each mode and for the space picker.
+- [ ] A startup setting offers the two `startupMode` values of E17-07: "Last Space" and "Ephemeral Space". With
+      "Ephemeral Space" the ephemeral Space's settings show below it: Name, Colour, Folder (its root) and Tools follow.
+      It replaces today's on/off switch.
+- [ ] The relaunch switch of E17-14 is in the same section, with a warning that running command lines are saved
+      locally to relaunch them and may contain secrets (decisions 28 and 33).
+- [ ] Changes are saved through the settings store and apply at the next launch.
+- [ ] Component tests for each mode, the ephemeral sub-settings and the relaunch switch.
 
 **Verification:** `pnpm test`; manual: choose each mode, relaunch.
 
-### E18-08 — Close-out: spaces UI
+### E18-08 — Close-out: spaces settings and relaunch UI
 
 ```yaml
 id: E18-08
@@ -6263,19 +6125,19 @@ size: M
 
 ```yaml
 id: E22-02
-depends-on: [E22-01, E14-14, E17-08]
+depends-on: [E22-01, E14-14]
 refs: [UX-008, F6:1]
-covers: [UX-008]
+covers: [UX-008, PRJ-017]
 type: task
 scope: ui
 size: S
 ```
 
-**Goal:** Orient the palette to terminal and space actions: new tab/split with a profile, close/move panes, switch tab, open/restore space.
+**Goal:** Orient the palette to terminal and space actions: new tab/split with a profile, close/move panes, switch tab, switch space.
 
 **Acceptance criteria:**
 
-- [ ] Commands for new tab, split (each orientation), close pane, focus next/previous tab, "new tab with profile <name>" (one per profile) and "open space <name>" (one per space).
+- [ ] Commands for new tab, split (each orientation), close pane, focus next/previous tab, "new tab with profile <name>" (one per profile) and "switch to space <name>" (one per space that is not archived).
 - [ ] Commands call existing store actions; profile/space entries update live when the stores change.
 - [ ] Unit tests for registration and invocation of each action group.
 
@@ -7171,7 +7033,7 @@ size: XS
 
 ```yaml
 id: E26
-depends-on: [E10, E12, E14, E15, E25]
+depends-on: [E10, E12, E14, E15, E25, E18]
 refs: [.docs/plan/README.md]
 ```
 
@@ -7545,11 +7407,40 @@ restored.
 **Verification:** `pnpm test src/modules/sidebar`; manual: a fresh install (or `lut.sidebar.view` removed) opens the
 sidebar on Spaces.
 
+### E26-15 — Choose a Space's icon: its initial, an emoji or an icon
+
+```yaml
+id: E26-15
+depends-on: [E18-02]
+refs: [.docs/plan/analysis/decisions.md]
+covers: [state-settings/spaces-ui]
+type: task
+scope: ui
+size: M
+```
+
+**Goal:** A Space shows the initial of its name (the compact rail, E27). Each Space can choose what represents it: its
+initial (the default), an emoji or an icon, set in Settings › Spaces (E18-02) and, for the ephemeral Space, with its
+startup settings (E18-07).
+
+**Acceptance criteria:**
+
+- [ ] `SpaceMeta` gets the chosen icon (initial, an emoji, or an icon id), validated by the store parser; none means
+      the initial.
+- [ ] Settings › Spaces and the ephemeral Space's settings offer the choice, per the user's design.
+- [ ] Wherever a Space shows its initial today, it shows the chosen icon. Icons come from `packages/lut-icons` only.
+- [ ] Tests: each kind round-trips through the store; an unknown icon id falls back to the initial.
+
+**Verification:** `pnpm test`; manual: give one Space an emoji and another an icon, check the Spaces list and the
+compact rail, restart.
+
+**Notes:** the picker waits for the user's design.
+
 ### E26-03 — Close-out: accessory improvements
 
 ```yaml
 id: E26-03
-depends-on: [E26-01, E26-02, E26-04, E26-05, E26-06, E26-07, E26-08, E26-09, E26-10, E26-11, E26-12, E26-13, E26-14]
+depends-on: [E26-01, E26-02, E26-04, E26-05, E26-06, E26-07, E26-08, E26-09, E26-10, E26-11, E26-12, E26-13, E26-14, E26-15]
 refs: [.docs/plan/README.md]
 covers: []
 type: closeout
@@ -8254,6 +8145,20 @@ add any discovered work to plan.md (or state 'nothing new').
 - `6.5:1` — Done: the saved Spaces hold no PTY or process; restored tabs open new shells (`spaces/lib/serialize.ts`).
 - `6.5:6` — Done: every tab, split and pane gets a new runtime id when the saved Spaces load (`spaces/lib/serialize.ts`).
 - `6.5:8` — Done: restored tabs start new shells in their saved cwd; no process state is kept.
+- `PRJ-009` — Done: every Space is always open, so reopening one is switching to it; there is no second instance (decision 33).
+- `PRJ-011` — Done: every saved Space is restored at startup and switching Spaces keeps every session alive (`useSpacesBoot.ts`, `WorkspaceSurface.tsx`; decision 33).
+- `F4:6` — Done: every Space is active at once and switching never kills a session; opening one is switching to it (decision 33).
+- `16:10` — Done: switching to another Space keeps the others' sessions (decision 33).
+- `13.2:11` — Done: a Space cannot be opened twice; every Space is always open once (decision 33).
+- `8.4:1` — Done: the saved Spaces are validated on load (E16-03); a pane whose profile is gone offers Retry, the default profile or another one (E15-01).
+- `8.4:2` — Done: a missing profile or WSL distro offers recovery (E15-01); a missing cwd opens in home with a `CwdUnavailable` warning (`pty/mod.rs`).
+- `8.4:3` — Done: no Space has a second instance to resolve (decision 33).
+- `8.4:4` — Done: restored tabs and panes get new runtime ids, and no command runs at restore (E16-09, `spaces/lib/serialize.ts`).
+- `8.4:7` — Done: each pane's profile and cwd are resolved by the backend before its shell starts (E14-12, E14-14).
+- `8.4:10` — Done: Space persistence starts only after the Spaces are hydrated (`useSpacePersistence` with `enabled: spacesHydrated`).
+- `16:8` — Done: every saved Space is restored after a restart with its tabs, splits, ratios, cwds and profiles (E16-03, E16-05).
+- `16:13` — Done: an unusable Spaces file is set aside and lut starts with defaults (E16-03); a failing pane offers recovery without blocking the app (E15-01).
+- `8.4:5` — Progressive PTY creation at startup: every saved Space's shells start at boot; revisit if E17-17's restore-time measurement asks for it.
 - `14.1:5` — Done: workspace authorization is unchanged; restored folders and each new pane folder are authorized (`useSpacesBoot.ts`, `useTerminalPanes.ts`).
 - `F7:1` — Multiwindow (post-v1).
 - `F7:2` — Multiwindow (post-v1).

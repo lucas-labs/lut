@@ -16,12 +16,11 @@ Also to review in a future round (no proposal item yet):
   translating the pnpm workspace, `catalog:`, overrides, `minimumReleaseAge` and `allowBuilds`, and updating the Tauri
   `before*Command`s, scripts and `.docs/development/build.md`.
 
-## Space settings
+## Progressive PTY creation at startup
 
-A space's own settings, starting with its own mark on the compact sidebar's rail, so two spaces with the same initial
-tell apart: a letter, an emoji or an icon as profiles have. Planned as E27-07 and closed as not planned (#483): it waits
-for the decision whether a space's settings live in its menu or in a settings window of their own, as more of them come
-(the menu would get crowded).
+`8.4:5` — every saved Space is always open (decision 33), so each start launches the shells of every saved Space at
+once, within the renderer's limits (4 panes per tab). Starting them progressively waits for E17-17's restore-time
+measurement.
 
 ## Data folder chosen in Settings
 

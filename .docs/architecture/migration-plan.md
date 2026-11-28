@@ -82,8 +82,10 @@ pane (E14-14). **Gate:** E14-17 (two panes with different profiles persist and r
 
 - **E16** validates the Spaces' saved state on load (E16-03, PR-007) and adds the split ratios to it (E16-05); the
   saved state itself, with runtime ids regenerated at load, was already there.
-- **E17** the restore orchestrator of §8.4 (E17-02 to E17-06, PR-008), the shell-ready event (E17-11) and startup
-  commands with consent (E17-12 to E17-16). **Tests:** E17-17 (serialization, startup integration, restore time).
+- **E17** every Space is always open and restored at each start, which lut already did, so the §8.4 orchestrator
+  (PR-008) was not needed. E17 adds the startup setting (E17-07), archiving (E17-10), the shell-ready event (E17-11) and
+  relaunching commands with consent (E17-12 to E17-15). **Tests:** E17-17 (serialization, startup integration, restore
+  time).
 
 ### 7. Agents (F5): E19, E20, E21
 
@@ -114,5 +116,5 @@ updater on lut's own infrastructure (decision 5; E25-07).
 | PR-005 isolate the BYOK chat                       | E05-01 to E05-06       |
 | PR-006 profile → pane → PTY contracts              | E14-03, E14-12, E14-14 |
 | PR-007 versioned presets, Spaces migration         | E16-03                 |
-| PR-008 space start orchestrator                    | E17-02, E17-03         |
+| PR-008 space start orchestrator                    | none: already done     |
 | PR-009 agent reducer to UI                         | E19-07                 |
