@@ -88,7 +88,7 @@ describe('parseSpacesStore', () => {
       { id: 3, kind: 'preview', spaceId: 'a', title: 'p', url: 'http://localhost:3000' },
       { id: 4, kind: 'markdown', spaceId: 'a', title: 'm', path: '/a/README.md' },
     ] as Tab[]);
-    const spaces = [space('a', { color: 3 }), space('b', { root: null })];
+    const spaces = [space('a', { color: 'yellow' }), space('b', { root: null })];
     const parsed = parseSpacesStore([
       ['spaces', spaces],
       ['activeId', 'b'],
@@ -103,6 +103,14 @@ describe('parseSpacesStore', () => {
     const restored = hydrateTabs(parsed.states.get('a')?.tabs ?? [], 'a', nextId);
     expect(restored.map((t) => t.kind)).toEqual(['terminal', 'editor', 'preview', 'markdown']);
     expect(restored[0]).toMatchObject({ customTitle: 'Server', color: 'red', cwd: '/b' });
+  });
+
+  it("keeps a Space's colour as a tab's, and drops one of another kind without refusing the file", () => {
+    const parsed = parseSpacesStore([
+      ['spaces', [space('a', { color: '#ff8800' }), space('b', { color: 3 })]],
+    ]);
+    expect(parsed.spaces[0].color).toBe('#ff8800');
+    expect(parsed.spaces[1]).not.toHaveProperty('color');
   });
 
   it('reads where tools look, the pane when a Space does not say', () => {

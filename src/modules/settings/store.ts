@@ -212,8 +212,8 @@ export type EditorFormatter =
 export type EphemeralSpacePrefs = {
   enabled: boolean;
   name: string;
-  /** Index into the Space colours; null is the theme primary. */
-  color: number | null;
+  /** Its colour, as a tab's: a theme colour's name or a `#rrggbb` hex; null is none. */
+  color: string | null;
   /** Its root when lut was not opened with a folder; empty leaves new tabs in the profile's starting directory. */
   root: string;
   toolsFollow: ToolsFollow;
@@ -743,7 +743,7 @@ export function coerceEphemeralSpace(value: unknown): EphemeralSpacePrefs {
   return {
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : EPHEMERAL_SPACE_DEFAULT.enabled,
     name: name || EPHEMERAL_SPACE_DEFAULT.name,
-    color: typeof color === 'number' && Number.isInteger(color) && color >= 0 ? color : null,
+    color: typeof color === 'string' && color ? color : null,
     root: typeof raw.root === 'string' ? raw.root.trim() : '',
     toolsFollow: isToolsFollow(raw.toolsFollow) ? raw.toolsFollow : TOOLS_FOLLOW_DEFAULT,
   };

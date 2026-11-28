@@ -32,7 +32,7 @@ describe('the ephemeral Space (E16-15)', () => {
       createdAt: 5,
       updatedAt: 5,
     });
-    expect(ephemeralSpaceMeta({ ...prefs, color: 2 }, null).color).toBe(2);
+    expect(ephemeralSpaceMeta({ ...prefs, color: 'blue' }, null).color).toBe('blue');
   });
 
   it('is told apart by its id', () => {

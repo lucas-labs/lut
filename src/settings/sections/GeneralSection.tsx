@@ -1,6 +1,4 @@
 import { Button } from '@/components/ui/button';
-import { ColorSwatch } from '@/components/ui/color-picker';
-import { RadioGroup, RadioGroupSwatchItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
@@ -19,10 +17,10 @@ import {
   setSidebarMode,
   setZoomLevel,
 } from '@/modules/settings/store';
-import { SPACE_COLOR_NAMES, SPACE_COLORS } from '@/modules/spaces/lib/spaceColor';
 import { useTheme } from '@/modules/theme';
 import type { Theme, ThemeMode } from '@/modules/theme/types';
 import { useState } from 'react';
+import { ColorSetting } from '../components/ColorSetting';
 import { RangeControl } from '../components/RangeControl';
 import { SectionHeader } from '../components/SectionHeader';
 import { SettingExpander, SettingRow } from '../components/SettingRow';
@@ -260,26 +258,11 @@ export function GeneralSection({ openTab }: SectionProps) {
             value={ephemeralSpace.name}
             onCommit={(name) => updateEphemeralSpace({ name })}
           />
-          <SettingRow title="Color" description="The ephemeral Space's accent.">
-            {(a11y) => (
-              <RadioGroup
-                {...a11y}
-                orientation="horizontal"
-                className="flex w-auto gap-1"
-                value={ephemeralSpace.color === null ? 'none' : String(ephemeralSpace.color)}
-                onValueChange={(v) => updateEphemeralSpace({ color: v === 'none' ? null : Number(v) })}
-              >
-                <RadioGroupSwatchItem value="none" aria-label="Theme accent">
-                  <ColorSwatch kind="none" />
-                </RadioGroupSwatchItem>
-                {SPACE_COLORS.map((color, i) => (
-                  <RadioGroupSwatchItem key={color} value={String(i)} aria-label={SPACE_COLOR_NAMES[i]}>
-                    <ColorSwatch kind="color" color={color} />
-                  </RadioGroupSwatchItem>
-                ))}
-              </RadioGroup>
-            )}
-          </SettingRow>
+          <ColorSetting
+            description="The ephemeral Space's color."
+            color={ephemeralSpace.color}
+            onChoose={(color) => updateEphemeralSpace({ color })}
+          />
           <RootSetting
             value={ephemeralSpace.root}
             onCommit={(root) => updateEphemeralSpace({ root })}

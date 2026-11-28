@@ -259,10 +259,10 @@ describe('TabNavigator', () => {
         store().updateTab(items()[1].id, { color: 'cyan' });
         await render(orientation);
         const [plain, coloured] = tabs();
-        expect(plain.hasAttribute('data-tab-color')).toBe(false);
-        expect(coloured.hasAttribute('data-tab-color')).toBe(true);
+        expect(plain.hasAttribute('data-tint')).toBe(false);
+        expect(coloured.hasAttribute('data-tint')).toBe(true);
         expect(coloured.dataset.orientation).toBe(orientation);
-        expect(coloured.style.getPropertyValue('--tab-color')).toBe('var(--terminal-ansi-cyan)');
+        expect(coloured.style.getPropertyValue('--tint')).toBe('var(--terminal-ansi-cyan)');
       },
     );
   });

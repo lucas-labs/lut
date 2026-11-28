@@ -5,7 +5,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EPHEMERAL_SPACE_ID } from './lib/ephemeral';
-import { SPACE_COLORS } from './lib/spaceColor';
 import { useSpaces } from './lib/useSpaces';
 import { spaceInitial, SpacesView } from './SpacesView';
 
@@ -45,7 +44,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useSpaces.getState().hydrate(
     [
-      { id: 'a', name: 'Alpha', root: null, color: 2, toolsFollow: 'pane', createdAt: 0, updatedAt: 0 },
+      { id: 'a', name: 'Alpha', root: null, color: 'cyan', toolsFollow: 'pane', createdAt: 0, updatedAt: 0 },
       { id: 'b', name: 'Beta', root: null, toolsFollow: 'pane', createdAt: 0, updatedAt: 0 },
       { id: EPHEMERAL_SPACE_ID, name: 'Ephemeral', root: null, toolsFollow: 'pane', createdAt: 0, updatedAt: 0 },
     ],
@@ -108,9 +107,9 @@ describe('SpacesView', () => {
 
   it('tints a coloured Space like a coloured tab, and leaves one with no colour alone', async () => {
     await render();
-    expect(row('a')?.hasAttribute('data-tab-color')).toBe(true);
-    expect(row('a')?.style.getPropertyValue('--tab-color')).toBe(SPACE_COLORS[2]);
-    expect(row('b')?.hasAttribute('data-tab-color')).toBe(false);
+    expect(row('a')?.hasAttribute('data-tint')).toBe(true);
+    expect(row('a')?.style.getPropertyValue('--tint')).toBe('var(--terminal-ansi-cyan)');
+    expect(row('b')?.hasAttribute('data-tint')).toBe(false);
   });
 
   it.each([false, true])(
@@ -194,6 +193,20 @@ describe('SpacesView', () => {
     await openMenu('b');
     await chooseItem('Rename space');
     expect(row('b')?.querySelector('input')).not.toBeNull();
+  });
+
+  it("colours a Space from its menu with a tab's colour row, and takes it off", async () => {
+    await render();
+    await openMenu('b');
+    const swatch = (label: string) =>
+      document.querySelector<HTMLElement>(`[role="group"][aria-label="Space color"] [aria-label="${label}"]`);
+    expect(swatch('No color')?.getAttribute('aria-checked')).toBe('true');
+    await act(async () => swatch('Red')?.click());
+    expect(useSpaces.getState().spaces.find((s) => s.id === 'b')?.color).toBe('red');
+    expect(document.querySelector('[aria-label="Space color"]')).toBeNull();
+    await openMenu('b');
+    await act(async () => swatch('No color')?.click());
+    expect(useSpaces.getState().spaces.find((s) => s.id === 'b')?.color).toBeUndefined();
   });
 
   it('opens a saved Space in Settings › Spaces, and the ephemeral one in General (E18-02)', async () => {

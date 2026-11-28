@@ -1,10 +1,13 @@
+export { ColorMenu } from './ColorMenu';
+export { colorTint } from './colorTint';
 export { LivePageResizeBridge } from './LivePageResizeBridge';
 export { resolveEditorThemeId } from './resolveEditorTheme';
 export { resolveTerminalFont } from './resolveTerminalFont';
 export { terminalTokensFor } from './terminalTokens';
-export { colorCss, currentHex, isHexColor, THEME_COLORS } from './themeColors';
+export { colorCss, THEME_COLORS } from './themeColors';
 export { ThemeProvider, useTheme } from './ThemeProvider';
 export { findTheme, listBuiltinThemes } from './themes';
+export { useColorChoice } from './useColorChoice';
 export { useThemeFileEditing } from './useThemeFileEditing';
 export { WindowActivityBridge } from './WindowActivityBridge';
 export { WindowVibrancyBridge } from './WindowVibrancyBridge';

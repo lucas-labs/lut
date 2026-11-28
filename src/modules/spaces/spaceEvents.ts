@@ -2,7 +2,6 @@ import { normalizeHostPath, workspaceNative } from '@/modules/workspace';
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { useEffect, useState } from 'react';
 import { isEphemeralSpace } from './lib/ephemeral';
-import { SPACE_COLORS } from './lib/spaceColor';
 import type { SpaceMeta } from './lib/store';
 import { isToolsFollow, type ToolsFollow } from './lib/toolsFollow';
 import { useSpaces } from './lib/useSpaces';
@@ -18,8 +17,8 @@ const EDIT_EVENT = 'lut:space-edit';
 /** What Settings › Spaces edits; a field left out is kept. */
 export type SpacePatch = {
   name?: string;
-  /** Null is the theme accent. */
-  color?: number | null;
+  /** A theme colour's name or a `#rrggbb` hex, as a tab's; null is none. */
+  color?: string | null;
   /** Null leaves new tabs in the profile's starting directory. */
   root?: string | null;
   toolsFollow?: ToolsFollow;
@@ -38,16 +37,9 @@ export function applySpaceEdit({ id, patch }: SpaceEdit): void {
   if (isEphemeralSpace(id) || !state.spaces.some((s) => s.id === id)) return;
   const name = typeof patch.name === 'string' ? patch.name.trim() : '';
   if (name) state.rename(id, name);
-  const { color } = patch;
-  if (color === null) state.setColor(id, undefined);
-  else if (
-    typeof color === 'number' &&
-    Number.isInteger(color) &&
-    color >= 0 &&
-    color < SPACE_COLORS.length
-  ) {
-    state.setColor(id, color);
-  }
+  // A colour is kept as a tab's: a theme colour's name or a hex; null removes it.
+  if (patch.color === null) state.setColor(id, undefined);
+  else if (typeof patch.color === 'string' && patch.color) state.setColor(id, patch.color);
   if (patch.root === null || (typeof patch.root === 'string' && !patch.root.trim())) {
     state.setRoot(id, null);
   } else if (typeof patch.root === 'string') {

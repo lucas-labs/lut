@@ -31,20 +31,21 @@ describe('the ephemeral Space preference (E16-15)', () => {
       coerceEphemeralSpace({
         enabled: false,
         name: '  Scratch ',
-        color: 3,
+        color: 'cyan',
         root: ' C:/work ',
         toolsFollow: 'space',
       }),
     ).toEqual({
       enabled: false,
       name: 'Scratch',
-      color: 3,
+      color: 'cyan',
       root: 'C:/work',
       toolsFollow: 'space',
     });
     expect(
       coerceEphemeralSpace({ enabled: 'no', name: '   ', color: -1, root: 7, toolsFollow: 'tab' }),
     ).toEqual(DEFAULT_PREFERENCES.ephemeralSpace);
-    expect(coerceEphemeralSpace({ color: 1.5 }).color).toBeNull();
+    expect(coerceEphemeralSpace({ color: 3 }).color).toBeNull();
+    expect(coerceEphemeralSpace({ color: '#ff8800' }).color).toBe('#ff8800');
   });
 });
