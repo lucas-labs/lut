@@ -8,6 +8,7 @@ export {
   type SidebarTrafficLights,
   SidebarViewHeader,
 } from './SidebarViewHeader';
+export { SIDEBAR_MAX_WIDTH, sidebarFit, sidebarMinWidth } from './sidebarWidth';
 export type { SidebarViewId } from './types';
 export { useEdgeDrag } from './useEdgeDrag';
-export { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, useSidebarPanel } from './useSidebarPanel';
+export { useSidebarPanel } from './useSidebarPanel';

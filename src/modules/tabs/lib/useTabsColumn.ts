@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { PanelImperativeHandle } from 'react-resizable-panels';
 
-export const TABS_COLUMN_MIN_WIDTH = 140;
+export const TABS_COLUMN_MIN_WIDTH = 60;
 export const TABS_COLUMN_MAX_WIDTH = 360;
 const TABS_COLUMN_DEFAULT_WIDTH = 224;
 const TABS_COLUMN_WIDTH_STORAGE_KEY = 'lut.tabs.columnWidth';

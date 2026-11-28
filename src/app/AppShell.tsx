@@ -1,17 +1,16 @@
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { cn } from '@/lib/utils';
-import type { TitleBarPlacement } from '@/modules/header';
+import { TITLE_BAR_MIN_WIDTH, type TitleBarPlacement } from '@/modules/header';
 import { IS_MAC } from '@/modules/platform';
 import {
   COMPACT_RAIL_WIDTH,
   SIDEBAR_MAX_WIDTH,
-  SIDEBAR_MIN_WIDTH,
   SidebarHeaderRow,
   type SidebarTrafficLights,
   useEdgeDrag,
 } from '@/modules/sidebar';
 import { TABS_COLUMN_MAX_WIDTH, TABS_COLUMN_MIN_WIDTH } from '@/modules/tabs';
-import { type ComponentProps, type ReactNode, type RefObject, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import type { GroupImperativeHandle, Layout, PanelImperativeHandle } from 'react-resizable-panels';
 import { foldSideLayoutChange, restoreWidth, settledLayout, sideLayoutChange } from './lib/sidePanelRestore';
 
@@ -113,6 +112,8 @@ type Props = {
   sidebarInitialWidth: number;
   /** The sidebar's stored width in px, hidden or not: the views open at it beside the rail. */
   sidebarWidth: number;
+  /** How narrow the sidebar can be on its current view (`sidebarMinWidth`). */
+  sidebarMinWidth: number;
   onSidebarLayout: (width: number, isUserInteraction: boolean) => void;
   /** The sidebar, or in compact mode the rail, hiding or showing. */
   onSidebarHiddenChange: (hidden: boolean) => void;
@@ -146,6 +147,7 @@ export function AppShell({
   sidebarRef,
   sidebarInitialWidth,
   sidebarWidth,
+  sidebarMinWidth,
   onSidebarLayout,
   onSidebarHiddenChange,
   workspace,
@@ -194,6 +196,23 @@ export function AppShell({
     if ('sidebar' in layout) onSidebarLayout(width('sidebar'), isUserInteraction);
     if (tabsColumn) onTabsColumnLayout(width('tabs-column'), isUserInteraction);
   };
+
+  // The inline title bar always fits whole beside the open sidebar: dragging the sidebar stops at the bar's narrowest,
+  // and a window too narrow for both closes the views (their button opens them again once there is room).
+  const barInline = titleBarPlacement === 'inline';
+  useEffect(() => {
+    const el = group.current;
+    if (!el || !barInline || !showSidebar || !viewsOpen) return;
+    const check = () => {
+      if (el.offsetWidth === 0 || el.offsetWidth >= sidebarMinWidth + TITLE_BAR_MIN_WIDTH) return;
+      if (compact) onCompactPanelChange(false);
+      else sidebarRef.current?.collapse();
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [barInline, showSidebar, viewsOpen, sidebarMinWidth, compact, onCompactPanelChange, sidebarRef]);
 
   // After the group's own layout pass, not inside it; every change one command made has been reported by then.
   const settle = () => {
@@ -252,7 +271,7 @@ export function AppShell({
               id="sidebar"
               panelRef={sidebarRef}
               defaultSize={`${sidebarMountWidth}px`}
-              minSize={`${SIDEBAR_MIN_WIDTH}px`}
+              minSize={`${sidebarMinWidth}px`}
               maxSize={`${SIDEBAR_MAX_WIDTH}px`}
               collapsible
               collapsedSize={0}
@@ -296,7 +315,7 @@ export function AppShell({
             </SidePanel>
           ) : null}
           {tabsColumn ? <ResizableHandle className={handleClass(tabsColumnOpen)} /> : null}
-          <ResizablePanel id="workspace" defaultSize="78%" minSize="30%">
+          <ResizablePanel id="workspace" defaultSize="78%" minSize={barInline ? `${TITLE_BAR_MIN_WIDTH}px` : '30%'}>
             <div className="flex h-full min-h-0 flex-col">
               {/* Both bar slots always exist (null when unused), so the workspace keeps its place in the tree. */}
               {titleBarPlacement === 'inline' ? titleBar : null}

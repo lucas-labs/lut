@@ -28,4 +28,5 @@ export {
   showHiddenWindow,
   toggleMaximizeWindow,
 } from './window';
+export { DragRegionProvider, useDragRegion } from './windowDrag';
 export { initWindowFrame } from './windowFrame';

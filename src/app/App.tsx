@@ -4,12 +4,12 @@ import { useControlBridge } from '@/modules/control';
 import { useApplyFileIconColors } from '@/modules/explorer';
 import { type SearchInlineHandle, TitleBar } from '@/modules/header';
 import { DEFAULT_SPACE_ID, useNavigatorItems } from '@/modules/navigation';
-import { getLaunchDir, IS_MAC, useWindowFullScreen } from '@/modules/platform';
+import { dragRegion, DragRegionProvider, getLaunchDir, IS_MAC, useWindowFullScreen } from '@/modules/platform';
 import { useProfilesLoadNotice, useShellTitlePolicy } from '@/modules/profiles';
 import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import { usePreferencesStore } from '@/modules/settings/preferences';
-import { CompactRail, CompactViewButtons } from '@/modules/sidebar';
-import { SpacesView, useSpaces, useToolsContext } from '@/modules/spaces';
+import { CompactRail, CompactViewButtons, sidebarMinWidth } from '@/modules/sidebar';
+import { spaceInitial, SpacesView, useSpaces, useToolsContext } from '@/modules/spaces';
 import { type NewTabMenuActions, TabNavigator, useTabs, useWindowTitle } from '@/modules/tabs';
 import { canAddPane, findLeafCwd } from '@/modules/terminal';
 import { ThemeProvider, useThemeFileEditing } from '@/modules/theme';
@@ -178,160 +178,165 @@ export default function App() {
   return (
     <ThemeProvider>
       <TooltipProvider>
-        <AppShell
-          titleBarPlacement={titleBarPlacement}
-          focusMode={focusMode}
-          fullScreen={fullScreen}
-          compact={compactSidebar}
-          compactPanelOpen={panels.compactPanelOpen}
-          onCompactPanelChange={panels.setCompactPanelOpen}
-          rail={
-            // The rail draws the full sidebar's Spaces view and the tab column in their compact form.
-            <CompactRail
-              spaces={
-                <SpacesView
-                  compact
-                  Status={SpaceAgentStatus}
-                  tabs={tabs}
-                  onNewSpace={() => void workspace.newSpace()}
-                  onDeleteSpace={workspace.deleteSpace}
-                  onNewTabInSpace={workspace.newTabInSpace}
-                  onJumpTab={workspace.jumpToTab}
-                  onCloseTab={closeGuards.handleClose}
-                  onMoveTabToSpace={workspace.moveTabToSpace}
-                  onReorderTab={workspace.reorderTab}
-                  onReorderSpaces={workspace.reorderSpaces}
-                />
-              }
-              tabs={
-                verticalTabs ? (
+        {/* The sidebars' and rail's backgrounds drag the window, as the title bar does. */}
+        <DragRegionProvider value={dragRegion(fullScreen)}>
+          <AppShell
+            titleBarPlacement={titleBarPlacement}
+            focusMode={focusMode}
+            fullScreen={fullScreen}
+            compact={compactSidebar}
+            compactPanelOpen={panels.compactPanelOpen}
+            onCompactPanelChange={panels.setCompactPanelOpen}
+            rail={
+              // The rail draws the full sidebar's Spaces view and the tab column in their compact form.
+              <CompactRail
+                spaces={
+                  <SpacesView
+                    compact
+                    Status={SpaceAgentStatus}
+                    tabs={tabs}
+                    onNewSpace={() => void workspace.newSpace()}
+                    onDeleteSpace={workspace.deleteSpace}
+                    onNewTabInSpace={workspace.newTabInSpace}
+                    onJumpTab={workspace.jumpToTab}
+                    onCloseTab={closeGuards.handleClose}
+                    onMoveTabToSpace={workspace.moveTabToSpace}
+                    onReorderTab={workspace.reorderTab}
+                    onReorderSpaces={workspace.reorderSpaces}
+                  />
+                }
+                tabs={
+                  verticalTabs ? (
+                    <TabNavigator
+                      orientation="compact"
+                      items={navigatorItems}
+                      actions={commands.tabActions}
+                      newTabMenu={newTabMenu}
+                    />
+                  ) : null
+                }
+                views={
+                  // Files and Git open the sidebar's own views, beside the rail (E27-04).
+                  <CompactViewButtons
+                    activeView={sidebarCollapsed ? null : panels.sidebarView}
+                    onSelectView={panels.cycleSidebarView}
+                    changedCount={git.sourceControl.changedCount}
+                  />
+                }
+              />
+            }
+            titleBar={
+              <TitleBar
+                placement={titleBarPlacement}
+                tabStrip={titleBar.tabStrip}
+                corner={titleBar.corner}
+                tabs={navigatorItems}
+                tabActions={commands.tabActions}
+                newTabMenu={newTabMenu}
+                sidePanelsOpen={panels.sidePanelsOpen}
+                onToggleSidebar={panels.toggleSidePanels}
+                focusMode={focusMode}
+                onExitFocus={panels.toggleFocusMode}
+                spaces={spaces}
+                activeSpaceId={activeSpaceId}
+                onSwitchSpace={workspace.switchSpace}
+                onActivateAgent={commands.activateAgentTarget}
+                onOpenSettings={() => void openSettingsWindow()}
+                searchTarget={searchTarget}
+                searchRef={searchInlineRef}
+                cwd={activeCwd}
+                filePath={breadcrumbFilePath(activeTab)}
+                home={home}
+                onCd={terminals.sendCd}
+              />
+            }
+            tabsColumn={
+              verticalTabs ? (
+                <div className="h-full min-h-0">
                   <TabNavigator
-                    orientation="compact"
+                    orientation="vertical"
+                    heading={workspace.activeSpaceName}
+                    headingMark={workspace.activeSpaceName ? spaceInitial(workspace.activeSpaceName) : undefined}
                     items={navigatorItems}
                     actions={commands.tabActions}
                     newTabMenu={newTabMenu}
                   />
-                ) : null
-              }
-              views={
-                // Files and Git open the sidebar's own views, beside the rail (E27-04).
-                <CompactViewButtons
-                  activeView={sidebarCollapsed ? null : panels.sidebarView}
-                  onSelectView={panels.cycleSidebarView}
-                  changedCount={git.sourceControl.changedCount}
-                />
-              }
-            />
-          }
-          titleBar={
-            <TitleBar
-              placement={titleBarPlacement}
-              tabStrip={titleBar.tabStrip}
-              corner={titleBar.corner}
-              tabs={navigatorItems}
-              tabActions={commands.tabActions}
-              newTabMenu={newTabMenu}
-              sidePanelsOpen={panels.sidePanelsOpen}
-              onToggleSidebar={panels.toggleSidePanels}
-              focusMode={focusMode}
-              onExitFocus={panels.toggleFocusMode}
-              spaces={spaces}
-              activeSpaceId={activeSpaceId}
-              onSwitchSpace={workspace.switchSpace}
-              onActivateAgent={commands.activateAgentTarget}
-              onOpenSettings={() => void openSettingsWindow()}
-              searchTarget={searchTarget}
-              searchRef={searchInlineRef}
-              cwd={activeCwd}
-              filePath={breadcrumbFilePath(activeTab)}
-              home={home}
-              onCd={terminals.sendCd}
-            />
-          }
-          tabsColumn={
-            verticalTabs ? (
-              <div className="h-full min-h-0">
-                <TabNavigator
-                  orientation="vertical"
-                  heading={workspace.activeSpaceName}
-                  items={navigatorItems}
-                  actions={commands.tabActions}
-                  newTabMenu={newTabMenu}
-                />
-              </div>
-            ) : null
-          }
-          tabsColumnRef={panels.tabsColumnRef}
-          tabsColumnInitialWidth={panels.tabsColumnInitialWidth}
-          onTabsColumnLayout={panels.persistTabsColumnLayout}
-          sidebarOpen={!sidebarHidden}
-          tabsColumnOpen={!tabsColumnCollapsed}
-          sidebarRef={panels.sidebarRef}
-          sidebarInitialWidth={sidebarHidden ? 0 : panels.sidebarWidthRef.current}
-          sidebarWidth={panels.sidebarWidthRef.current}
-          onSidebarLayout={panels.persistSidebarWidth}
-          onSidebarHiddenChange={panels.persistSidebarHidden}
-          sidebar={
-            <AppSidebar
-              compact={compactSidebar}
-              tabs={tabs}
-              activeTab={activeTab}
-              explorerRoot={explorerRoot}
-              panels={panels}
-              workspace={workspace}
-              git={git}
-              pathDropTarget={terminals.pathDropTarget}
-              openFile={commands.openFile}
-              cdInNewTab={terminals.cdInNewTab}
-              closeTab={closeGuards.handleClose}
-              onPathsDeleted={closeGuards.handlePathsDeleted}
-            />
-          }
-          workspace={
-            <WorkspaceSurface
+                </div>
+              ) : null
+            }
+            tabsColumnRef={panels.tabsColumnRef}
+            tabsColumnInitialWidth={panels.tabsColumnInitialWidth}
+            onTabsColumnLayout={panels.persistTabsColumnLayout}
+            sidebarOpen={!sidebarHidden}
+            tabsColumnOpen={!tabsColumnCollapsed}
+            sidebarRef={panels.sidebarRef}
+            sidebarInitialWidth={sidebarHidden ? 0 : panels.sidebarWidthRef.current}
+            sidebarWidth={panels.sidebarWidthRef.current}
+            sidebarMinWidth={sidebarMinWidth(panels.sidebarView)}
+            onSidebarLayout={panels.persistSidebarWidth}
+            onSidebarHiddenChange={panels.persistSidebarHidden}
+            sidebar={
+              <AppSidebar
+                compact={compactSidebar}
+                tabs={tabs}
+                activeTab={activeTab}
+                explorerRoot={explorerRoot}
+                panels={panels}
+                workspace={workspace}
+                git={git}
+                pathDropTarget={terminals.pathDropTarget}
+                openFile={commands.openFile}
+                cdInNewTab={terminals.cdInNewTab}
+                closeTab={closeGuards.handleClose}
+                onPathsDeleted={closeGuards.handlePathsDeleted}
+              />
+            }
+            workspace={
+              <WorkspaceSurface
+                tabs={tabs}
+                activeId={activeId}
+                activeTab={activeTab}
+                registerTerminalHandle={terminals.registerTerminalHandle}
+                onSearchReady={terminals.onSearchReady}
+                onCwd={terminals.onCwd}
+                onProfile={terminals.onProfile}
+                onTitle={terminals.onTitle}
+                onExit={terminals.onExit}
+                onFocusLeaf={terminals.onFocusLeaf}
+                onSplitRatios={setSplitRatios}
+                registerEditorHandle={editors.registerEditorHandle}
+                onEditorDirtyChange={editors.onDirtyChange}
+                onEditorCloseTab={closeGuards.disposeTab}
+                registerPreviewHandle={previews.registerPreviewHandle}
+                onPreviewUrlChange={previews.onUrlChange}
+                onOpenCommitFile={openCommitFileDiffTab}
+                onGitHistorySearchHandle={onGitHistorySearchHandle}
+                onSetMarkdownView={setMarkdownView}
+                onOpenFile={commands.openFile}
+              />
+            }
+          >
+            <AppOverlays
               tabs={tabs}
               activeId={activeId}
-              activeTab={activeTab}
-              registerTerminalHandle={terminals.registerTerminalHandle}
-              onSearchReady={terminals.onSearchReady}
-              onCwd={terminals.onCwd}
-              onProfile={terminals.onProfile}
-              onTitle={terminals.onTitle}
-              onExit={terminals.onExit}
-              onFocusLeaf={terminals.onFocusLeaf}
-              onSplitRatios={setSplitRatios}
-              registerEditorHandle={editors.registerEditorHandle}
-              onEditorDirtyChange={editors.onDirtyChange}
-              onEditorCloseTab={closeGuards.disposeTab}
-              registerPreviewHandle={previews.registerPreviewHandle}
-              onPreviewUrlChange={previews.onUrlChange}
-              onOpenCommitFile={openCommitFileDiffTab}
-              onGitHistorySearchHandle={onGitHistorySearchHandle}
-              onSetMarkdownView={setMarkdownView}
-              onOpenFile={commands.openFile}
+              booted={booted}
+              readBuffer={terminals.readBuffer}
+              navigatorItems={navigatorItems}
+              switcherState={commands.switcherState}
+              onActivateAgent={commands.activateAgentTarget}
+              palette={palette}
+              explorerRoot={explorerRoot}
+              home={home}
+              openFile={commands.openFile}
+              openProfile={commands.openNewTabWithProfile}
+              openFileAtLine={editors.openFileAtLine}
+              newEditorOpen={newEditorOpen}
+              setNewEditorOpen={setNewEditorOpen}
+              closeGuards={closeGuards}
+              appClose={appClose}
             />
-          }
-        >
-          <AppOverlays
-            tabs={tabs}
-            activeId={activeId}
-            booted={booted}
-            readBuffer={terminals.readBuffer}
-            navigatorItems={navigatorItems}
-            switcherState={commands.switcherState}
-            onActivateAgent={commands.activateAgentTarget}
-            palette={palette}
-            explorerRoot={explorerRoot}
-            home={home}
-            openFile={commands.openFile}
-            openProfile={commands.openNewTabWithProfile}
-            openFileAtLine={editors.openFileAtLine}
-            newEditorOpen={newEditorOpen}
-            setNewEditorOpen={setNewEditorOpen}
-            closeGuards={closeGuards}
-            appClose={appClose}
-          />
-        </AppShell>
+          </AppShell>
+        </DragRegionProvider>
       </TooltipProvider>
     </ThemeProvider>
   );

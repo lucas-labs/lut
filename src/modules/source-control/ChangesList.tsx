@@ -14,7 +14,7 @@ import { FileIcon } from '@/modules/explorer/FileIcon';
 import { copyToClipboard, revealInFinder } from '@/modules/explorer/lib/contextActions';
 import { gitStatusTextClass } from '@/modules/explorer/lib/gitStatusColor';
 import { joinPath } from '@/modules/explorer/lib/useFileTree';
-import { IS_MAC } from '@/modules/platform';
+import { IS_MAC, useDragRegion } from '@/modules/platform';
 import { AlertIcon, ArrowTurnBackIcon } from '@lut/lut-icons';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { type KeyboardEvent, memo, useCallback, useEffect, useRef, useState } from 'react';
@@ -76,6 +76,7 @@ export function ChangesList({
   onRefresh,
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const drag = useDragRegion();
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const focusedIndex = focusedKey === null ? -1 : entries.findIndex((e) => e.key === focusedKey);
 
@@ -188,6 +189,8 @@ export function ChangesList({
       >
         <div
           ref={scrollRef}
+          // Its background, below the rows, drags the window.
+          data-tauri-drag-region={drag}
           className="h-full overflow-x-hidden overflow-y-auto px-1.5 pb-1.5 [scrollbar-gutter:stable]"
         >
           <div style={{ height: virtualizer.getTotalSize(), position: 'relative', width: '100%' }}>

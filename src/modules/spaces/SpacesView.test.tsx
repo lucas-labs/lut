@@ -243,6 +243,23 @@ describe('SpacesView', () => {
   });
 });
 
+describe('SpacesView in a narrowed sidebar', () => {
+  it("draws the Spaces as the rail's buttons, with no heading, under the rail's room", async () => {
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <SpacesView tabs={tabsInB()} narrow {...props} />
+        </TooltipProvider>,
+      ),
+    );
+    // No heading row: its title and its New space button are gone.
+    expect(host.querySelector('button[aria-label="New space"]')).toBeNull();
+    expect(row('a')?.getAttribute('aria-label')).toBe('Alpha');
+    expect(host.querySelector('button[aria-label="Open space"]')).not.toBeNull();
+    expect(host.firstElementChild?.classList.contains('py-2')).toBe(true);
+  });
+});
+
 describe('SpacesView on the compact sidebar (E27-01)', () => {
   const menuItems = () => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
 

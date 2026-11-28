@@ -60,7 +60,11 @@ function items(): TabNavigatorItem[] {
   return selectNavigatorItems(s, s.activeSpaceId);
 }
 
-async function render(orientation: TabNavigatorLayout = 'horizontal', list: TabNavigatorItem[] = items()) {
+async function render(
+  orientation: TabNavigatorLayout = 'horizontal',
+  list: TabNavigatorItem[] = items(),
+  extra: { headingMark?: string } = {},
+) {
   const noop = () => {};
   await act(async () =>
     root.render(
@@ -72,6 +76,7 @@ async function render(orientation: TabNavigatorLayout = 'horizontal', list: TabN
           actions,
           orientation,
           heading: 'Space',
+          ...extra,
           newTabMenu: {
             onNew: noop,
             onNewWithProfile: noop,
@@ -101,6 +106,18 @@ describe('TabNavigator', () => {
     const list = items();
     expect(tabs().map((t) => t.textContent)).toEqual(list.map((t) => t.title));
     expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual(list.map((t) => String(t.active)));
+  });
+
+  it('shrinks the tabs of a full strip to their icon, the active one keeping some title, cutting titles not boxes', async () => {
+    await render();
+    for (const tab of tabs()) {
+      expect(tab.classList.contains('shrink')).toBe(true);
+      const active = tab.getAttribute('aria-selected') === 'true';
+      expect(tab.style.minWidth).toBe(active ? '64px' : '44px');
+      expect(tab.classList.contains('shrink-0')).toBe(false);
+      const title = [...tab.querySelectorAll('span')].find((el) => el.classList.contains('truncate'));
+      expect(title?.classList.contains('min-w-0')).toBe(true);
+    }
   });
 
   it('has no close button on the tabs', async () => {
@@ -430,5 +447,31 @@ describe('TabNavigator on the compact sidebar (E27-02)', () => {
 describe('tabMark', () => {
   it('reads the Jump to tab digit, then "…"', () => {
     expect([0, 8, 9, 20].map(tabMark)).toEqual(['1', '9', '…', '…']);
+  });
+});
+
+describe('a narrow tab column', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows each tab by its icon alone, named for the tooltip, and the space by its initial', async () => {
+    // The column measures 60 px.
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly report: (entries: { contentRect: { width: number } }[]) => void) {}
+        observe() {
+          this.report([{ contentRect: { width: 60 } }]);
+        }
+        disconnect() {}
+      },
+    );
+    store().newTab();
+    await render('vertical', items(), { headingMark: 'S' });
+    const list = items();
+    expect(tabs().map((t) => t.textContent)).toEqual(list.map(() => ''));
+    expect(tabs().map((t) => t.getAttribute('aria-label'))).toEqual(list.map((t) => t.title));
+    expect(tabs().every((t) => t.classList.contains('justify-center'))).toBe(true);
+    expect(host.querySelector('nav')?.textContent).toContain('S');
+    expect(host.querySelector('nav')?.textContent).not.toContain('Space');
   });
 });

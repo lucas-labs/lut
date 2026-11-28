@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { type RovingItem, useRovingFocus } from '@/lib/useRovingFocus';
 import { cn } from '@/lib/utils';
 import { labelFor, type Tab, TabIcon } from '@/modules/navigation';
+import { useDragRegion } from '@/modules/platform';
 import { useShellTitlePolicy } from '@/modules/profiles';
 import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import { useShortcutLabel } from '@/modules/shortcuts';
@@ -40,6 +41,8 @@ type Props = {
    * heading and over a +. The same menu (less Expand, as no space lists its tabs), rename and drag.
    */
   compact?: boolean;
+  /** The full sidebar narrowed to about the rail's width: the Spaces show as the compact sidebar's buttons. */
+  narrow?: boolean;
   /** A compact button's live state (its agents', E27-03): a dot on the button and words in its tooltip. */
   Status?: ComponentType<{ tabs: Tab[]; as: SpaceStatusLook }>;
 };
@@ -98,12 +101,17 @@ export function SpacesView({
   onMoveTabToSpace,
   onReorderTab,
   onReorderSpaces,
-  compact = false,
+  compact: onRail = false,
+  narrow = false,
   Status,
 }: Props) {
+  // A narrowed sidebar draws the Spaces as the rail does.
+  const compact = onRail || narrow;
   const allowsShellTitle = useShellTitlePolicy();
   const spaces = useSpaces((s) => s.spaces);
   const activeId = useSpaces((s) => s.activeId);
+  // The list's background, below and between the rows, drags the window.
+  const dragRegion = useDragRegion();
   const setActive = useSpaces((s) => s.setActive);
   const rename = useSpaces((s) => s.rename);
   const setColor = useSpaces((s) => s.setColor);
@@ -120,13 +128,14 @@ export function SpacesView({
     activeId,
     'vertical',
   );
-  // The rail's spaces scroll on their own (E27-12): the active one is kept in view.
+  // The rail's spaces scroll on their own (E27-12): the active one is kept in view, also when a narrowing sidebar
+  // switches to this list.
   const railRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     railRef.current
       ?.querySelector<HTMLElement>(`[data-space-id="${CSS.escape(activeId ?? '')}"]`)
       ?.scrollIntoView({ block: 'nearest' });
-  }, [activeId]);
+  }, [activeId, compact]);
   const [dragging, setDragging] = useState<{
     kind: 'space' | 'tab';
     id: string | number;
@@ -298,12 +307,17 @@ export function SpacesView({
 
   // The compact sidebar's spaces: the buttons scroll on their own above the +.
   if (compact) {
-    return (
-      <div className="flex min-h-0 flex-col items-center gap-1">
-        <fieldset {...roving.group} className="m-0 flex min-h-0 min-w-0 flex-col border-0 p-0">
+    const buttons = (
+      <div data-tauri-drag-region={dragRegion} className="flex min-h-0 flex-col items-center gap-1">
+        <fieldset
+          {...roving.group}
+          data-tauri-drag-region={dragRegion}
+          className="m-0 flex min-h-0 min-w-0 flex-col border-0 p-0"
+        >
           <legend className="sr-only">Spaces</legend>
           <div
             ref={railRef}
+            data-tauri-drag-region={dragRegion}
             className={cn('flex min-h-0 flex-col items-center gap-1 overflow-y-auto', HIDDEN_SCROLLBAR)}
           >
             {rows}
@@ -328,18 +342,36 @@ export function SpacesView({
         {dragOverlay}
       </div>
     );
+    // In the narrowed sidebar they keep the rail's room above and below them.
+    return onRail ? (
+      buttons
+    ) : (
+      <div data-tauri-drag-region={dragRegion} className="flex h-full min-h-0 flex-col items-center py-2">
+        {buttons}
+      </div>
+    );
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div data-tauri-drag-region={dragRegion} className="flex h-full min-h-0 flex-col">
       <SidebarViewHeader title="Spaces" titleHint={shortcut ? `Spaces (${shortcut})` : undefined}>
         <Button variant="ghost" size="icon-sm" onClick={onNewSpace} aria-label="New space" title="New space">
           <PlusIcon size="md" />
         </Button>
       </SidebarViewHeader>
-      <fieldset {...roving.group} className="m-0 flex min-h-0 min-w-0 flex-1 flex-col border-0 p-0">
+      {/* A fieldset's content does not always stretch to its height: the fieldset is background too. */}
+      <fieldset
+        {...roving.group}
+        data-tauri-drag-region={dragRegion}
+        className="m-0 flex min-h-0 min-w-0 flex-1 flex-col border-0 p-0"
+      >
         <legend className="sr-only">Spaces</legend>
-        <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-1 pb-2">{rows}</div>
+        <div
+          data-tauri-drag-region={dragRegion}
+          className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-1 pb-2"
+        >
+          {rows}
+        </div>
       </fieldset>
       {dragOverlay}
     </div>

@@ -17,6 +17,7 @@ type Props = {
   filePath?: string | null;
   home: string | null;
   onCd: (path: string) => void;
+  level?: TrailLevel;
 };
 
 /**
@@ -58,39 +59,39 @@ function basename(path: string): string {
 }
 
 /**
+ * How much of the path shows: `full` is `… > parent > current`, `folded` is `… > current` (the parent in the `…`
+ * menu too), `hidden` is nothing. Never a cut segment.
+ */
+export type TrailLevel = 'full' | 'folded' | 'hidden';
+
+/**
  * The header's path: the active terminal's directory, or the active file's. It shows at most
  * `… > parent > current`, so a deep path never crowds out the window's drag area: `…` opens a
  * menu of the ancestors above the parent. Each ancestor `cd`s there; the current directory
- * opens a menu of its subfolders.
+ * opens a menu of its subfolders. The title bar folds it further, or hides it, when it is short of room (`level`).
  */
-export function CwdBreadcrumb({ cwd, filePath, home, onCd }: Props) {
+export function CwdBreadcrumb({ cwd, filePath, home, onCd, level = 'full' }: Props) {
+  if (level === 'hidden') return null;
   if (filePath) {
     const segments = segmentsFromCwd(dirname(filePath), home);
-    return (
-      <Trail first={firstShown(segments, null)}>
-        <Parents segments={segments} onCd={onCd} />
-        <Item first={false}>
-          <span className={cn(SEGMENT_CLASS, 'text-foreground hover:bg-transparent')}>
-            <span className={LABEL_CLASS}>{basename(filePath)}</span>
-          </span>
-        </Item>
-      </Trail>
+    const file = (
+      <span className={cn(SEGMENT_CLASS, 'text-foreground hover:bg-transparent')}>
+        <span className={LABEL_CLASS}>{basename(filePath)}</span>
+      </span>
     );
+    return <Trail parents={segments} current={null} currentItem={file} level={level} onCd={onCd} />;
   }
-
-  if (!cwd) {
-    return <span className="ml-1.5 shrink-0 text-xs text-muted-foreground">no directory</span>;
-  }
-
+  if (!cwd) return <span className="ml-1.5 shrink-0 text-xs text-muted-foreground">no directory</span>;
   const segments = segmentsFromCwd(cwd, home);
   const current = segments[segments.length - 1];
   return (
-    <Trail first={firstShown(segments.slice(0, -1), current)}>
-      <Parents segments={segments.slice(0, -1)} onCd={onCd} />
-      <Item first={segments.length === 1}>
-        <CurrentSegmentDropdown segment={current} onCd={onCd} />
-      </Item>
-    </Trail>
+    <Trail
+      parents={segments.slice(0, -1)}
+      current={current}
+      currentItem={<CurrentSegmentDropdown segment={current} onCd={onCd} />}
+      level={level}
+      onCd={onCd}
+    />
   );
 }
 
@@ -103,19 +104,37 @@ function firstShown(parents: Segment[], current: Segment | null): Segment | null
   return parents[0] ?? current;
 }
 
-/** The trail, led by a folder icon, or a house when it starts at the home folder. */
-function Trail({ first, children }: { first: Segment | null; children: ReactNode }) {
+/**
+ * The trail, led by a folder icon, or a house when it starts at the home folder: the ancestors (`parents`), the
+ * nearest one shown unless `folded`, the others in a `…` menu, then `currentItem`.
+ */
+function Trail({
+  parents,
+  current,
+  currentItem,
+  level,
+  onCd,
+}: {
+  parents: Segment[];
+  current: Segment | null;
+  currentItem: ReactNode;
+  level: Exclude<TrailLevel, 'hidden'>;
+  onCd: (path: string) => void;
+}) {
+  const folded = level === 'folded' && parents.length > 0;
+  const first = folded ? null : firstShown(parents, current);
   return (
     <nav
       aria-label="Current directory"
-      className="ml-1.5 flex max-w-[42%] min-w-0 shrink items-center gap-px overflow-hidden text-xs whitespace-nowrap text-muted-foreground"
+      className="ml-1.5 flex shrink-0 items-center gap-px text-xs whitespace-nowrap text-muted-foreground"
     >
       {first?.isHome ? (
         <HomeIcon size="sm" className="mr-1 shrink-0" />
       ) : (
         <FolderIcon size="sm" className="mr-1 shrink-0" />
       )}
-      {children}
+      {folded ? <CollapsedSegments segments={parents} onCd={onCd} /> : <Parents segments={parents} onCd={onCd} />}
+      <Item first={parents.length === 0}>{currentItem}</Item>
     </nav>
   );
 }

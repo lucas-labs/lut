@@ -7,10 +7,11 @@ import { CompactRail } from './CompactRail';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const os = vi.hoisted(() => ({ mac: false }));
-vi.mock('@/modules/platform', () => ({
+vi.mock('@/modules/platform', async () => ({
   get IS_MAC() {
     return os.mac;
   },
+  useDragRegion: (await import('@/modules/platform/windowDrag')).useDragRegion,
 }));
 
 let host: HTMLDivElement;
@@ -84,5 +85,22 @@ describe('CompactRail', () => {
     const lights = slot('rail-traffic-lights');
     expect(lights?.hasAttribute('data-tauri-drag-region')).toBe(true);
     expect(lights?.nextElementSibling).toBe(slot('rail-logo'));
+  });
+
+  it('drags the window from its background, but not while the window is full screen', async () => {
+    const { DragRegionProvider } = await import('@/modules/platform/windowDrag');
+    const backgrounds = ['rail-logo', 'rail-groups', 'rail-spaces', 'rail-views'];
+    renderRail(false);
+    expect(host.querySelector('nav')?.getAttribute('data-tauri-drag-region')).toBe('');
+    for (const name of backgrounds) expect(slot(name)?.getAttribute('data-tauri-drag-region')).toBe('');
+    act(() =>
+      root.render(
+        createElement(DragRegionProvider, {
+          value: 'false',
+          children: createElement(CompactRail, { spaces: null, tabs: null, views: null }),
+        }),
+      ),
+    );
+    for (const name of backgrounds) expect(slot(name)?.getAttribute('data-tauri-drag-region')).toBe('false');
   });
 });

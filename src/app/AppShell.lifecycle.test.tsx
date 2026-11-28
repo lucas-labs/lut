@@ -61,6 +61,7 @@ function shell(props: {
     compact: props.compact ?? false,
     rail: createElement('nav', { 'data-chrome': 'rail' }),
     sidebarWidth: 260,
+    sidebarMinWidth: 200,
     compactPanelOpen: props.views ?? false,
     onCompactPanelChange: props.onCompactPanelChange ?? (() => {}),
     titleBar: props.titleBar ?? null,
