@@ -12,7 +12,13 @@ import {
 import { TABS_COLUMN_MAX_WIDTH, TABS_COLUMN_MIN_WIDTH } from '@/modules/tabs';
 import { type ComponentProps, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import type { GroupImperativeHandle, Layout, PanelImperativeHandle } from 'react-resizable-panels';
-import { foldSideLayoutChange, restoreWidth, settledLayout, sideLayoutChange } from './lib/sidePanelRestore';
+import {
+  foldSideLayoutChange,
+  restoreWidth,
+  settledLayout,
+  sidebarHandle,
+  sideLayoutChange,
+} from './lib/sidePanelRestore';
 
 /** Where macOS's traffic lights sit beside the sidebar's view headers (see `SidebarHeaderRow`). */
 function sidebarTrafficLights(compact: boolean, placement: TitleBarPlacement): SidebarTrafficLights {
@@ -214,6 +220,21 @@ export function AppShell({
     return () => observer.disconnect();
   }, [barInline, showSidebar, viewsOpen, sidebarMinWidth, compact, onCompactPanelChange, sidebarRef]);
 
+  /** Sets the sidebar to `px` with the workspace taking the difference; false when the group has no layout yet. */
+  const resizeSidebar = (px: number) => {
+    const handle = groupHandle.current;
+    const layout = handle?.getLayout();
+    if (!handle || !layout || !('sidebar' in layout)) return false;
+    const settled = settledLayout({ sidebar: px }, layout, group.current?.offsetWidth ?? 0, 'workspace');
+    if (settled) applyOwnLayout(handle, settled, restoring);
+    return true;
+  };
+
+  // While the sidebar's edge has the focus (the panel library focuses it when its drag starts, and the arrow keys
+  // move it then), the tab column keeps its width: the library would take the room from it first, and close it.
+  const sidebarEdge = useRef<HTMLDivElement | null>(null);
+  const [sidebarEdgeFocused, setSidebarEdgeFocused] = useState(false);
+
   // After the group's own layout pass, not inside it; every change one command made has been reported by then.
   const settle = () => {
     const targets = pending.current;
@@ -244,6 +265,10 @@ export function AppShell({
           className="min-h-0 flex-1"
           elementRef={group}
           groupRef={groupHandle}
+          onFocus={(e) => setSidebarEdgeFocused(e.target === sidebarEdge.current)}
+          onBlur={(e) => {
+            if (e.target === sidebarEdge.current) setSidebarEdgeFocused(false);
+          }}
           onLayoutChanged={(layout, { isUserInteraction }) => {
             const prev = lastLayout.current;
             lastLayout.current = layout;
@@ -269,7 +294,9 @@ export function AppShell({
           {showSidebar ? (
             <SidePanel
               id="sidebar"
-              panelRef={sidebarRef}
+              panelRef={(panel) => {
+                sidebarRef.current = panel && sidebarHandle(panel, resizeSidebar);
+              }}
               defaultSize={`${sidebarMountWidth}px`}
               minSize={`${sidebarMinWidth}px`}
               maxSize={`${SIDEBAR_MAX_WIDTH}px`}
@@ -299,7 +326,7 @@ export function AppShell({
               </div>
             </SidePanel>
           ) : null}
-          {showSidebar ? <ResizableHandle className={handleClass(viewsOpen)} /> : null}
+          {showSidebar ? <ResizableHandle elementRef={sidebarEdge} className={handleClass(viewsOpen)} /> : null}
           {/* The column and its handle keep their slots when absent, so the workspace never moves in the tree. */}
           {tabsColumn ? (
             <SidePanel
@@ -310,6 +337,7 @@ export function AppShell({
               maxSize={`${TABS_COLUMN_MAX_WIDTH}px`}
               collapsible
               collapsedSize={0}
+              disabled={sidebarEdgeFocused}
             >
               {tabsColumn}
             </SidePanel>

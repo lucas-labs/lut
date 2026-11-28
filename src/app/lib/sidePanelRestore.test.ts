@@ -1,9 +1,10 @@
-import type { Layout } from 'react-resizable-panels';
-import { describe, expect, it } from 'vitest';
+import type { Layout, PanelImperativeHandle } from 'react-resizable-panels';
+import { describe, expect, it, vi } from 'vitest';
 import {
   foldSideLayoutChange,
   restoreWidth,
   settledLayout,
+  sidebarHandle,
   type SideLayoutChange,
   sideLayoutChange,
 } from './sidePanelRestore';
@@ -170,5 +171,51 @@ describe('restoreWidth (E27-04)', () => {
   it('keeps any other panel at its cached width', () => {
     expect(restoreWidth('tabs-column', 180, closed)).toBe(180);
     expect(restoreWidth('tabs-column', undefined, open)).toBe(0);
+  });
+});
+
+describe('sidebarHandle', () => {
+  const panel = () => {
+    const p = {
+      collapse: vi.fn(),
+      expand: vi.fn(),
+      getSize: vi.fn(() => ({ asPercentage: 0, inPixels: 0 })),
+      isCollapsed: vi.fn(() => false),
+      resize: vi.fn(),
+    };
+    return p as typeof p & PanelImperativeHandle;
+  };
+
+  it('widens the sidebar with the workspace taking the difference, the tab column staying where it is', () => {
+    const resizeTo = vi.fn(() => true);
+    const p = panel();
+    sidebarHandle(p, resizeTo).resize('200px');
+    expect(resizeTo).toHaveBeenCalledWith(200);
+    expect(p.resize).not.toHaveBeenCalled();
+    // Spaces at 32px, the tab column at its narrowest (60px), in a 1000px group.
+    const layout = { sidebar: 3.2, 'tabs-column': 6, workspace: 90.8 };
+    expect(settledLayout({ sidebar: 200 }, layout, 1000, 'workspace')).toEqual({
+      sidebar: 20,
+      'tabs-column': 6,
+      workspace: 74,
+    });
+  });
+
+  it('leaves the resize to the panel when the group has no layout yet, or the size is no width in px', () => {
+    const p = panel();
+    sidebarHandle(p, () => false).resize('200px');
+    expect(p.resize).toHaveBeenCalledWith('200px');
+    sidebarHandle(p, () => true).resize(30);
+    expect(p.resize).toHaveBeenCalledWith(30);
+  });
+
+  it("reads the panel's methods when called, as the library fills them in after mount", () => {
+    const p = panel();
+    const handle = sidebarHandle(p, () => true);
+    const getSize = vi.fn(() => ({ asPercentage: 10, inPixels: 120 }));
+    p.getSize = getSize;
+    expect(handle.getSize().inPixels).toBe(120);
+    handle.collapse();
+    expect(p.collapse).toHaveBeenCalled();
   });
 });

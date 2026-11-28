@@ -1,4 +1,4 @@
-import type { Layout } from 'react-resizable-panels';
+import type { Layout, PanelImperativeHandle } from 'react-resizable-panels';
 
 const isOpen = (layout: Layout, id: string) => (layout[id] ?? 0) > 0;
 
@@ -92,4 +92,28 @@ export function restoreWidth(
 ): number {
   if (id === 'sidebar') return shared.viewsOpen ? cached || shared.sidebarWidth : 0;
   return cached ?? 0;
+}
+
+/**
+ * The sidebar's handle as the app uses it: resized to a width in px, only the sidebar moves and the workspace takes
+ * the difference (`resizeTo`, false when it cannot). The panel library takes the room from the next panel first, and
+ * closes it when that panel would go below its minimum by more than half of it: widening the sidebar to a view's
+ * minimum would close a narrow tab column. The library fills its handle's methods in after mount, so they are read
+ * when called.
+ */
+export function sidebarHandle(
+  panel: PanelImperativeHandle,
+  resizeTo: (px: number) => boolean,
+): PanelImperativeHandle {
+  return {
+    collapse: () => panel.collapse(),
+    expand: () => panel.expand(),
+    getSize: () => panel.getSize(),
+    isCollapsed: () => panel.isCollapsed(),
+    resize: (size) => {
+      const px =
+        typeof size === 'string' && size.endsWith('px') ? Number.parseFloat(size) : Number.NaN;
+      if (!Number.isFinite(px) || !resizeTo(px)) panel.resize(size);
+    },
+  };
 }
