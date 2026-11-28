@@ -7,12 +7,13 @@ import { NotificationBell } from '@/modules/agents';
 import type { TabNavigatorActions, TabNavigatorItem } from '@/modules/navigation';
 import { dragRegion, IS_MAC, USE_CUSTOM_WINDOW_CONTROLS, useWindowFullScreen } from '@/modules/platform';
 import { ShortcutKeys, useShortcutLabel } from '@/modules/shortcuts';
-import { type NewTabMenuActions, TabNavigator } from '@/modules/tabs';
+import { type NewTabMenuActions, TAB_AREA_MIN_WIDTH, TabNavigator, tabsMinWidth, tabsRoom } from '@/modules/tabs';
 import { CenterFocusIcon, OptionsIcon, PanelArrowRightIcon } from '@lut/lut-icons';
-import { type RefObject, useEffect, useRef, useState } from 'react';
-import { CwdBreadcrumb } from './CwdBreadcrumb';
+import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { CwdBreadcrumb, type TrailLevel } from './CwdBreadcrumb';
 import { FocusCrumbs } from './FocusCrumbs';
 import { SearchInline, type SearchInlineHandle, type SearchTarget } from './SearchInline';
+import { TitleBarMenu } from './TitleBarMenu';
 import { useTitleBarReveal } from './useTitleBarReveal';
 
 /**
@@ -64,8 +65,24 @@ type Props = {
   onCd: (path: string) => void;
 };
 
-/** Below this width the search collapses to an icon and the tabs get shorter titles. */
-const COMPACT_WIDTH = 720;
+/**
+ * The steps the bar takes as it runs short of room, in order: the path folds to its current folder (1), the path
+ * hides (2), and the sidebar button, the search and Settings go into a "⋯" menu (3). The tabs, the notifications
+ * and the window's buttons always show; the tabs shrink before any step, and show arrows after the path's.
+ */
+const STEPS = 3;
+/** The steps that make room for the tabs to all show; past them the tabs scroll with their arrows. */
+const PATH_STEPS = 2;
+
+/** The bar's drag area between the tabs and its end, at its narrowest. */
+const SPACER_MIN_WIDTH = 24;
+
+/**
+ * The narrowest the inline bar can be with every step taken, on any platform: its padding (6 px), the tabs' area at
+ * its narrowest (142 px), the drag area (24 px), the notifications (24 px), the "⋯" with its margin (30 px) and the
+ * window's buttons (Windows': 120 px), with the gaps between them (356 px), and a few pixels for rounding.
+ */
+export const TITLE_BAR_MIN_WIDTH = 360;
 
 /** The window's title bar, per the E11-02 design. */
 export function TitleBar(props: Props) {
@@ -114,17 +131,59 @@ function TitleBarRow({
 }: Props) {
   const inline = placement === 'inline';
   const rootRef = useRef<HTMLDivElement>(null);
-  const [compact, setCompact] = useState(false);
+  const toggleRef = useRef<HTMLSpanElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const spacerRef = useRef<HTMLSpanElement>(null);
   const drag = dragRegion(useWindowFullScreen());
   const focusShortcut = useShortcutLabel('view.focusMode');
+  const strip = inline && tabStrip;
 
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver((entries) => setCompact((entries[0]?.contentRect.width ?? 0) < COMPACT_WIDTH));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  // How far the bar has given way (`STEPS`). A step is taken when the bar overflows, or (the path's) when the tabs
+  // don't all fit at their smallest; the room it freed is kept, and the bar steps back once that room is spare again.
+  const [level, setLevel] = useState(0);
+  const levelRef = useRef(0);
+  const freed = useRef<number[]>([]);
+  const stepping = useRef<{ from: number; fixed: number } | null>(null);
+  const fit = useCallback(() => {
+    const root = rootRef.current;
+    if (!root || root.clientWidth === 0) return;
+    // The width of what doesn't stretch: the sidebar button and the bar's end (the path to the window's buttons).
+    const fixed = (toggleRef.current?.offsetWidth ?? 0) + (endRef.current?.offsetWidth ?? 0);
+    const last = stepping.current;
+    if (last) {
+      freed.current[last.from] = last.fixed - fixed;
+      stepping.current = null;
+    }
+    const area = strip ? root.querySelector<HTMLElement>('[data-tab-area]') : null;
+    const room = area ? tabsRoom(area) : null;
+    // How much the tabs could still give up and all show, and how much the stretching parts could still shrink.
+    const spare = room === null ? Number.POSITIVE_INFINITY : room - tabsMinWidth(tabs);
+    // An area whose content already spills over has nothing to give, whatever its width.
+    const spill = area ? area.scrollWidth - area.clientWidth : 0;
+    const areaGive = !area ? 0 : spill > 1 ? -spill : area.offsetWidth - TAB_AREA_MIN_WIDTH;
+    const give = areaGive + (spacerRef.current?.offsetWidth ?? 0) - SPACER_MIN_WIDTH;
+    const l = levelRef.current;
+    const back = (freed.current[l - 1] ?? 0) + 1;
+    const overflow = root.scrollWidth > root.clientWidth + 1;
+    let next = l;
+    if ((overflow || (l < PATH_STEPS && spare < 0)) && l < STEPS) next = l + 1;
+    else if (!overflow && l > 0 && give >= back && (l - 1 >= PATH_STEPS || spare >= back)) next = l - 1;
+    if (next === l) return;
+    if (next > l) stepping.current = { from: l, fixed };
+    levelRef.current = next;
+    setLevel(next);
+  }, [strip, tabs]);
+
+  // After every render (the tabs, the path or a step changed what the bar holds) and whenever it or its end resize.
+  useLayoutEffect(fit);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(() => fit());
+    for (const el of [rootRef.current, endRef.current]) if (el) observer.observe(el);
+    return () => observer.disconnect();
+  }, [fit]);
+
+  const menu = level >= STEPS;
+  const pathLevel: TrailLevel = level === 0 ? 'full' : level === 1 ? 'folded' : 'hidden';
 
   // macOS draws its traffic lights over the window's top-left corner: the bar keeps clear of them where it comes
   // near it (always as an overlay, inline unless the sidebar or the views lead).
@@ -175,46 +234,71 @@ function TitleBarRow({
             onSelectTab={tabActions.select}
           />
         </>
-      ) : (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={onToggleSidebar}
-          aria-label="Toggle sidebar"
-          aria-pressed={sidePanelsOpen}
-          title="Toggle sidebar"
-        >
-          <PanelArrowRightIcon size="sm" />
-        </Button>
+      ) : menu ? null : (
+        <span ref={toggleRef} className="flex shrink-0">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onToggleSidebar}
+            aria-label="Toggle sidebar"
+            aria-pressed={sidePanelsOpen}
+            title="Toggle sidebar"
+          >
+            <PanelArrowRightIcon size="sm" />
+          </Button>
+        </span>
       )}
-      {inline && tabStrip && (
+      {strip && (
         <TabNavigator
           orientation="horizontal"
           items={tabs}
           actions={tabActions}
-          narrow={compact}
+          narrow={level > 0}
           dragRegion={drag}
           newTabMenu={newTabMenu}
         />
       )}
-      <span data-tauri-drag-region={drag} className="h-full min-w-24 flex-1" />
-      {/* The path sits by the search, so the left side is the tabs' alone. */}
-      <CwdBreadcrumb cwd={cwd} filePath={filePath} home={home} onCd={onCd} />
-      <span aria-hidden className="w-1.5 shrink-0" />
-      <SearchInline ref={searchRef} target={searchTarget} compact={compact} />
-      <NotificationBell onActivate={onActivateAgent} />
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        onClick={onOpenSettings}
-        aria-label="Settings"
-        title="Settings"
-        className="mr-1.5"
-      >
-        <OptionsIcon size="sm" />
-      </Button>
-      {!inline && IS_MAC && appMark}
-      {USE_CUSTOM_WINDOW_CONTROLS && <WindowControls />}
+      <span
+        ref={spacerRef}
+        data-tauri-drag-region={drag}
+        className="h-full flex-1"
+        style={{ minWidth: SPACER_MIN_WIDTH }}
+      />
+      {/* The bar's end: the path sits by the search, so the left side is the tabs' alone. */}
+      <div ref={endRef} data-tauri-drag-region={drag} className="flex h-full shrink-0 items-center gap-0.5">
+        <CwdBreadcrumb cwd={cwd} filePath={filePath} home={home} onCd={onCd} level={pathLevel} />
+        {pathLevel === 'hidden' ? null : <span aria-hidden className="w-1.5 shrink-0" />}
+        <SearchInline ref={searchRef} target={searchTarget} inMenu={menu} />
+        <NotificationBell onActivate={onActivateAgent} />
+        {menu ? (
+          <span className="mr-1.5 flex">
+            <TitleBarMenu
+              sidebarToggle={!focusMode}
+              sidePanelsOpen={sidePanelsOpen}
+              onToggleSidebar={onToggleSidebar}
+              cwd={cwd}
+              filePath={filePath}
+              home={home}
+              onCd={onCd}
+              onSearch={() => searchRef.current?.focus()}
+              onOpenSettings={onOpenSettings}
+            />
+          </span>
+        ) : (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onOpenSettings}
+            aria-label="Settings"
+            title="Settings"
+            className="mr-1.5"
+          >
+            <OptionsIcon size="sm" />
+          </Button>
+        )}
+        {!inline && IS_MAC && appMark}
+        {USE_CUSTOM_WINDOW_CONTROLS && <WindowControls />}
+      </div>
     </div>
   );
 }

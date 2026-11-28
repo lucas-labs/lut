@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import type { EditorPaneHandle } from '@/modules/editor';
 import { ShortcutKeys, useShortcutHint, useShortcutLabel } from '@/modules/shortcuts';
 import type { TerminalSearchController } from '@/modules/terminal/search/TerminalSearchController';
@@ -25,16 +26,24 @@ export type SearchTarget =
 
 export type SearchInlineHandle = { focus: () => void };
 
+/** The field's width while it shows. */
+const FIELD_WIDTH = 168;
+
 type Props = {
   target: SearchTarget;
-  /** When true, collapse to an icon-only button until the user opens it. */
-  compact?: boolean;
+  /**
+   * The bar is short of room and holds it in its "⋯" menu: nothing shows until the menu (or the shortcut) opens it,
+   * then the field over the bar's end, leftwards, until it is left empty.
+   */
+  inMenu?: boolean;
 };
 
-export const SearchInline = forwardRef<SearchInlineHandle, Props>(function SearchInline({ target, compact }, ref) {
+export const SearchInline = forwardRef<SearchInlineHandle, Props>(function SearchInline(
+  { target, inMenu: compact = false },
+  ref,
+) {
   const [q, setQ] = useState('');
-  // In compact mode the field is hidden behind an icon until activated.
-  // In normal mode the field is always present.
+  // In the menu the field shows only once opened; otherwise it is always there.
   const [openInCompact, setOpenInCompact] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const pendingFocusRef = useRef(false);
@@ -110,12 +119,16 @@ export const SearchInline = forwardRef<SearchInlineHandle, Props>(function Searc
   };
 
   return (
-    <div
-      className="relative h-[22px] shrink-0 transition-[width] duration-200 ease-out"
-      style={{ width: expanded ? 168 : 22 }}
-    >
+    <div className="relative h-[22px] shrink-0" style={{ width: compact ? 0 : FIELD_WIDTH }}>
       {expanded ? (
-        <div className="absolute inset-0 animate-in fade-in-0 duration-150">
+        <div
+          className={cn(
+            'absolute inset-y-0 right-0 animate-in fade-in-0 duration-150',
+            // Over the bar, the tabs must not show through it.
+            compact && 'z-10 rounded-md bg-background',
+          )}
+          style={{ width: FIELD_WIDTH }}
+        >
           <SearchIcon
             size="sm"
             className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-muted-foreground"
@@ -173,13 +186,7 @@ export const SearchInline = forwardRef<SearchInlineHandle, Props>(function Searc
             </Button>
           )}
         </div>
-      ) : (
-        <div className="absolute inset-0 flex items-center justify-end animate-in fade-in-0 duration-150">
-          <Button variant="ghost" size="icon-sm" onClick={focus} aria-label={tooltipTitle} title={tooltipTitle}>
-            <SearchIcon size="sm" />
-          </Button>
-        </div>
-      )}
+      ) : null}
     </div>
   );
 });

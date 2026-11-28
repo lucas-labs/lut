@@ -42,3 +42,22 @@ it('lists the new folder when the cwd changes while the menu is open', async () 
   await act(async () => (document.querySelector('[role="menuitem"]') as HTMLElement).click());
   expect(onCd).toHaveBeenCalledWith('/work/b/from-b');
 });
+
+const renderAt = (cwd: string, level: 'full' | 'folded' | 'hidden') =>
+  act(() => root.render(createElement(CwdBreadcrumb, { cwd, filePath: null, home: null, onCd, level })));
+const shown = () => [...host.querySelectorAll('nav button')].map((el) => el.textContent?.trim() ?? '');
+
+it('shows the parent beside the current folder, the rest behind its …', () => {
+  renderAt('/work/a/b', 'full');
+  expect(shown()).toEqual(['', 'a', 'b']);
+});
+
+it('folds the parent into the … when it is short of room, keeping the current folder whole', () => {
+  renderAt('/work/a/b', 'folded');
+  expect(shown()).toEqual(['', 'b']);
+});
+
+it('shows nothing rather than a cut path', () => {
+  renderAt('/work/a/b', 'hidden');
+  expect(host.querySelector('nav')).toBeNull();
+});

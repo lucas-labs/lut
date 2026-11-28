@@ -186,7 +186,13 @@ export function NotificationBell({ onActivate }: Props) {
           ) : null}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={8} className="w-80 overflow-hidden p-0 gap-0.5">
+      {/* In a narrow window the panel spans it, 8 px in from each side. */}
+      <PopoverContent
+        align="end"
+        sideOffset={8}
+        collisionPadding={8}
+        className="w-80 overflow-hidden p-0 gap-0.5 max-sm:w-[calc(100vw-16px)]"
+      >
         <div className="flex h-10 items-center gap-2 px-3 pt-0.5">
           <span className="flex gap-1 text-[13px] text-foreground">Notifications</span>
           <div className="ml-auto flex items-center gap-2">
