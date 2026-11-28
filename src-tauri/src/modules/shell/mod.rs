@@ -4,10 +4,11 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::Manager;
 
+use crate::modules::host_paths::ToolRuntime;
 use crate::modules::proc::capture::{self, Limits};
 #[cfg(windows)]
 use crate::modules::workspace::validate_wsl_distro_name;
-use crate::modules::workspace::{authorize_spawn_cwd, WorkspaceEnv, WorkspaceRegistry};
+use crate::modules::workspace::{authorize_spawn_cwd, WorkspaceRegistry};
 
 const DEFAULT_TIMEOUT_SECS: u64 = 30;
 const MAX_TIMEOUT_SECS: u64 = 300;
@@ -31,29 +32,25 @@ pub async fn shell_run_command(
     command: String,
     cwd: Option<String>,
     timeout_secs: Option<u64>,
-    workspace: Option<WorkspaceEnv>,
+    runtime: Option<ToolRuntime>,
 ) -> Result<CommandOutput, String> {
     let trimmed = command.trim().to_string();
     if trimmed.is_empty() {
         return Err("empty command".into());
     }
-    let workspace = WorkspaceEnv::from_option(workspace);
+    let runtime = ToolRuntime::from_option(runtime);
     let dur = clamp_timeout(timeout_secs);
 
     // Authorization canonicalizes the cwd and the run blocks until exit, so
     // both belong on the blocking pool, never on an async worker.
     tauri::async_runtime::spawn_blocking(move || {
-        authorize_spawn_cwd(
-            &app.state::<WorkspaceRegistry>(),
-            cwd.as_deref(),
-            &workspace,
-        )?;
+        authorize_spawn_cwd(&app.state::<WorkspaceRegistry>(), cwd.as_deref())?;
         let cwd_path = cwd
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_string);
-        run_blocking(trimmed, cwd_path, workspace, dur)
+        run_blocking(trimmed, cwd_path, runtime, dur)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -70,11 +67,11 @@ fn clamp_timeout(timeout_secs: Option<u64>) -> Duration {
 fn run_blocking(
     command: String,
     cwd: Option<String>,
-    workspace: WorkspaceEnv,
+    runtime: ToolRuntime,
     dur: Duration,
 ) -> Result<CommandOutput, String> {
-    let mut cmd = build_oneshot_command(&command, &workspace, cwd.as_deref())?;
-    if let (WorkspaceEnv::Local, Some(dir)) = (&workspace, cwd) {
+    let mut cmd = build_oneshot_command(&command, &runtime, cwd.as_deref())?;
+    if let (ToolRuntime::Host, Some(dir)) = (&runtime, cwd) {
         cmd.current_dir(dir);
     }
     cmd.stdin(Stdio::null())
@@ -107,16 +104,18 @@ fn run_blocking(
 
 pub(crate) fn build_oneshot_command(
     command: &str,
-    #[cfg_attr(not(windows), allow(unused_variables))] workspace: &WorkspaceEnv,
+    #[cfg_attr(not(windows), allow(unused_variables))] runtime: &ToolRuntime,
     #[cfg_attr(not(windows), allow(unused_variables))] cwd: Option<&str>,
 ) -> Result<Command, String> {
+    // `cwd` is a host path; inside the distro it is the same folder as WSL sees it.
     #[cfg(windows)]
-    if let WorkspaceEnv::Wsl { distro } = workspace {
+    if let ToolRuntime::Wsl { distro } = runtime {
         validate_wsl_distro_name(distro)?;
         let mut cmd = Command::new("wsl.exe");
         cmd.arg("-d").arg(distro);
         if let Some(cwd) = cwd.filter(|s| !s.is_empty()) {
-            cmd.arg("--cd").arg(cwd);
+            cmd.arg("--cd")
+                .arg(crate::modules::host_paths::host_to_linux(distro, cwd)?);
         }
         cmd.arg("--exec").arg("sh").arg("-lc").arg(command);
         return Ok(cmd);
@@ -163,7 +162,7 @@ mod tests {
         run_blocking(
             cmd.into(),
             None,
-            WorkspaceEnv::Local,
+            ToolRuntime::Host,
             Duration::from_secs(timeout_secs),
         )
         .expect("run")
@@ -202,7 +201,7 @@ mod tests {
 
     #[test]
     fn build_oneshot_command_uses_sh_minus_c_on_unix() {
-        let cmd = build_oneshot_command("echo hi", &WorkspaceEnv::Local, None).unwrap();
+        let cmd = build_oneshot_command("echo hi", &ToolRuntime::Host, None).unwrap();
         assert_eq!(cmd.get_program(), "/bin/sh");
         let args: Vec<_> = cmd.get_args().collect();
         assert_eq!(args, vec!["-c", "echo hi"]);

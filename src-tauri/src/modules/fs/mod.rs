@@ -17,8 +17,6 @@ pub mod watch;
 
 use std::path::Path;
 
-use crate::modules::workspace::WorkspaceEnv;
-
 /// Runs blocking filesystem work off the async workers and the main thread.
 /// Tauri runs a non-async command inline in the IPC handler (the main thread on
 /// macOS) and the async runtime has two workers, so every command that touches
@@ -33,36 +31,14 @@ where
         .map_err(|e| e.to_string())?
 }
 
-/// How a path under a search root is shown to the frontend. WSL roots keep the
-/// caller's spelling so the result stays a valid path inside the distro.
-pub(crate) fn display_path(
-    path: &Path,
-    root_path: &Path,
-    root_display: &str,
-    workspace: &WorkspaceEnv,
-) -> String {
-    if workspace.is_wsl() {
-        if let Ok(rel) = path.strip_prefix(root_path) {
-            let rel = to_canon(rel);
-            return if rel.is_empty() {
-                root_display.to_string()
-            } else if root_display.ends_with('/') {
-                format!("{root_display}{rel}")
-            } else {
-                format!("{root_display}/{rel}")
-            };
-        }
-    }
-    to_canon(path)
-}
-
-/// The single canonical-to-display conversion: forward slashes, Windows
-/// verbatim `\\?\` prefix stripped. Route every such conversion through here.
+/// The single canonical-to-display conversion: a host path in its one spelling
+/// (forward slashes, no verbatim `\\?\` prefix, one WSL share prefix; see
+/// `host_paths::normalize_host_path`). Route every such conversion through here.
 pub fn to_canon(p: impl AsRef<Path>) -> String {
     let s = p.as_ref().to_string_lossy();
     #[cfg(windows)]
     {
-        strip_verbatim(&s)
+        crate::modules::host_paths::normalize_host_path(&strip_verbatim(&s))
     }
     #[cfg(not(windows))]
     {

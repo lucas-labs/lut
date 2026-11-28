@@ -25,9 +25,11 @@ use portable_pty::PtySize;
 use tauri::Manager;
 
 use crate::modules::control::ControlState;
+use crate::modules::host_paths::{host_to_linux, linux_to_host, ToolRuntime};
 use crate::modules::profiles::commands::resolve_launch;
 use crate::modules::profiles::store::ProfilesState;
-use crate::modules::workspace::{user_spawn_cwd, SpawnCwd, WorkspaceEnv, WorkspaceRegistry};
+use crate::modules::profiles::LaunchCwd;
+use crate::modules::workspace::{user_spawn_cwd, SpawnCwd, WorkspaceRegistry};
 use hub::{Command, Hub};
 pub use presentation::PresentationClass;
 pub use protocol::stream_protocol;
@@ -172,15 +174,55 @@ fn reap(id: u32, session: Arc<Session>, reason: &str) {
 }
 
 /// What `pty_open` answers: the terminal, the profile it opened (`None` only when no profile is
-/// listed), the directory it started in (`~` is the distro's home) and, when the requested one
-/// could not be used, why (`LaunchError::CwdUnavailable`).
+/// listed), where it runs (so its reported directories become host paths), the directory it
+/// started in (`~` is the distro's home) and, when the requested one could not be used, why
+/// (`LaunchError::CwdUnavailable`).
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PtyOpened {
     pub id: u32,
     pub profile_id: Option<String>,
+    pub runtime: ToolRuntime,
     pub cwd: Option<String>,
     pub warning: Option<LaunchError>,
+}
+
+/// The requested directory as a host path (to check and authorize) and as the launch sees it.
+/// The pane's directory is a host path; a profile's starting directory is written in the
+/// profile's own filesystem. A host folder a distro cannot reach (another distro's) is unusable.
+fn requested_dir(cwd: &LaunchCwd, runtime: &ToolRuntime) -> Result<(String, String), String> {
+    match (cwd, runtime) {
+        (LaunchCwd::Pane(dir) | LaunchCwd::Profile(dir), ToolRuntime::Host) => {
+            Ok((dir.clone(), dir.clone()))
+        }
+        (LaunchCwd::Pane(host), ToolRuntime::Wsl { distro }) => {
+            Ok((host.clone(), host_to_linux(distro, host)?))
+        }
+        (LaunchCwd::Profile(inner), ToolRuntime::Wsl { distro }) => {
+            Ok((linux_to_host(distro, inner)?, inner.clone()))
+        }
+    }
+}
+
+/// Checks and authorizes the requested directory; a usable one is given as the launch sees it.
+fn spawn_cwd(
+    registry: &WorkspaceRegistry,
+    cwd: Option<&LaunchCwd>,
+    runtime: &ToolRuntime,
+) -> SpawnCwd {
+    let Some(cwd) = cwd else {
+        return SpawnCwd::Default;
+    };
+    match requested_dir(cwd, runtime) {
+        Ok((host, launch)) => match user_spawn_cwd(registry, Some(&host)) {
+            SpawnCwd::Requested(_) => SpawnCwd::Requested(launch),
+            other => other,
+        },
+        Err(reason) => SpawnCwd::Unusable {
+            requested: cwd.as_str().to_string(),
+            reason,
+        },
+    }
 }
 
 /// The directory a launch starts in, and the warning when the requested one could not be used.
@@ -202,13 +244,13 @@ fn launch_cwd(spawn: SpawnCwd, wsl: bool) -> (Option<String>, Option<LaunchError
 
 /// The filesystem a launch's directory is checked in: the host's, or the distro's. A WSL launch
 /// without a distro gets the default one named here, so the check and the launch agree on it.
-fn launch_env(spec: &mut LaunchSpec) -> Result<WorkspaceEnv, LaunchError> {
+fn launch_env(spec: &mut LaunchSpec) -> Result<ToolRuntime, LaunchError> {
     match &mut spec.target {
-        LaunchTarget::Native => Ok(WorkspaceEnv::Local),
+        LaunchTarget::Native => Ok(ToolRuntime::Host),
         LaunchTarget::Wsl { distro } => {
             let name = shell_init::wsl_distro(distro.take())?;
             *distro = Some(name.clone());
-            Ok(WorkspaceEnv::Wsl { distro: name })
+            Ok(ToolRuntime::Wsl { distro: name })
         }
     }
 }
@@ -236,7 +278,7 @@ pub async fn pty_open(
     let owner: Arc<str> = Arc::from(webview.label());
     let hub = state.hub.clone();
     let class = presentation.unwrap_or_default();
-    let (session, opened_profile, opened_cwd, warning, credential, pending_credential) =
+    let (session, opened_profile, runtime, opened_cwd, warning, credential, pending_credential) =
         tauri::async_runtime::spawn_blocking(move || {
             // Waiting for the first profile detection, naming the default distro (the registry)
             // and authorizing the directory (a network volume, or wsl.exe) all touch the disk:
@@ -257,9 +299,9 @@ pub async fn pty_open(
             let pending = credential
                 .as_ref()
                 .map(|env| shell_control.pending_shell(env));
-            let requested = user_spawn_cwd(
+            let requested = spawn_cwd(
                 &app.state::<WorkspaceRegistry>(),
-                resolved.cwd.as_deref(),
+                resolved.cwd.as_ref(),
                 &env,
             );
             let (cwd, warning) = launch_cwd(requested, wsl);
@@ -293,6 +335,7 @@ pub async fn pty_open(
             Ok::<_, LaunchError>((
                 session,
                 resolved.profile_id,
+                env,
                 opened_cwd,
                 warning,
                 credential,
@@ -339,6 +382,7 @@ pub async fn pty_open(
     Ok(PtyOpened {
         id,
         profile_id: opened_profile,
+        runtime,
         cwd: opened_cwd,
         warning,
     })
@@ -643,9 +687,65 @@ mod launch_tests {
     use super::*;
 
     #[test]
+    fn a_pane_directory_is_translated_into_the_profile_filesystem() {
+        let ubuntu = ToolRuntime::Wsl {
+            distro: "Ubuntu".into(),
+        };
+        let pane = |dir: &str| LaunchCwd::Pane(dir.into());
+        assert_eq!(
+            requested_dir(&pane("C:/dev/x"), &ubuntu),
+            Ok(("C:/dev/x".into(), "/mnt/c/dev/x".into()))
+        );
+        assert_eq!(
+            requested_dir(&pane("//wsl.localhost/Ubuntu/home/u"), &ubuntu),
+            Ok(("//wsl.localhost/Ubuntu/home/u".into(), "/home/u".into()))
+        );
+        assert!(requested_dir(&pane("//wsl.localhost/Debian/home/u"), &ubuntu).is_err());
+        assert_eq!(
+            requested_dir(&pane("//wsl.localhost/Ubuntu/home/u"), &ToolRuntime::Host),
+            Ok((
+                "//wsl.localhost/Ubuntu/home/u".into(),
+                "//wsl.localhost/Ubuntu/home/u".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_profile_starting_directory_is_in_the_profile_filesystem() {
+        let ubuntu = ToolRuntime::Wsl {
+            distro: "Ubuntu".into(),
+        };
+        assert_eq!(
+            requested_dir(&LaunchCwd::Profile("/home/u/code".into()), &ubuntu),
+            Ok((
+                "//wsl.localhost/Ubuntu/home/u/code".into(),
+                "/home/u/code".into()
+            ))
+        );
+        assert_eq!(
+            requested_dir(&LaunchCwd::Profile(r"D:\repo".into()), &ToolRuntime::Host),
+            Ok((r"D:\repo".into(), r"D:\repo".into()))
+        );
+    }
+
+    #[test]
+    fn a_directory_out_of_the_distro_reach_opens_elsewhere_with_a_warning() {
+        let registry = WorkspaceRegistry::default();
+        let ubuntu = ToolRuntime::Wsl {
+            distro: "Ubuntu".into(),
+        };
+        let cwd = LaunchCwd::Pane("//wsl.localhost/Debian/home".into());
+        assert!(matches!(
+            spawn_cwd(&registry, Some(&cwd), &ubuntu),
+            SpawnCwd::Unusable { requested, .. } if requested == "//wsl.localhost/Debian/home"
+        ));
+        assert_eq!(spawn_cwd(&registry, None, &ubuntu), SpawnCwd::Default);
+    }
+
+    #[test]
     fn the_directory_is_checked_where_the_profile_runs() {
         let mut native = LaunchSpec::new();
-        assert!(matches!(launch_env(&mut native), Ok(WorkspaceEnv::Local)));
+        assert!(matches!(launch_env(&mut native), Ok(ToolRuntime::Host)));
         assert_eq!(native.target, LaunchTarget::Native);
         let mut ubuntu = LaunchSpec {
             target: LaunchTarget::Wsl {
@@ -656,7 +756,7 @@ mod launch_tests {
         let env = launch_env(&mut ubuntu);
         #[cfg(windows)]
         {
-            assert!(matches!(env, Ok(WorkspaceEnv::Wsl { distro }) if distro == "Ubuntu"));
+            assert!(matches!(env, Ok(ToolRuntime::Wsl { distro }) if distro == "Ubuntu"));
             assert_eq!(
                 ubuntu.target,
                 LaunchTarget::Wsl {

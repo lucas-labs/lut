@@ -4,10 +4,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsApp } from './SettingsApp';
 
-const tabEvent = vi.hoisted(() => ({ handler: null as ((e: { payload: string }) => void) | null }));
+type Target = { tab: string; item: string | null };
+const tabEvent = vi.hoisted(() => ({ handler: null as ((e: { payload: Target }) => void) | null }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
   getCurrentWebviewWindow: () => ({
-    listen: (_name: string, handler: (e: { payload: string }) => void) => {
+    listen: (_name: string, handler: (e: { payload: Target }) => void) => {
       tabEvent.handler = handler;
       return Promise.resolve(() => {});
     },
@@ -33,6 +34,9 @@ vi.mock('./sections/TerminalSection', () => ({
 }));
 vi.mock('./sections/ProfilesSection', () => ({
   ProfilesSection: () => createElement('p', null, 'profiles section'),
+}));
+vi.mock('./sections/SpacesSection', () => ({
+  SpacesSection: ({ item }: { item?: string }) => createElement('p', null, `spaces section ${item ?? 'none'}`),
 }));
 vi.mock('./sections/EditorSection', () => ({ EditorSection: () => createElement('p', null, 'editor section') }));
 vi.mock('./sections/ThemesSection', () => ({ ThemesSection: () => createElement('p', null, 'themes section') }));
@@ -83,6 +87,7 @@ describe('SettingsApp', () => {
       'General',
       'Terminal',
       'Profiles',
+      'Spaces',
       'Editor',
       'Themes',
       'Shortcuts',
@@ -146,9 +151,17 @@ describe('SettingsApp', () => {
 
   it('follows a section request sent to the open window, unknown ones to general', () => {
     open('?tab=about');
-    act(() => tabEvent.handler?.({ payload: 'editor' }));
+    act(() => tabEvent.handler?.({ payload: { tab: 'editor', item: null } }));
     expect(shown()).toBe('editor section');
-    act(() => tabEvent.handler?.({ payload: 'agents' }));
+    act(() => tabEvent.handler?.({ payload: { tab: 'agents', item: null } }));
     expect(shown()).toBe('general section');
+  });
+
+  it('opens a Space from its deep link, in a wider column, and the one a later request names', () => {
+    open('?tab=spaces&item=sp-1');
+    expect(shown()).toBe('spaces section sp-1');
+    expect(panel()?.className).toContain('max-w-205');
+    act(() => tabEvent.handler?.({ payload: { tab: 'spaces', item: 'sp-2' } }));
+    expect(shown()).toBe('spaces section sp-2');
   });
 });

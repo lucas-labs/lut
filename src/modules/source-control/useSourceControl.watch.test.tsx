@@ -8,7 +8,7 @@ const harness = vi.hoisted(() => ({
   slots: [] as unknown[],
   effects: [] as (() => void)[],
   cleanups: new Set<() => void>(),
-  env: { kind: 'local' } as { kind: 'local' } | { kind: 'wsl'; distro: string },
+  runtime: { kind: 'host' } as { kind: 'host' } | { kind: 'wsl'; distro: string },
   snapshot: vi.fn(),
   status: vi.fn(),
   watch: vi.fn(),
@@ -20,8 +20,7 @@ vi.mock('@/modules/git', () => ({
 }));
 vi.mock('./watchSourceControl', () => ({ watchSourceControl: harness.watch }));
 vi.mock('@/modules/workspace', () => ({
-  useWorkspaceEnvStore: (select: (s: { env: typeof harness.env }) => unknown) => select({ env: harness.env }),
-  workspaceScopeKey: (env: typeof harness.env) => (env.kind === 'local' ? 'local' : `wsl:${env.distro}`),
+  useContextRuntimeKey: () => (harness.runtime.kind === 'host' ? 'host' : `wsl:${harness.runtime.distro}`),
 }));
 vi.mock('react', async (original) => {
   function slot<T>(initial: () => T): T {
@@ -112,7 +111,7 @@ beforeEach(() => {
   harness.slots = [];
   harness.effects = [];
   harness.cleanups.clear();
-  harness.env = { kind: 'local' };
+  harness.runtime = { kind: 'host' };
   harness.snapshot.mockResolvedValue({ repo, status });
   harness.status.mockResolvedValue(status);
   harness.watch.mockReturnValue(harness.release);
@@ -263,12 +262,12 @@ it('updates repository metadata after a branch or upstream change', async () => 
   expect(harness.watch).toHaveBeenCalledTimes(1);
 });
 
-it.each(['local', 'wsl'] as const)('keeps focus fallback in %s workspaces', async (kind) => {
-  harness.env = kind === 'local' ? { kind } : { kind, distro: 'Ubuntu' };
+it.each(['host', 'wsl'] as const)('keeps focus fallback when git runs on the %s', async (kind) => {
+  harness.runtime = kind === 'host' ? { kind } : { kind, distro: 'Ubuntu' };
   const props = { path: '/real/repo' };
   render(props);
   await settle(props);
-  expect(harness.watch).toHaveBeenCalledTimes(kind === 'local' ? 1 : 0);
+  expect(harness.watch).toHaveBeenCalledTimes(kind === 'host' ? 1 : 0);
   await vi.advanceTimersByTimeAsync(2000);
   window.dispatchEvent(new Event('focus'));
   await vi.advanceTimersByTimeAsync(400);

@@ -10,10 +10,10 @@ use crate::modules::git::types::{
     GitOutput, TextSource, DEFAULT_TIMEOUT_SECS, MAX_FILE_BYTES, MAX_OUTPUT_BYTES,
     MAX_TIMEOUT_SECS, MIN_GIT_VERSION,
 };
+use crate::modules::host_paths::ToolRuntime;
 use crate::modules::proc::capture::{self, Limits};
 #[cfg(windows)]
 use crate::modules::workspace::validate_wsl_distro_name;
-use crate::modules::workspace::WorkspaceEnv;
 
 #[derive(Clone)]
 enum Availability {
@@ -39,15 +39,15 @@ fn prune_expired_availability_entries(cache: &mut HashMap<String, AvailabilityCa
     cache.retain(|_, entry| entry.checked_at.elapsed() < AVAILABILITY_TTL);
 }
 
-fn workspace_cache_key(workspace: &WorkspaceEnv) -> String {
-    match workspace {
-        WorkspaceEnv::Local => "local".into(),
-        WorkspaceEnv::Wsl { distro } => format!("wsl:{distro}"),
+fn runtime_cache_key(runtime: &ToolRuntime) -> String {
+    match runtime {
+        ToolRuntime::Host => "local".into(),
+        ToolRuntime::Wsl { distro } => format!("wsl:{distro}"),
     }
 }
 
-pub fn ensure_git_available(workspace: &WorkspaceEnv) -> Result<()> {
-    let cache_key = workspace_cache_key(workspace);
+pub fn ensure_git_available(runtime: &ToolRuntime) -> Result<()> {
+    let cache_key = runtime_cache_key(runtime);
     let cached = {
         let mut guard = availability_cell()
             .lock()
@@ -61,7 +61,7 @@ pub fn ensure_git_available(workspace: &WorkspaceEnv) -> Result<()> {
     let value = match cached {
         Some(v) => v,
         None => {
-            let fresh = check_git_availability(workspace);
+            let fresh = check_git_availability(runtime);
             let mut guard = availability_cell()
                 .lock()
                 .expect("git availability poisoned");
@@ -86,8 +86,8 @@ pub fn ensure_git_available(workspace: &WorkspaceEnv) -> Result<()> {
     }
 }
 
-fn check_git_availability(workspace: &WorkspaceEnv) -> Availability {
-    let output = match run_git(workspace, None, ["--version"], 10) {
+fn check_git_availability(runtime: &ToolRuntime) -> Availability {
+    let output = match run_git(runtime, None, ["--version"], 10) {
         Ok(o) => o,
         Err(_) => return Availability::NotInstalled,
     };
@@ -128,9 +128,9 @@ fn version_meets_minimum(found: &str, required: &str) -> bool {
     true
 }
 
-pub fn git_show_text(workspace: &WorkspaceEnv, repo_root: &str, spec: &str) -> Result<TextSource> {
+pub fn git_show_text(runtime: &ToolRuntime, repo_root: &str, spec: &str) -> Result<TextSource> {
     let output = run_git(
-        workspace,
+        runtime,
         Some(repo_root),
         [
             OsStr::new("show"),
@@ -149,7 +149,7 @@ pub fn git_show_text(workspace: &WorkspaceEnv, repo_root: &str, spec: &str) -> R
 }
 
 pub fn git_stdout_line_opt<I, S>(
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
     cwd: &str,
     args: I,
 ) -> Result<Option<String>>
@@ -157,7 +157,7 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let output = run_git(workspace, Some(cwd), args, DEFAULT_TIMEOUT_SECS)?;
+    let output = run_git(runtime, Some(cwd), args, DEFAULT_TIMEOUT_SECS)?;
     if output.timed_out {
         return Err(GitError::TimedOut("git command"));
     }
@@ -174,12 +174,12 @@ where
 }
 
 /// Run git, returning multiple stdout lines (UTF-8). Empty trailing lines stripped.
-pub fn git_stdout_lines<I, S>(workspace: &WorkspaceEnv, cwd: &str, args: I) -> Result<Vec<String>>
+pub fn git_stdout_lines<I, S>(runtime: &ToolRuntime, cwd: &str, args: I) -> Result<Vec<String>>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let output = run_git(workspace, Some(cwd), args, DEFAULT_TIMEOUT_SECS)?;
+    let output = run_git(runtime, Some(cwd), args, DEFAULT_TIMEOUT_SECS)?;
     if output.timed_out {
         return Err(GitError::TimedOut("git command"));
     }
@@ -218,7 +218,7 @@ pub fn read_text_file(path: &Path) -> Result<TextSource> {
 }
 
 pub fn run_git<I, S>(
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
     cwd: Option<&str>,
     args: I,
     timeout_secs: u64,
@@ -227,13 +227,13 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    run_git_uncached(workspace, cwd, args, timeout_secs, MAX_OUTPUT_BYTES, false)
+    run_git_uncached(runtime, cwd, args, timeout_secs, MAX_OUTPUT_BYTES, false)
 }
 
 /// Like `run_git`, but kills git once it has produced `stdout_cap` bytes. For
 /// listings whose tail is not wanted, so a huge result costs a bounded walk.
 pub fn run_git_capped<I, S>(
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
     cwd: Option<&str>,
     args: I,
     timeout_secs: u64,
@@ -243,11 +243,11 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    run_git_uncached(workspace, cwd, args, timeout_secs, stdout_cap, true)
+    run_git_uncached(runtime, cwd, args, timeout_secs, stdout_cap, true)
 }
 
 fn run_git_uncached<I, S>(
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
     cwd: Option<&str>,
     args: I,
     timeout_secs: u64,
@@ -259,7 +259,7 @@ where
     S: AsRef<OsStr>,
 {
     run_git_full(
-        workspace,
+        runtime,
         cwd,
         args,
         timeout_secs,
@@ -269,7 +269,7 @@ where
 }
 
 fn run_git_full<I, S>(
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
     cwd: Option<&str>,
     args: I,
     timeout_secs: u64,
@@ -286,7 +286,7 @@ where
         .map(|arg| arg.as_ref().to_os_string())
         .collect();
     harden_inspection(&mut args);
-    let mut cmd = build_git_command(workspace, cwd, &args)?;
+    let mut cmd = build_git_command(runtime, cwd, &args)?;
     cmd.env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_ASKPASS", "")
         .env("SSH_ASKPASS", "")
@@ -394,12 +394,12 @@ pub(crate) fn inherited_git_env_to_strip(
 }
 
 fn build_git_command(
-    _workspace: &WorkspaceEnv,
+    _runtime: &ToolRuntime,
     cwd: Option<&str>,
     args: &[OsString],
 ) -> Result<Command> {
     #[cfg(windows)]
-    if let WorkspaceEnv::Wsl { distro } = _workspace {
+    if let ToolRuntime::Wsl { distro } = _runtime {
         validate_wsl_distro_name(distro)
             .map_err(|_| GitError::command("unsafe WSL distro name", distro.clone()))?;
         let mut cmd = Command::new("wsl.exe");
@@ -483,7 +483,7 @@ mod tests {
     use crate::modules::git::errors::GitError;
     use crate::modules::git::types::TextSource;
     #[cfg(windows)]
-    use crate::modules::workspace::WorkspaceEnv;
+    use crate::modules::host_paths::ToolRuntime;
     use std::collections::HashMap;
     use std::ffi::OsString;
     use std::time::{Duration, Instant};
@@ -614,7 +614,7 @@ mod tests {
     #[test]
     fn builds_wsl_git_command_with_cd_and_exec() {
         let cmd = build_git_command(
-            &WorkspaceEnv::Wsl {
+            &ToolRuntime::Wsl {
                 distro: "Ubuntu".into(),
             },
             Some("/home/vinicios/Nova pasta/repo"),
@@ -646,7 +646,7 @@ mod tests {
     #[test]
     fn rejects_unsafe_wsl_distro_name_for_git_command() {
         let err = build_git_command(
-            &WorkspaceEnv::Wsl {
+            &ToolRuntime::Wsl {
                 distro: "../Ubuntu".into(),
             },
             None,

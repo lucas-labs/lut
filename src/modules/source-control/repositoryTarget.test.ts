@@ -39,41 +39,27 @@ const historyTab: Tab = {
 
 describe('repository targets', () => {
   it('keeps fixed repositories isolated by Space', () => {
-    const targets = setRepositoryTargetForSpace({}, 'space-a', 'local', '/repos/a');
+    const targets = setRepositoryTargetForSpace({}, 'space-a', '/repos/a');
 
-    expect(repositoryTargetForSpace(targets, 'space-a', 'local')).toEqual({
+    expect(repositoryTargetForSpace(targets, 'space-a')).toEqual({
       mode: 'fixed',
       repoRoot: '/repos/a',
     });
-    expect(repositoryTargetForSpace(targets, 'space-b', 'local')).toEqual({
+    expect(repositoryTargetForSpace(targets, 'space-b')).toEqual({
       mode: 'follow-context',
     });
-    expect(setRepositoryTargetForSpace(targets, 'space-a', 'local', '/repos/a')).toBe(targets);
-  });
-
-  it('keeps repository paths isolated by workspace environment', () => {
-    const localTargets = setRepositoryTargetForSpace({}, 'space-a', 'local', 'C:/repos/a');
-    const targets = setRepositoryTargetForSpace(localTargets, 'space-a', 'wsl:Ubuntu', '/repos/a');
-
-    expect(repositoryTargetForSpace(targets, 'space-a', 'local')).toEqual({
-      mode: 'fixed',
-      repoRoot: 'C:/repos/a',
-    });
-    expect(repositoryTargetForSpace(targets, 'space-a', 'wsl:Ubuntu')).toEqual({
-      mode: 'fixed',
-      repoRoot: '/repos/a',
-    });
+    expect(setRepositoryTargetForSpace(targets, 'space-a', '/repos/a')).toBe(targets);
   });
 
   it('returns to context-following without changing other Spaces', () => {
-    const otherSpace = setRepositoryTargetForSpace({}, 'space-b', 'local', '/repos/b');
-    const targets = setRepositoryTargetForSpace(otherSpace, 'space-a', 'local', '/repos/a');
-    const next = clearRepositoryTargetForSpace(targets, 'space-a', 'local');
+    const otherSpace = setRepositoryTargetForSpace({}, 'space-b', '/repos/b');
+    const targets = setRepositoryTargetForSpace(otherSpace, 'space-a', '/repos/a');
+    const next = clearRepositoryTargetForSpace(targets, 'space-a');
 
-    expect(repositoryTargetForSpace(next, 'space-a', 'local')).toEqual({
+    expect(repositoryTargetForSpace(next, 'space-a')).toEqual({
       mode: 'follow-context',
     });
-    expect(repositoryTargetForSpace(next, 'space-b', 'local')).toEqual({
+    expect(repositoryTargetForSpace(next, 'space-b')).toEqual({
       mode: 'fixed',
       repoRoot: '/repos/b',
     });
@@ -131,6 +117,20 @@ describe('activeRepositoryContextPath', () => {
         workspaceFallbackPath: '/fallback',
       }),
     ).toBe('/repos/history');
+  });
+
+  it("looks at the Space's root when its tools follow it, except from a Git tab", () => {
+    const context = (activeTab: Tab) =>
+      activeRepositoryContextPath({
+        activeTab,
+        activeTerminalLeafCwd: '/repos/terminal/packages/app',
+        explorerRoot: '/repos/root',
+        followsSpace: true,
+        workspaceFallbackPath: '/fallback',
+      });
+    expect(context(terminalTab)).toBe('/repos/root');
+    expect(context(editorTab)).toBe('/repos/root');
+    expect(context(historyTab)).toBe('/repos/history');
   });
 });
 

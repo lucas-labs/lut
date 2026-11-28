@@ -1558,6 +1558,12 @@ mod windows {
         ("env".to_string(), args)
     }
 
+    /// Where the host writes a file the distro reads at `linux`.
+    fn wsl_host_path(distro: &str, linux: &str) -> Result<PathBuf, String> {
+        let host = crate::modules::host_paths::linux_to_host(distro, linux)?;
+        Ok(crate::modules::host_paths::host_path(&host))
+    }
+
     fn prepare_wsl_integration_dir(distro: &str, shell: &str) -> Result<(String, PathBuf), String> {
         let home = crate::modules::workspace::wsl_home(distro.to_string())?;
         let linux_dir = format!(
@@ -1565,7 +1571,7 @@ mod windows {
             home.trim_end_matches('/'),
             lut_control_protocol::RUNTIME_DIR_NAME
         );
-        let unc_dir = crate::modules::workspace::wsl_path_to_unc(distro, &linux_dir);
+        let unc_dir = wsl_host_path(distro, &linux_dir)?;
         fs::create_dir_all(&unc_dir).map_err(|e| format!("create {}: {e}", unc_dir.display()))?;
         Ok((linux_dir, unc_dir))
     }
@@ -1598,7 +1604,7 @@ mod windows {
     fn prepare_wsl_bash_rcfile(distro: &str) -> Result<String, String> {
         let (linux_dir, _unc_dir) = prepare_wsl_integration_dir(distro, "bash")?;
         let linux_rc = format!("{linux_dir}/bashrc");
-        let unc_file = crate::modules::workspace::wsl_path_to_unc(distro, &linux_rc);
+        let unc_file = wsl_host_path(distro, &linux_rc)?;
         let content = normalize_script(super::bashrc_script());
         write_if_changed(&unc_file, &content)?;
         Ok(linux_rc)
@@ -1608,7 +1614,7 @@ mod windows {
     fn prepare_wsl_fish_data_dir(distro: &str) -> Result<String, String> {
         let (linux_dir, _unc_dir) = prepare_wsl_integration_dir(distro, "fish")?;
         let linux_file = format!("{linux_dir}/{}", super::FISH_VENDOR_FILE);
-        let unc_file = crate::modules::workspace::wsl_path_to_unc(distro, &linux_file);
+        let unc_file = wsl_host_path(distro, &linux_file)?;
         if let Some(parent) = unc_file.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
         }

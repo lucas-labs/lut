@@ -61,4 +61,16 @@ describe('segmentsFromCwd', () => {
     expect(shape('C:/', null)).toEqual([{ label: 'C:', fullPath: 'C:/', isHome: false }]);
     expect(shape('/', null)).toEqual([{ label: '/', fullPath: '/', isHome: false }]);
   });
+
+  it('shows a WSL distro as the root of its paths, and a network share by its name', () => {
+    expect(shape('//wsl.localhost/Ubuntu/home/me', null)).toEqual([
+      { label: 'Ubuntu', fullPath: '//wsl.localhost/Ubuntu', isHome: false },
+      { label: 'home', fullPath: '//wsl.localhost/Ubuntu/home', isHome: false },
+      { label: 'me', fullPath: '//wsl.localhost/Ubuntu/home/me', isHome: false },
+    ]);
+    expect(shape('//server/share/x', null).map((s) => [s.label, s.fullPath])).toEqual([
+      ['//server/share', '//server/share'],
+      ['x', '//server/share/x'],
+    ]);
+  });
 });

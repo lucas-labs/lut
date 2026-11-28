@@ -1,16 +1,17 @@
 import { ShapeError } from '@/lib/shape';
-import type { WorkspaceEnv } from '@/modules/workspace';
 import { invoke } from '@tauri-apps/api/core';
 import { LazyStore } from '@tauri-apps/plugin-store';
 import { isEphemeralSpace } from './ephemeral';
 import { ACTIVE_KEY, type BrokenTab, parseSpacesStore, SPACES_KEY, stateKey } from './parse';
 import type { SerializedTab } from './serialize';
+import type { ToolsFollow } from './toolsFollow';
 
 export type SpaceMeta = {
   id: string;
   name: string;
+  /** The Space's root: new tabs open there, and its tools look there when they follow the Space. */
   root: string | null;
-  env: WorkspaceEnv;
+  toolsFollow: ToolsFollow;
   /** Opt-in accent, index into SPACE_COLORS. Undefined = theme primary. */
   color?: number;
   createdAt: number;

@@ -1,4 +1,4 @@
-import { currentWorkspaceEnv } from '@/modules/workspace';
+import { isWslPath } from '@/modules/workspace';
 import { invoke } from '@tauri-apps/api/core';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { createContext } from 'react';
@@ -25,16 +25,15 @@ export async function openLocalLink(path: string, deps: LocalLinkDeps): Promise<
 }
 
 export function localLinkDeps(openFile: (path: string) => void): LocalLinkDeps {
-  const workspace = currentWorkspaceEnv();
   return {
     stat: (path) =>
       // localOnly: a link in a document on a network share must not reach out to another host (as terminal links).
-      invoke<{ kind: StatKind }>('fs_stat', { path, workspace, localOnly: true })
+      invoke<{ kind: StatKind }>('fs_stat', { path, localOnly: true })
         .then((stat) => stat.kind)
         .catch(() => null),
     openFile,
     reveal: async (path) => {
-      if (workspace.kind !== 'local') return;
+      if (isWslPath(path)) return;
       await revealItemInDir(/^[A-Za-z]:/.test(path) ? path.replace(/\//g, '\\') : path).catch(
         (error: unknown) => console.error('[lut] failed to reveal linked folder:', error),
       );

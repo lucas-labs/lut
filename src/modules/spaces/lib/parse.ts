@@ -1,8 +1,8 @@
 import { ShapeError, shapeReaders } from '@/lib/shape';
 import { MAX_PANES_PER_TAB, type SplitDir } from '@/modules/terminal/lib/panes';
-import type { WorkspaceEnv } from '@/modules/workspace';
 import type { SerializedNode, SerializedTab } from './serialize';
 import type { LoadedSpaces, SpaceMeta, SpaceState } from './store';
+import { TOOLS_FOLLOW_DEFAULT, type ToolsFollow } from './toolsFollow';
 
 /**
  * Reads the Spaces store back (E16-03): the Space list, the active Space and each listed Space's saved state. A broken
@@ -11,6 +11,7 @@ import type { LoadedSpaces, SpaceMeta, SpaceState } from './store';
  */
 
 const { fail, dict, text, flag, count, optional, oneOf, list } = shapeReaders('saved Spaces data');
+const toolsFollow = oneOf<ToolsFollow>(['pane', 'space']);
 
 /** A saved tab that could not be restored. */
 export type BrokenTab = {
@@ -116,13 +117,6 @@ function state(value: unknown, path: string, spaceId: string, broken: BrokenTab[
   return { tabs, activeTabIndex: Math.min(activeTabIndex, Math.max(tabs.length - 1, 0)) };
 }
 
-function workspaceEnv(value: unknown, path: string): WorkspaceEnv {
-  const raw = dict(value, path);
-  if (raw.kind === 'local') return { kind: 'local' };
-  if (raw.kind === 'wsl') return { kind: 'wsl', distro: text(raw.distro, `${path}.distro`) };
-  return fail(`${path}.kind`);
-}
-
 function space(value: unknown, path: string): SpaceMeta {
   const raw = dict(value, path);
   const color = optional(raw.color, `${path}.color`, count);
@@ -130,7 +124,8 @@ function space(value: unknown, path: string): SpaceMeta {
     id: text(raw.id, `${path}.id`),
     name: text(raw.name, `${path}.name`),
     root: raw.root === null ? null : text(raw.root, `${path}.root`),
-    env: workspaceEnv(raw.env, `${path}.env`),
+    toolsFollow:
+      optional(raw.toolsFollow, `${path}.toolsFollow`, toolsFollow) ?? TOOLS_FOLLOW_DEFAULT,
     ...(color !== undefined && { color }),
     createdAt: count(raw.createdAt, `${path}.createdAt`),
     updatedAt: count(raw.updatedAt, `${path}.updatedAt`),

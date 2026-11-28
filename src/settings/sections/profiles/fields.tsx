@@ -21,7 +21,7 @@ export function FieldError({ code }: { code: ProfileErrorCode | undefined }) {
  * with the one sent, not the listed value, so going back to that value is saved too. A draft that failed to save
  * is sent again when the field is left again.
  */
-function useDraft(value: string, onCommit: (value: string) => Promise<boolean> | void) {
+export function useDraft(value: string, onCommit: (value: string) => Promise<boolean> | void) {
   const [draft, setDraft] = useState(value);
   const [draftOf, setDraftOf] = useState(value);
   // The draft last sent, until a new value arrives.

@@ -22,7 +22,7 @@ vi.mock('@/modules/settings/preferences', () => ({
       zoomLevel: 1.25,
       fileIconColors: 'theme',
       sidebarMode: 'full',
-      ephemeralSpace: { enabled: true, name: 'Scratch', color: null, folder: '' },
+      ephemeralSpace: { enabled: true, name: 'Scratch', color: null, root: '', toolsFollow: 'pane' as const },
     }),
 }));
 const setEphemeralSpace = vi.hoisted(() => vi.fn(async () => undefined));
@@ -115,7 +115,13 @@ describe('GeneralSection', () => {
     expect(swatches.map((s) => s.getAttribute('aria-label'))).toContain('Theme accent');
     const violet = swatches.find((s) => s.getAttribute('aria-label') === 'Violet') as HTMLElement;
     act(() => violet.click());
-    expect(setEphemeralSpace).toHaveBeenCalledWith({ enabled: true, name: 'Scratch', color: 1, folder: '' });
+    expect(setEphemeralSpace).toHaveBeenCalledWith({
+      enabled: true,
+      name: 'Scratch',
+      color: 1,
+      root: '',
+      toolsFollow: 'pane',
+    });
   });
 
   it('switches the sidebar to the compact rail from the Layout group (E27-01)', async () => {
@@ -133,5 +139,22 @@ describe('GeneralSection', () => {
       options[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     });
     expect(setSidebarMode).toHaveBeenCalledWith('compact');
+  });
+
+  it("points the ephemeral Space's tools at its root (E16-13)", async () => {
+    const rows = [...host.querySelectorAll('[data-slot="setting-row"]')];
+    const title = (r: Element) => r.querySelector('.font-medium')?.textContent;
+    expect(rows.some((r) => title(r) === 'Root')).toBe(true);
+    const select = rows.find((r) => title(r) === 'Tools follow')?.querySelector('[role="combobox"]') as HTMLElement;
+    expect(select.textContent).toBe('Pane');
+    await act(async () => {
+      select.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    const options = [...document.querySelectorAll('[role="option"]')] as HTMLElement[];
+    expect(options.map((o) => o.textContent)).toEqual(['Pane', 'Space root']);
+    await act(async () => {
+      options[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(setEphemeralSpace).toHaveBeenCalledWith(expect.objectContaining({ toolsFollow: 'space' }));
   });
 });

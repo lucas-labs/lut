@@ -1,8 +1,7 @@
 import { DEFAULT_SPACE_ID, useNavigationStore } from '@/modules/navigation';
-import { useSpacePersistence, useSpaces, useSpacesBoot } from '@/modules/spaces';
-import { useWorkspaceEnvStore } from '@/modules/workspace';
+import { bridgeSpaceEvents, useSpacePersistence, useSpaces, useSpacesBoot } from '@/modules/spaces';
 import { useCallback, useEffect, useRef } from 'react';
-import { useWorkspaceSwitcher } from './useWorkspaceSwitcher';
+import { useHostDirs } from './useHostDirs';
 
 /** The navigation store's current state, for callbacks that must not close over a render's. */
 const nav = () => useNavigationStore.getState();
@@ -15,16 +14,11 @@ type WorkspaceCoordinatorArgs = {
 };
 
 /**
- * The window's spaces and workspace (E09-04): resolves home and the launch directory, boots and persists the spaces,
- * follows the active space with the workspace environment and the active tab, and the actions that change spaces or
- * move tabs between them.
+ * The window's spaces (E09-04): resolves home and the launch directory, boots and persists the spaces, follows the
+ * active space with the active tab, and the actions that change spaces or move tabs between them.
  */
 export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs) {
-  const workspaceEnv = useWorkspaceEnvStore((s) => s.env);
-  const setWorkspaceEnv = useWorkspaceEnvStore((s) => s.setEnv);
-  const { home, launchCwd, launchCwdResolved, adoptWorkspaceEnv } = useWorkspaceSwitcher({
-    setWorkspaceEnv,
-  });
+  const { home, launchCwd, launchCwdResolved } = useHostDirs();
 
   const activeTabId = useNavigationStore((s) => s.activeId);
   const activeSpaceId = useSpaces((s) => s.activeId);
@@ -35,13 +29,15 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     ready: launchCwdResolved,
     launchCwd,
     home,
-    adoptWorkspaceEnv,
   });
 
   useSpacePersistence({
     activeSpaceId: activeSpaceId ?? DEFAULT_SPACE_ID,
     enabled: spacesHydrated,
   });
+
+  // Settings › Spaces reads and edits the Spaces through this window (E18-02).
+  useEffect(() => bridgeSpaceEvents(), []);
 
   const prevSpaceRef = useRef(activeSpaceId);
   useEffect(() => {
@@ -51,15 +47,13 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     const prev = prevSpaceRef.current;
     prevSpaceRef.current = activeSpaceId;
     if (prev === null || prev === activeSpaceId) return;
-    const meta = spaces().spaces.find((s) => s.id === activeSpaceId);
-    if (meta) void adoptWorkspaceEnv(meta.env);
     const inSpace = tabs.filter((t) => t.spaceId === activeSpaceId);
     if (inSpace.length === 0) return;
     // Keep the active tab if it already belongs to the newly active space (a
     // cross-space jump set it explicitly); else fall to the space's last tab.
     if (inSpace.some((t) => t.id === activeTabId)) return;
     setActiveId(inSpace[inSpace.length - 1].id);
-  }, [activeSpaceId, activeTabId, spacesHydrated, adoptWorkspaceEnv]);
+  }, [activeSpaceId, activeTabId, spacesHydrated]);
 
   const switchSpace = useCallback((id: string) => spaces().setActive(id), []);
 
@@ -78,19 +72,21 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     const meta = create({
       name: `Space ${list.length + 1}`,
       root: activeCwd ?? home ?? null,
-      env: workspaceEnv,
     });
     nav().setActiveSpaceForNewTabs(meta.id);
-    nav().newTab(activeCwd ?? undefined);
+    nav().newTab(meta.root ?? undefined);
     setActive(meta.id);
     return meta.id;
-  }, [activeCwd, home, workspaceEnv]);
+  }, [activeCwd, home]);
 
   const deleteSpace = useCallback((id: string) => {
     const nextSpaceId = spaces().remove(id);
     if (!nextSpaceId) return;
     nav().removeTabsForSpace(id, nextSpaceId, spaceRoot(nextSpaceId));
   }, []);
+
+  /** Where a new tab of the active Space opens: its root, else the profile's starting directory. */
+  const newTabCwd = useCallback(() => spaceRoot(spaces().activeId ?? DEFAULT_SPACE_ID), []);
 
   /** Opens a tab in a space, at its root, without leaving the active one. */
   const newTabInSpace = useCallback((spaceId: string) => {
@@ -121,7 +117,6 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     home,
     launchCwd,
     launchCwdResolved,
-    workspaceEnv,
     activeSpaceId,
     activeSpaceName,
     spacesHydrated,
@@ -130,6 +125,7 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     reorderSpaces,
     newSpace,
     deleteSpace,
+    newTabCwd,
     newTabInSpace,
     moveTabToSpace,
     reorderTab,

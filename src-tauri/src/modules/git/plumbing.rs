@@ -9,7 +9,8 @@ use crate::modules::git::process::{ensure_git_available, ensure_success, run_git
 use crate::modules::git::refs;
 use crate::modules::git::types::{GitOutput, DEFAULT_TIMEOUT_SECS};
 use crate::modules::git::utils::{authorized_repo_root, canonical_dir, ResolvedGitDirectory};
-use crate::modules::workspace::{WorkspaceEnv, WorkspaceRegistry};
+use crate::modules::host_paths::ToolRuntime;
+use crate::modules::workspace::WorkspaceRegistry;
 
 pub fn os_args<I, S>(items: I) -> Vec<OsString>
 where
@@ -25,7 +26,7 @@ where
 /// `git <args>` in `repo`, with the stock timeout.
 pub fn run(repo: &ResolvedGitDirectory, args: Vec<OsString>) -> Result<GitOutput> {
     run_git(
-        &repo.workspace,
+        &repo.runtime,
         Some(&repo.git_path),
         args,
         DEFAULT_TIMEOUT_SECS,
@@ -69,17 +70,17 @@ pub fn check_branch_name(repo: &ResolvedGitDirectory, name: &str) -> Result<()> 
 pub fn open_worktree(
     registry: &WorkspaceRegistry,
     path: &str,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<ResolvedGitDirectory> {
-    let start = authorized_repo_root(registry, path, workspace)?;
-    ensure_git_available(&start.workspace)?;
+    let start = authorized_repo_root(registry, path, runtime)?;
+    ensure_git_available(&start.runtime)?;
     let output = run(&start, os_args(["rev-parse", "--show-toplevel"]))?;
     ensure_success(&output, "not a git repository")?;
     let toplevel = stdout_text(&output);
     if toplevel.is_empty() {
         return Err(GitError::command("not a git repository", path));
     }
-    let resolved = canonical_dir(registry, &toplevel, &start.workspace)?;
+    let resolved = canonical_dir(registry, &toplevel, &start.runtime)?;
     if !registry.is_authorized(&resolved.local_path) {
         return Err(GitError::PathOutsideWorkspace(resolved.local_path));
     }

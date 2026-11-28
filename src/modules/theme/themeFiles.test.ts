@@ -16,7 +16,6 @@ vi.mock('@tauri-apps/api/path', () => ({
   appConfigDir: async () => 'C:\\config',
   join: async (...parts: string[]) => parts.join('\\'),
 }));
-vi.mock('@/modules/workspace', () => ({ currentWorkspaceEnv: () => undefined }));
 
 const theme = (over: Record<string, unknown> = {}) =>
   JSON.stringify({

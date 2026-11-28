@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Once;
 
-use crate::modules::workspace::{WorkspaceEnv, WorkspaceRegistry};
+use crate::modules::host_paths::ToolRuntime;
+use crate::modules::workspace::WorkspaceRegistry;
 
 static ENV: Once = Once::new();
 
@@ -29,7 +30,7 @@ pub struct TestRepo {
     /// as a location (clone URL, remote, worktree) must not be verbatim.
     pub root: PathBuf,
     pub registry: WorkspaceRegistry,
-    pub ws: WorkspaceEnv,
+    pub ws: ToolRuntime,
 }
 
 /// `path` without its Windows verbatim prefix (`\\?\C:\x` -> `C:\x`); unchanged elsewhere.
@@ -101,7 +102,7 @@ impl TestRepo {
             _dir: dir,
             root,
             registry,
-            ws: WorkspaceEnv::Local,
+            ws: ToolRuntime::Host,
         }
     }
 

@@ -16,6 +16,8 @@ type Params = {
   tabs: Tab[];
   activeTerminalLeafCwd: string | null;
   explorerRoot: string | null;
+  /** The active tab's Space points its tools at its root (`explorerRoot`). */
+  followsSpace: boolean;
   launchCwd: string | null;
   launchCwdResolved: boolean;
   home: string | null;
@@ -39,6 +41,7 @@ export function useSourceControlContext({
   tabs,
   activeTerminalLeafCwd,
   explorerRoot,
+  followsSpace,
   launchCwd,
   launchCwdResolved,
   home,
@@ -54,6 +57,7 @@ export function useSourceControlContext({
     activeTab,
     activeTerminalLeafCwd,
     explorerRoot,
+    followsSpace,
     workspaceFallbackPath,
   });
   const hasOpenGitTab = useMemo(

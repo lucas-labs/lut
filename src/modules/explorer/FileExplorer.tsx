@@ -13,7 +13,6 @@ import { usePreferencesStore } from '@/modules/settings/preferences';
 import { ShortcutKeys, useGlobalShortcuts } from '@/modules/shortcuts';
 import { SidebarHeaderAction, SidebarViewHeader } from '@/modules/sidebar';
 import type { TerminalPathDropTarget } from '@/modules/terminal';
-import { useWorkspaceEnvStore } from '@/modules/workspace';
 import { CollapseIcon, FileAddIcon, FolderAddIcon, RefreshIcon, SearchIcon } from '@lut/lut-icons';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
@@ -213,19 +212,18 @@ export const FileExplorer = memo(
     const { lookup: lookupGitStatus } = useGitStatus(rootPath, gitDecorations ? gitStatus : null, gitDecorations);
     const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
     const [anchorPath, setAnchorPath] = useState<string | null>(null);
-    const workspace = useWorkspaceEnvStore((s) => s.env);
     const pasteBusyRef = useRef(false);
-    const pasteScopeRef = useRef({ rootPath, workspace });
+    const pasteScopeRef = useRef({ rootPath });
     const [pastedSelection, setPastedSelection] = useState<{
       scope: typeof pasteScopeRef.current;
       paths: string[];
     } | null>(null);
     useLayoutEffect(() => {
-      pasteScopeRef.current = { rootPath, workspace };
+      pasteScopeRef.current = { rootPath };
       return () => {
-        pasteScopeRef.current = { rootPath: null, workspace };
+        pasteScopeRef.current = { rootPath: null };
       };
-    }, [rootPath, workspace]);
+    }, [rootPath]);
     const selectedPathsRef = useRef(selectedPaths);
     useLayoutEffect(() => {
       selectedPathsRef.current = selectedPaths;
@@ -365,7 +363,6 @@ export const FileExplorer = memo(
         const isCurrent = () => pasteScopeRef.current === scope;
         await pasteClipboardFiles(destDir, {
           root: rootPath,
-          workspace,
           isCurrent,
           refresh: (path) => refreshTree(path, true),
         })
@@ -376,7 +373,7 @@ export const FileExplorer = memo(
             pasteBusyRef.current = false;
           });
       },
-      [rootPath, workspace, refreshTree],
+      [rootPath, refreshTree],
     );
 
     useEffect(() => {

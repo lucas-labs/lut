@@ -13,6 +13,7 @@ pub mod ops;
 pub mod store;
 mod validate;
 
+pub use launch::LaunchCwd;
 pub use model::{
     CloseBehavior, CursorStyle, DetectedOverride, ProfileAppearance, ProfileEnvironment,
     ProfileTab, TerminalProfile,

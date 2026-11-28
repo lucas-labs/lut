@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import { usePreferencesStore } from '@/modules/settings/preferences';
-import { currentWorkspaceEnv } from '@/modules/workspace';
 import { SearchIcon, XIcon } from '@lut/lut-icons';
 import { invoke } from '@tauri-apps/api/core';
 import { forwardRef, type ReactNode, useEffect, useImperativeHandle, useRef, useState } from 'react';
@@ -130,7 +129,6 @@ export const ExplorerSearch = forwardRef<ExplorerSearchHandle, Props>(function E
           limit: 200,
           showHidden,
           requestKey: 'explorer-search',
-          workspace: currentWorkspaceEnv(),
         });
         if (alive) setFound({ scope, query: q, hits: res.hits, truncated: res.truncated });
       } catch (e) {

@@ -10,7 +10,7 @@ Paths are relative to `src/` for the frontend and to `src-tauri/src/` for the ba
 
 ## How it was verified
 
-- **Commands:** the 140 entries of `tauri::generate_handler!` in `lib.rs` were extracted, and every non-test `.ts`/`.tsx`
+- **Commands:** the 139 entries of `tauri::generate_handler!` in `lib.rs` were extracted, and every non-test `.ts`/`.tsx`
   file under `src/` was searched, with comments stripped, for the command name as a string literal (`'name'`, `"name"`
   or `` `name` ``). The only
   `invoke` with a non-literal name (`modules/explorer/lib/useFileTree.ts`, `fs_create_dir`/`fs_create_file`) is matched
@@ -44,19 +44,19 @@ To re-check after a change: `git grep -n "generate_handler" src-tauri/src` gives
 
 ### Entry points and shared code
 
-| Path               | Role                                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main.tsx`         | Imports the global CSS and calls `bootstrap()` with the render of `<App/>`.                                                                                                                                                                                                                                                                                                                    |
-| `app/bootstrap.ts` | The boot sequence, in order: window frame flag, optional react-scan, early bench driver (`__LUT_BENCH__`), `invoke('pty_close_all')` to reap orphaned PTYs, launch dir seed, session reconciler, render, show the window, terminal diagnostics.                                                                                                                                                |
-| `app/App.tsx`      | The coordinator (about 250 lines): composes the hooks below and lays out `AppShell` with the title bar, tab navigator, sidebar, workspace surface and overlays.                                                                                                                                                                                                                                |
-| `app/AppShell.tsx` | The window layout: title bar, sidebar, vertical tab column and workspace in one panel group; keeps the side panels at their width (`lib/sidePanelRestore.ts`).                                                                                                                                                                                                                                 |
-| `app/components/`  | `WorkspaceSurface` (the central area), `AppSidebar` (Spaces, Files and Git views with the rail), `AppOverlays` (bridges, switcher, palette, dialogs), `CloseDialogs`.                                                                                                                                                                                                                          |
-| `app/hooks/`       | The window's wiring, one concern each: `useAppShortcuts`, `useLaunchFiles`, `useAgentLaunch`, `useWorkspaceCoordinator` (with `useWorkspaceSwitcher`), `useTerminalPanes`, `useEditorPanes`, `usePreviewPanes`, `useSidePanels`, `useFocusMode`, `useAppSourceControl`, `useTabCommands`, `useTabClosing` (with the close guards), `useSearchTarget`, `useCommandPalette`, `useAppCloseGuard`. |
-| `app/lib/`         | Pure helpers of the shell: `activeFilePath`, `sidePanelRestore`.                                                                                                                                                                                                                                                                                                                               |
-| `settings/`        | The settings window app (`SettingsApp.tsx`, `sections/`, `components/`).                                                                                                                                                                                                                                                                                                                       |
-| `lib/`             | Shared helpers: `utils` (`cn`), `fonts`, `useAssetGrant`, `useLatest`, `shellQuote`, `external-link`, `titleBarHold`, `useZoom`, `security/`.                                                                                                                                                                                                                                                  |
-| `components/`      | `WindowControls.tsx`, `AppLogo.tsx` and shadcn primitives (`ui/`); `ui/` is excluded from lint and format.                                                                                                                                                                                                                                                                                     |
-| `bench/`           | The in-app benchmark driver, loaded only when built with `LUT_BENCH` (`__LUT_BENCH__`).                                                                                                                                                                                                                                                                                                        |
+| Path               | Role                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main.tsx`         | Imports the global CSS and calls `bootstrap()` with the render of `<App/>`.                                                                                                                                                                                                                                                                                                           |
+| `app/bootstrap.ts` | The boot sequence, in order: window frame flag, optional react-scan, early bench driver (`__LUT_BENCH__`), `invoke('pty_close_all')` to reap orphaned PTYs, launch dir seed, session reconciler, render, show the window, terminal diagnostics.                                                                                                                                       |
+| `app/App.tsx`      | The coordinator (about 250 lines): composes the hooks below and lays out `AppShell` with the title bar, tab navigator, sidebar, workspace surface and overlays.                                                                                                                                                                                                                       |
+| `app/AppShell.tsx` | The window layout: title bar, sidebar, vertical tab column and workspace in one panel group; keeps the side panels at their width (`lib/sidePanelRestore.ts`).                                                                                                                                                                                                                        |
+| `app/components/`  | `WorkspaceSurface` (the central area), `AppSidebar` (Spaces, Files and Git views with the rail), `AppOverlays` (bridges, switcher, palette, dialogs), `CloseDialogs`.                                                                                                                                                                                                                 |
+| `app/hooks/`       | The window's wiring, one concern each: `useAppShortcuts`, `useLaunchFiles`, `useAgentLaunch`, `useWorkspaceCoordinator` (with `useHostDirs`), `useTerminalPanes`, `useEditorPanes`, `usePreviewPanes`, `useSidePanels`, `useFocusMode`, `useAppSourceControl`, `useTabCommands`, `useTabClosing` (with the close guards), `useSearchTarget`, `useCommandPalette`, `useAppCloseGuard`. |
+| `app/lib/`         | Pure helpers of the shell: `activeFilePath`, `sidePanelRestore`.                                                                                                                                                                                                                                                                                                                      |
+| `settings/`        | The settings window app (`SettingsApp.tsx`, `sections/`, `components/`).                                                                                                                                                                                                                                                                                                              |
+| `lib/`             | Shared helpers: `utils` (`cn`), `fonts`, `useAssetGrant`, `useLatest`, `shellQuote`, `external-link`, `titleBarHold`, `useZoom`, `security/`.                                                                                                                                                                                                                                         |
+| `components/`      | `WindowControls.tsx`, `AppLogo.tsx` and shadcn primitives (`ui/`); `ui/` is excluded from lint and format.                                                                                                                                                                                                                                                                            |
+| `bench/`           | The in-app benchmark driver, loaded only when built with `LUT_BENCH` (`__LUT_BENCH__`).                                                                                                                                                                                                                                                                                               |
 
 ### Feature modules (`src/modules/`)
 
@@ -68,17 +68,17 @@ Sizes count non-test `.ts`/`.tsx` files; tests are the `*.test.*` files in the m
 | `explorer`        | File tree, file operations, drag and drop, clipboard paste, watcher, inline search.                                                                                                                            | 23    | 6 410  | 9     |
 | `editor`          | CodeMirror editor, git diff stacks, external formatter, file sync.                                                                                                                                             | 32    | 3 740  | 10    |
 | `theme`           | Theme provider, built-in and custom themes, theme files, vibrancy, surface layer, window activity.                                                                                                             | 37    | 3 595  | 14    |
-| `source-control`  | Git panel: status, stage, commit, push/pull, branches.                                                                                                                                                         | 10    | 3 120  | 5     |
+| `source-control`  | Git panel: status, stage, commit, push/pull, branches.                                                                                                                                                         | 10    | 3 130  | 5     |
 | `lsp`             | Language-server client: detection, sessions, transport, runtime store, status pill.                                                                                                                            | 14    | 1 905  | 7     |
 | `agents`          | CLI agent tracking: activity and managed-agent stores, notification bell and bridge, launch requests.                                                                                                          | 20    | 1 902  | 10    |
 | `command-palette` | Palette modes, fuzzy ranking, MRU, quick-open (`fs_search`) and content search (`fs_grep_interactive`).                                                                                                        | 12    | 1 561  | 7     |
 | `navigation`      | The tab model (E08): the navigation store with tabs, panes, spaces of tabs and MRU, its planners, tab titles and icons, the navigator types.                                                                   | 12    | 1 519  | 17    |
 | `profiles`        | Terminal profiles (E14, E15): the list store read from native, the shell-title policy, each profile's appearance and close behaviour, the profile menu items, built-in and image icons, the load-error notice. | 10    | 801    | 7     |
 | `git-history`     | Commit log pane.                                                                                                                                                                                               | 7     | 1 364  | 3     |
-| `spaces`          | Spaces (workspace groups): store, persistence, boot, overview.                                                                                                                                                 | 11    | 1 282  | 3     |
+| `spaces`          | Spaces (workspace groups): store, persistence, boot, overview; each Space's root and the tools' context (ADR-009); the events Settings › Spaces edits them through.                                            | 14    | 1 512  | 3     |
 | `markdown`        | Markdown preview tabs.                                                                                                                                                                                         | 12    | 1 094  | 5     |
-| `tabs`            | Tab navigator (strip and column) and its tab menu with the colour row, new-tab menu, Ctrl+Tab switcher, tab column state, window title, workspace cwd; `useTabs` seeds the launch tab.                         | 12    | 972    | 5     |
-| `settings`        | Settings persistence (`store.ts`, `LazyStore`), preferences store, `openSettingsWindow`.                                                                                                                       | 3     | 822    | 8     |
+| `tabs`            | Tab navigator (strip and column) and its tab menu with the colour row, new-tab menu, Ctrl+Tab switcher, tab column state, window title; `useTabs` seeds the launch tab.                                        | 10    | 867    | 5     |
+| `settings`        | Settings persistence (`store.ts`, `LazyStore`), preferences store, `openSettingsWindow`.                                                                                                                       | 3     | 831    | 8     |
 | `header`          | Title bar, cwd breadcrumb and inline search.                                                                                                                                                                   | 6     | 765    | 2     |
 | `shortcuts`       | Shortcut registry, per-OS defaults, resolver, the global `keydown` handler.                                                                                                                                    | 8     | 732    | 5     |
 | `control`         | Control bridge to the CLI (`useControlBridge`); `agents.ts` and most of `lib/` are a staged agent-event API not yet wired.                                                                                     | 8     | 576    | 6     |
@@ -86,7 +86,7 @@ Sizes count non-test `.ts`/`.tsx` files; tests are the `*.test.*` files in the m
 | `git`             | Frontend git API (`api.ts`, the `git` wrapper object), change subscription (`changes.ts`), types.                                                                                                              | 4     | 372    | 2     |
 | `sidebar`         | Sidebar panel state, the view switcher and view headers, and the compact sidebar (E27): the 32 px rail, its Files and Git buttons, its edge drag and its state dots.                                           | 9     | 645    | 6     |
 | `platform`        | OS detection and shortcut formatting (`os`), launch dir and files, window calls and subscriptions (`window`), notification permission, full screen, window frame (E09-05, E09-06).                             | 7     | 247    | 2     |
-| `workspace`       | Workspace environment (local or WSL distro) store and scope keys.                                                                                                                                              | 3     | 94     | 0     |
+| `workspace`       | Host paths (one spelling per folder, WSL shares included) and tool runtimes (host or a WSL distro): each pane's and the tools' context (ADR-009).                                                              | 4     | 178    | 0     |
 | `sessions`        | Session reconciler: disposes the terminal session of every pane no tab holds any more.                                                                                                                         | 2     | 28     | 1     |
 
 ### Stores (zustand)
@@ -97,7 +97,7 @@ Sizes count non-test `.ts`/`.tsx` files; tests are the `*.test.*` files in the m
 | `usePreferencesStore`   | `modules/settings/preferences.ts`        | User preferences, mirrored from the settings store |
 | `useProfilesStore`      | `modules/profiles/store.ts`              | The profiles list from native and its read state   |
 | `useSpaces`             | `modules/spaces/lib/useSpaces.ts`        | Spaces and the active space                        |
-| `useWorkspaceEnvStore`  | `modules/workspace/env.ts`               | Current workspace environment (local / WSL)        |
+| `useToolRuntimes`       | `modules/workspace/runtime.ts`           | Each terminal's runtime and the tools' context one |
 | `useAgentActivityStore` | `modules/terminal/lib/agentActivity.ts`  | Per-pane agent activity from `lut:agent-signal`    |
 | `useTerminalDropStore`  | `modules/terminal/lib/dropStore.ts`      | File-drop target over terminal panes               |
 | `useAgentStore`         | `modules/agents/store/agentStore.ts`     | CLI agent sessions per pane and notifications      |
@@ -168,8 +168,8 @@ for `app/hooks/useAppCloseGuard.ts`, `onWindowResized` for `components/WindowCon
 
 1. Handles the `__lut_notify <agent> <event>` argv subcommand (Windows agent hooks), resolves the launch target
    (directory or files from argv) and snapshots the launch cwd (`workspace::init_launch_cwd`).
-2. **Plugins:** clipboard-manager, window-state (without `VISIBLE`), store, os, notification, log (Info),
-   opener; on macOS also the app menu (`modules/app_menu.rs`).
+2. **Plugins:** clipboard-manager, window-state (without `VISIBLE`), store, os, notification, dialog (the folder
+   picker of a Space's root), log (Info), updater, opener; on macOS also the app menu (`modules/app_menu.rs`).
 3. **URI schemes:** `lut-pty` → `pty::stream_protocol` (terminal output, see [Channels](#channels-and-uri-schemes)),
    `asset` → `fs::assets::serve`.
 4. **Page load** (`Started`): revokes the webview's asset grants, resets its PTY streams and
@@ -192,7 +192,8 @@ for `app/hooks/useAppCloseGuard.ts`, `onWindowResized` for `components/WindowCon
 | `control.rs`             | Loopback TCP control server for the CLI: descriptor, per-pane tokens, request routing.                                                              | 1     | 1 533  |
 | `agent_events.rs`        | Server side of `lut hook`: validation, normalization, rate limit, decision broker, events to the frontend.                                          | 1     | 1 388  |
 | `agent.rs`               | Agent hook installer (Claude, Codex, Gemini, Pi): plan/apply/status.                                                                                | 1     | 1 358  |
-| `workspace.rs`           | Workspace registry (authorized roots), launch cwd, WSL distros and homes.                                                                           | 1     | 1 350  |
+| `workspace.rs`           | Workspace registry (authorized roots), launch cwd, WSL distros and homes.                                                                           | 1     | 1 300  |
+| `host_paths.rs`          | Host paths (one spelling, Linux ↔ host for WSL) and tool runtimes (ADR-009).                                                                        | 1     | 297    |
 | `profiles/`              | Terminal profiles: model, validation, store, shell detection and launch specs.                                                                      | 8     | 2 097  |
 | `lsp/`                   | Language-server processes and JSON-RPC framing.                                                                                                     | 4     | 1 070  |
 | `agent_json.rs`          | Format-preserving edits of agents' JSON settings files.                                                                                             | 1     | 910    |
@@ -319,12 +320,11 @@ reducer; E20-08 and E20-10 the hooks manager. `agent_hooks_status` and `agent_en
 
 #### workspace
 
-| Command                 | Handler          | Frontend caller(s)                                                                                                                                 |
-| ----------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `wsl_list_distros`      | `workspace`      | `modules/workspace/env.ts`, `settings/sections/TerminalSection.tsx`                                                                                |
-| `wsl_home`              | `workspace::ipc` | `modules/workspace/env.ts`                                                                                                                         |
-| `workspace_authorize`   | `workspace`      | `workspaceNative.workspaceAuthorize` → `app/hooks/useTerminalPanes.ts`, `app/hooks/useWorkspaceSwitcher.ts`, `modules/spaces/lib/useSpacesBoot.ts` |
-| `workspace_current_dir` | `workspace`      | `modules/platform/launchDir.ts`, `workspaceNative.workspaceCurrentDir` → `app/hooks/useWorkspaceSwitcher.ts`                                       |
+| Command                 | Handler          | Frontend caller(s)                                                                                                                        |
+| ----------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `wsl_home`              | `workspace::ipc` | `getWslHome` → `modules/terminal/lib/terminalLinks.ts`                                                                                    |
+| `workspace_authorize`   | `workspace`      | `workspaceNative.workspaceAuthorize` → `app/hooks/useTerminalPanes.ts`, `app/hooks/useHostDirs.ts`, `modules/spaces/lib/useSpacesBoot.ts` |
+| `workspace_current_dir` | `workspace`      | `modules/platform/launchDir.ts`, `workspaceNative.workspaceCurrentDir` → `app/hooks/useHostDirs.ts`                                       |
 
 #### profiles
 
@@ -416,7 +416,7 @@ reducer; E20-08 and E20-10 the hooks manager. `agent_hooks_status` and `agent_en
 | Event                       | Emitted by                                                                     | Listened in                                                                                                              |
 | --------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | `lut:open-file`             | `lib.rs` (macOS Open With), to all windows                                     | `app/hooks/useLaunchFiles.ts`                                                                                            |
-| `lut:settings-tab`          | `lib.rs::open_settings_window`, to `settings`                                  | `settings/SettingsApp.tsx`                                                                                               |
+| `lut:settings-tab`          | `lib.rs::open_settings_window`, to `settings`, with `{ tab, item }`            | `settings/SettingsApp.tsx`                                                                                               |
 | `lut:control-request`       | `modules/control.rs`, to `main` (CLI `identify` and `open`)                    | `modules/control/useControlBridge.ts`                                                                                    |
 | `lut:agent-signal`          | `modules/pty/session.rs` (OSC detection) and `modules/agent_events.rs` (hooks) | `modules/terminal/lib/agentActivity.ts`                                                                                  |
 | `lut:agent-event`           | `modules/agent_events.rs`, to the window that owns the pane                    | `modules/control/lib/agentEvents.ts`, not loaded by the app (see above)                                                  |
@@ -430,11 +430,12 @@ reducer; E20-08 and E20-10 the hooks manager. `agent_hooks_status` and `agent_en
 
 Emitted with `emit` from `@tauri-apps/api/event` so that the other window (main or settings) reloads its copy:
 
-| Event                         | Emitted and listened in         |
-| ----------------------------- | ------------------------------- |
-| `lut://prefs-changed`         | `modules/settings/store.ts`     |
-| `lut://custom-themes-changed` | `modules/theme/customThemes.ts` |
-| `lut://theme-edit`            | `modules/theme/themeFiles.ts`   |
+| Event                                                                                         | Emitted and listened in                                              |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `lut://prefs-changed`                                                                         | `modules/settings/store.ts`                                          |
+| `lut://custom-themes-changed`                                                                 | `modules/theme/customThemes.ts`                                      |
+| `lut://theme-edit`                                                                            | `modules/theme/themeFiles.ts`                                        |
+| `lut:spaces-request`, `lut:space-edit` (settings → main), `lut:spaces-list` (main → settings) | `modules/spaces/spaceEvents.ts`: main alone writes `lut-spaces.json` |
 
 ### Channels and URI schemes
 

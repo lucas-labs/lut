@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
+use crate::modules::host_paths::host_path;
 
 // Short TTL keeps the auth-check TOCTOU window tight while still coalescing the
 // burst of canonicalize calls within a single panel refresh (~100ms).
@@ -186,12 +186,11 @@ impl WorkspaceRegistry {
 pub fn authorize_spawn_cwd(
     registry: &WorkspaceRegistry,
     cwd: Option<&str>,
-    workspace: &WorkspaceEnv,
 ) -> Result<Option<PathBuf>, String> {
     let Some(cwd) = cwd.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(None);
     };
-    let resolved = resolve_path(cwd, workspace);
+    let resolved = host_path(cwd);
     let canonical =
         std::fs::canonicalize(&resolved).map_err(|e| format!("cwd not accessible: {e}"))?;
     if !canonical.is_dir() {
@@ -211,12 +210,11 @@ pub fn authorize_spawn_cwd(
 pub fn authorize_user_spawn_cwd(
     registry: &WorkspaceRegistry,
     cwd: Option<&str>,
-    workspace: &WorkspaceEnv,
 ) -> Result<Option<PathBuf>, String> {
     let Some(cwd) = cwd.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(None);
     };
-    let resolved = resolve_path(cwd, workspace);
+    let resolved = host_path(cwd);
     let canonical =
         std::fs::canonicalize(&resolved).map_err(|e| format!("cwd not accessible: {e}"))?;
     if !canonical.is_dir() {
@@ -233,23 +231,19 @@ pub enum SpawnCwd {
     Default,
     /// The requested directory, now authorized.
     Requested(String),
-    /// A saved cwd can be stale or from another environment (a Windows path in a now-WSL
-    /// space): the terminal still opens, elsewhere, and says why.
+    /// A saved cwd can be stale, or out of the profile's reach (a folder of another WSL
+    /// distro): the terminal still opens, elsewhere, and says why.
     Unusable { requested: String, reason: String },
 }
 
-pub fn user_spawn_cwd(
-    registry: &WorkspaceRegistry,
-    cwd: Option<&str>,
-    workspace: &WorkspaceEnv,
-) -> SpawnCwd {
+pub fn user_spawn_cwd(registry: &WorkspaceRegistry, cwd: Option<&str>) -> SpawnCwd {
     let Some(cwd) = cwd.map(str::trim).filter(|s| !s.is_empty()) else {
         return SpawnCwd::Default;
     };
-    match authorize_user_spawn_cwd(registry, Some(cwd), workspace) {
+    match authorize_user_spawn_cwd(registry, Some(cwd)) {
         Ok(_) => SpawnCwd::Requested(cwd.to_owned()),
         Err(reason) => {
-            log::warn!("pty cwd {cwd:?} unusable in {workspace:?} ({reason})");
+            log::warn!("pty cwd {cwd:?} unusable ({reason})");
             SpawnCwd::Unusable {
                 requested: cwd.to_owned(),
                 reason,
@@ -266,15 +260,10 @@ pub fn bootstrap_registry(registry: &WorkspaceRegistry) {
 }
 
 #[tauri::command]
-pub async fn workspace_authorize(
-    app: tauri::AppHandle,
-    path: String,
-    workspace: Option<WorkspaceEnv>,
-) -> Result<String, String> {
+pub async fn workspace_authorize(app: tauri::AppHandle, path: String) -> Result<String, String> {
     // Canonicalizing touches the disk (possibly a network volume).
     crate::modules::fs::blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        let resolved = resolve_path(&path, &workspace);
+        let resolved = host_path(&path);
         let canonical = tauri::Manager::state::<WorkspaceRegistry>(&app)
             .authorize(&resolved)
             .map_err(|e| e.to_string())?;
@@ -443,123 +432,13 @@ fn compute_appimage_env_overrides(
     out
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-pub enum WorkspaceEnv {
-    #[default]
-    Local,
-    Wsl {
-        distro: String,
-    },
-}
-
-impl WorkspaceEnv {
-    pub fn from_option(workspace: Option<Self>) -> Self {
-        workspace.unwrap_or_default()
-    }
-
-    pub fn is_wsl(&self) -> bool {
-        matches!(self, Self::Wsl { .. })
-    }
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct WslDistro {
-    pub name: String,
-    pub default: bool,
-    pub running: bool,
-}
-
-#[cfg(windows)]
-pub fn resolve_path(path: &str, workspace: &WorkspaceEnv) -> PathBuf {
-    match workspace {
-        WorkspaceEnv::Local => PathBuf::from(path),
-        WorkspaceEnv::Wsl { distro } => wsl_path_to_host(distro, path),
-    }
-}
-
-#[cfg(not(windows))]
-pub fn resolve_path(path: &str, _workspace: &WorkspaceEnv) -> PathBuf {
-    PathBuf::from(path)
-}
-
-/// True for WSL distro names safe to splice into a UNC path. Real WSL distros
-/// are alphanumeric with `.`, `_`, `-` separators (e.g. `Ubuntu-22.04`). Reject
-/// anything that could traverse out of the `\\wsl.localhost\<distro>\` prefix
-/// (`..`, `\`, `/`, `:`, `?`, `*`, control bytes) or empty names.
-#[cfg(windows)]
-fn is_safe_distro_name(name: &str) -> bool {
-    if name.is_empty() || name.len() > 255 {
-        return false;
-    }
-    if name == "." || name == ".." || name.starts_with('.') {
-        return false;
-    }
-    name.chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ' '))
-        && !name.contains("..")
-}
-
 #[cfg(windows)]
 pub(crate) fn validate_wsl_distro_name(distro: &str) -> Result<(), String> {
-    if is_safe_distro_name(distro) {
+    if crate::modules::host_paths::is_safe_distro_name(distro) {
         Ok(())
     } else {
         Err(format!("unsafe WSL distro name: {distro}"))
     }
-}
-
-#[cfg(windows)]
-pub(crate) fn wsl_drvfs_to_windows(path: &str) -> Option<PathBuf> {
-    let normalized = path.replace('\\', "/");
-    let rest = normalized.strip_prefix("/mnt/")?;
-    let mut parts = rest.splitn(2, '/');
-    let drive = parts.next()?;
-    if drive.len() != 1 {
-        return None;
-    }
-    let drive = drive.chars().next()?;
-    if !drive.is_ascii_alphabetic() {
-        return None;
-    }
-    let suffix = parts.next().unwrap_or("").replace('/', "\\");
-    let mut host = format!("{}:\\", drive.to_ascii_uppercase());
-    if !suffix.is_empty() {
-        host.push_str(&suffix);
-    }
-    Some(PathBuf::from(host))
-}
-
-#[cfg(windows)]
-pub fn wsl_path_to_unc(distro: &str, path: &str) -> PathBuf {
-    // Defense-in-depth: refuse to construct a UNC path with a distro name that
-    // could escape the WSL share root via `..`, `\`, or other path metachars.
-    // Returns a clearly-invalid path that downstream `is_dir()`/`metadata()`
-    // checks will reject. The webview's distro list comes from `wsl.exe --list`
-    // and is normally trustworthy, but a locally-registered malicious distro
-    // can name itself with traversal characters; this filter blocks that.
-    if !is_safe_distro_name(distro) {
-        return PathBuf::from(r"\\wsl.localhost\__lut_invalid_distro__");
-    }
-    let normalized = path.replace('\\', "/");
-    let trimmed = normalized.trim_start_matches('/');
-    let primary = PathBuf::from(format!(
-        r"\\wsl.localhost\{}\{}",
-        distro,
-        trimmed.replace('/', r"\")
-    ));
-    if primary.exists() {
-        return primary;
-    }
-    PathBuf::from(format!(r"\\wsl$\{}\{}", distro, trimmed.replace('/', r"\")))
-}
-
-#[cfg(windows)]
-pub fn wsl_path_to_host(distro: &str, path: &str) -> PathBuf {
-    // `/mnt/<drive>` is drvfs-backed Windows storage. Accessing it through the
-    // WSL UNC share can return "Access is denied" on Windows even though the
-    // same path is readable inside WSL. Use the native drive path instead.
-    wsl_drvfs_to_windows(path).unwrap_or_else(|| wsl_path_to_unc(distro, path))
 }
 
 #[cfg(windows)]
@@ -589,19 +468,6 @@ fn looks_utf16le(bytes: &[u8]) -> bool {
     }
     let nul_odd = bytes.iter().skip(1).step_by(2).filter(|b| **b == 0).count();
     nul_odd * 2 >= bytes.len() / 2
-}
-
-#[cfg(windows)]
-fn run_wsl(args: &[&str]) -> Result<String, String> {
-    let mut cmd = std::process::Command::new("wsl.exe");
-    cmd.args(args);
-    crate::modules::proc::hide_console(&mut cmd);
-    let out = cmd.output().map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        let stderr = decode_command_output(&out.stderr);
-        return Err(stderr.trim().to_string());
-    }
-    Ok(decode_command_output(&out.stdout))
 }
 
 #[cfg(windows)]
@@ -650,32 +516,6 @@ pub(crate) fn normalize_wsl_value(output: String, fallback: &str) -> String {
 
 /// Parses `wsl --list --verbose` (already decoded): a header row, then
 /// `[*] NAME STATE VERSION` per distro; names may hold spaces.
-#[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn parse_wsl_list(out: &str) -> Vec<WslDistro> {
-    let mut distros = Vec::new();
-    for raw in out.lines().skip(1) {
-        let line = raw.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let default = line.starts_with('*');
-        let line = line.trim_start_matches('*').trim();
-        let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() < 3 {
-            continue;
-        }
-        let state_idx = parts.len() - 2;
-        let name = parts[..state_idx].join(" ");
-        let state = parts[state_idx];
-        distros.push(WslDistro {
-            name,
-            default,
-            running: state.eq_ignore_ascii_case("Running"),
-        });
-    }
-    distros
-}
-
 /// A distro registered for the current user, as the registry lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -838,25 +678,6 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
 }
 
-#[cfg(windows)]
-pub(crate) fn list_distros_blocking() -> Result<Vec<WslDistro>, String> {
-    run_wsl(&["--list", "--verbose"]).map(|out| parse_wsl_list(&out))
-}
-
-#[tauri::command]
-pub async fn wsl_list_distros() -> Result<Vec<WslDistro>, String> {
-    #[cfg(not(windows))]
-    {
-        Ok(Vec::new())
-    }
-    #[cfg(windows)]
-    {
-        tauri::async_runtime::spawn_blocking(list_distros_blocking)
-            .await
-            .map_err(|e| e.to_string())?
-    }
-}
-
 /// Spawns `wsl.exe` on Windows, so the command wrapper keeps it off the main
 /// thread; internal callers are already on the blocking pool.
 pub fn wsl_home(distro: String) -> Result<String, String> {
@@ -880,9 +701,14 @@ pub fn wsl_home(distro: String) -> Result<String, String> {
 /// IPC entry points whose names are fixed by the frontend but whose blocking
 /// counterparts are also called synchronously from the PTY spawn path.
 pub mod ipc {
+    /// The distro's home as a host path.
     #[tauri::command]
     pub async fn wsl_home(distro: String) -> Result<String, String> {
-        crate::modules::fs::blocking(move || super::wsl_home(distro)).await
+        crate::modules::fs::blocking(move || {
+            let home = super::wsl_home(distro.clone())?;
+            crate::modules::host_paths::linux_to_host(&distro, &home)
+        })
+        .await
     }
 }
 
@@ -915,6 +741,7 @@ printf %s "$shell""#;
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+    use crate::modules::host_paths::is_safe_distro_name;
 
     #[test]
     fn decode_command_output_reads_plain_utf8() {
@@ -934,31 +761,6 @@ mod tests {
         // heuristic.
         let bytes = [0x74, 0x00, 0x65, 0x00, 0x73, 0x00, 0x74, 0x00];
         assert_eq!(decode_command_output(&bytes), "test");
-    }
-
-    #[test]
-    fn parse_wsl_list_reads_utf16_output() {
-        let text = concat!(
-            "  NAME            STATE           VERSION\r\n",
-            "* Ubuntu          Running         2\r\n",
-            "  Debian          Stopped         2\r\n",
-            "  My Distro       Stopped         2\r\n",
-            "\r\n",
-        );
-        let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let distros = parse_wsl_list(&decode_command_output(&bytes));
-        let summary: Vec<_> = distros
-            .iter()
-            .map(|d| (d.name.as_str(), d.default, d.running))
-            .collect();
-        assert_eq!(
-            summary,
-            [
-                ("Ubuntu", true, true),
-                ("Debian", false, false),
-                ("My Distro", false, false)
-            ]
-        );
     }
 
     #[test]
@@ -993,62 +795,6 @@ mod tests {
         assert!(!is_safe_distro_name("foo\0bar"));
         assert!(!is_safe_distro_name(""));
         assert!(!is_safe_distro_name(".hidden"));
-    }
-
-    #[test]
-    fn wsl_path_to_unc_blocks_traversal_distro() {
-        // Malicious distro name must produce a path that is_dir() will reject,
-        // never escape the WSL share root.
-        let p = wsl_path_to_unc("..\\..\\..\\Windows", "/etc/passwd");
-        let s = p.to_string_lossy();
-        assert!(s.contains("__lut_invalid_distro__"), "got: {s}");
-        assert!(!s.contains("\\..\\"), "got: {s}");
-    }
-
-    #[test]
-    fn wsl_path_to_unc_accepts_valid_distro() {
-        let p = wsl_path_to_unc("Ubuntu", "/etc/hosts");
-        let s = p.to_string_lossy();
-        assert!(!s.contains("__lut_invalid_distro__"), "got: {s}");
-    }
-
-    #[test]
-    fn resolve_path_keeps_local_paths_unchanged() {
-        let path = r"C:\Users\vinicios\repo";
-        assert_eq!(
-            resolve_path(path, &WorkspaceEnv::Local),
-            PathBuf::from(path)
-        );
-    }
-
-    #[test]
-    fn resolve_path_maps_wsl_paths_to_host() {
-        let workspace = WorkspaceEnv::Wsl {
-            distro: "Ubuntu".into(),
-        };
-        assert_eq!(
-            resolve_path("/home/vinicios/repo", &workspace),
-            wsl_path_to_host("Ubuntu", "/home/vinicios/repo")
-        );
-    }
-
-    #[test]
-    fn wsl_drvfs_root_maps_to_windows_drive() {
-        assert_eq!(wsl_drvfs_to_windows("/mnt/c"), Some(PathBuf::from(r"C:\")));
-    }
-
-    #[test]
-    fn wsl_drvfs_child_maps_to_windows_drive() {
-        assert_eq!(
-            wsl_drvfs_to_windows("/mnt/d/Users/vinicios/repo"),
-            Some(PathBuf::from(r"D:\Users\vinicios\repo"))
-        );
-    }
-
-    #[test]
-    fn wsl_drvfs_rejects_non_drive_mounts() {
-        assert_eq!(wsl_drvfs_to_windows("/mnt/wsl"), None);
-        assert_eq!(wsl_drvfs_to_windows("/home/vinicios"), None);
     }
 
     #[test]
@@ -1320,17 +1066,13 @@ mod auth_tests {
     #[test]
     fn authorize_spawn_cwd_accepts_none() {
         let reg = WorkspaceRegistry::default();
-        assert!(authorize_spawn_cwd(&reg, None, &WorkspaceEnv::Local)
-            .unwrap()
-            .is_none());
+        assert!(authorize_spawn_cwd(&reg, None).unwrap().is_none());
     }
 
     #[test]
     fn authorize_spawn_cwd_accepts_empty_string() {
         let reg = WorkspaceRegistry::default();
-        assert!(authorize_spawn_cwd(&reg, Some("   "), &WorkspaceEnv::Local)
-            .unwrap()
-            .is_none());
+        assert!(authorize_spawn_cwd(&reg, Some("   ")).unwrap().is_none());
     }
 
     #[test]
@@ -1339,7 +1081,7 @@ mod auth_tests {
         let reg = WorkspaceRegistry::default();
         reg.authorize(&dir).expect("authorize root");
         let s = dir.to_string_lossy().into_owned();
-        let resolved = authorize_spawn_cwd(&reg, Some(&s), &WorkspaceEnv::Local)
+        let resolved = authorize_spawn_cwd(&reg, Some(&s))
             .expect("authorized")
             .expect("returned canonical");
         assert_eq!(resolved, dir);
@@ -1354,7 +1096,7 @@ mod auth_tests {
         let reg = WorkspaceRegistry::default();
         reg.authorize(&root).expect("authorize root");
         let s = canonical_sub.to_string_lossy().into_owned();
-        let resolved = authorize_spawn_cwd(&reg, Some(&s), &WorkspaceEnv::Local)
+        let resolved = authorize_spawn_cwd(&reg, Some(&s))
             .expect("subdir authorized")
             .expect("returned canonical");
         assert_eq!(resolved, canonical_sub);
@@ -1367,8 +1109,7 @@ mod auth_tests {
         let reg = WorkspaceRegistry::default();
         reg.authorize(&allowed).expect("authorize root");
         let s = foreign.to_string_lossy().into_owned();
-        let err = authorize_spawn_cwd(&reg, Some(&s), &WorkspaceEnv::Local)
-            .expect_err("should reject unauthorized cwd");
+        let err = authorize_spawn_cwd(&reg, Some(&s)).expect_err("should reject unauthorized cwd");
         assert!(err.contains("outside"), "got: {err}");
     }
 
@@ -1385,8 +1126,7 @@ mod auth_tests {
         ));
         let reg = WorkspaceRegistry::default();
         let s = missing.to_string_lossy().into_owned();
-        let err = authorize_spawn_cwd(&reg, Some(&s), &WorkspaceEnv::Local)
-            .expect_err("should reject missing path");
+        let err = authorize_spawn_cwd(&reg, Some(&s)).expect_err("should reject missing path");
         assert!(err.contains("cwd not accessible"), "got: {err}");
     }
 
@@ -1396,7 +1136,7 @@ mod auth_tests {
         let reg = WorkspaceRegistry::default();
         let s = dir.to_string_lossy().into_owned();
         assert!(!reg.is_authorized(&dir));
-        let resolved = authorize_user_spawn_cwd(&reg, Some(&s), &WorkspaceEnv::Local)
+        let resolved = authorize_user_spawn_cwd(&reg, Some(&s))
             .expect("user spawn allowed anywhere")
             .expect("returned canonical");
         assert_eq!(resolved, dir);
@@ -1409,8 +1149,7 @@ mod auth_tests {
         missing.push(format!("lut-user-missing-{}", std::process::id()));
         let reg = WorkspaceRegistry::default();
         let s = missing.to_string_lossy().into_owned();
-        let err = authorize_user_spawn_cwd(&reg, Some(&s), &WorkspaceEnv::Local)
-            .expect_err("missing path must fail");
+        let err = authorize_user_spawn_cwd(&reg, Some(&s)).expect_err("missing path must fail");
         assert!(err.contains("cwd not accessible"), "got: {err}");
     }
 
@@ -1419,10 +1158,7 @@ mod auth_tests {
         let dir = tempdir("orhome-ok");
         let reg = WorkspaceRegistry::default();
         let s = dir.to_string_lossy().into_owned();
-        assert_eq!(
-            user_spawn_cwd(&reg, Some(&s), &WorkspaceEnv::Local),
-            SpawnCwd::Requested(s)
-        );
+        assert_eq!(user_spawn_cwd(&reg, Some(&s)), SpawnCwd::Requested(s));
         assert!(reg.is_authorized(&dir));
     }
 
@@ -1432,7 +1168,7 @@ mod auth_tests {
         missing.push(format!("lut-orhome-missing-{}", std::process::id()));
         let reg = WorkspaceRegistry::default();
         let s = missing.to_string_lossy().into_owned();
-        match user_spawn_cwd(&reg, Some(&s), &WorkspaceEnv::Local) {
+        match user_spawn_cwd(&reg, Some(&s)) {
             SpawnCwd::Unusable { requested, reason } => {
                 assert_eq!(requested, s);
                 assert!(reason.starts_with("cwd not accessible"), "{reason}");
@@ -1444,14 +1180,8 @@ mod auth_tests {
     #[test]
     fn user_spawn_cwd_without_a_dir_is_the_default() {
         let reg = WorkspaceRegistry::default();
-        assert_eq!(
-            user_spawn_cwd(&reg, None, &WorkspaceEnv::Local),
-            SpawnCwd::Default
-        );
-        assert_eq!(
-            user_spawn_cwd(&reg, Some("  "), &WorkspaceEnv::Local),
-            SpawnCwd::Default
-        );
+        assert_eq!(user_spawn_cwd(&reg, None), SpawnCwd::Default);
+        assert_eq!(user_spawn_cwd(&reg, Some("  ")), SpawnCwd::Default);
     }
 
     #[test]
@@ -1466,8 +1196,7 @@ mod auth_tests {
         let reg = WorkspaceRegistry::default();
         reg.authorize(&allowed).expect("authorize root");
         let s = link.to_string_lossy().into_owned();
-        let err = authorize_spawn_cwd(&reg, Some(&s), &WorkspaceEnv::Local)
-            .expect_err("symlink-escape must be rejected");
+        let err = authorize_spawn_cwd(&reg, Some(&s)).expect_err("symlink-escape must be rejected");
         assert!(err.contains("outside"), "got: {err}");
     }
 

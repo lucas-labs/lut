@@ -1,17 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
-import { currentWorkspaceEnv, type WorkspaceEnv } from './env';
 
-/** Workspace and path commands shared by the app shell, Spaces and the explorer. */
+/** Workspace and path commands shared by the app shell, Spaces and the explorer. Paths are host paths. */
 export const workspaceNative = {
   workspaceCurrentDir: () => invoke<string>('workspace_current_dir'),
-  workspaceAuthorize: (path: string) =>
-    invoke<string>('workspace_authorize', {
-      path,
-      workspace: currentWorkspaceEnv(),
-    }),
-  canonicalize: (path: string, workspace: WorkspaceEnv = currentWorkspaceEnv()) =>
-    invoke<string>('fs_canonicalize', {
-      path,
-      workspace,
-    }),
+  workspaceAuthorize: (path: string) => invoke<string>('workspace_authorize', { path }),
+  canonicalize: (path: string) => invoke<string>('fs_canonicalize', { path }),
 };
+
+/** The distro's home as a host path. */
+export function getWslHome(distro: string): Promise<string> {
+  return invoke<string>('wsl_home', { distro });
+}

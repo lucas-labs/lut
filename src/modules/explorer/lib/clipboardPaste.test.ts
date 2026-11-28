@@ -51,33 +51,30 @@ function deferred<T>() {
 function options() {
   return {
     root: '/repo',
-    workspace: { kind: 'wsl' as const, distro: 'Ubuntu' },
     isCurrent: vi.fn(() => true),
     refresh: vi.fn(async (_path: string) => true),
   };
 }
 
 describe('pasteClipboardFiles', () => {
-  it('keeps the captured root and environment across clipboard IPC', async () => {
+  it('copies into the captured root after clipboard IPC', async () => {
     const clipboard = deferred<string[]>();
     invoke
       .mockReturnValueOnce(clipboard.promise)
       .mockResolvedValueOnce({ created: ['/repo/a'], failed: [] });
     const opts = options();
     const paste = pasteClipboardFiles('/repo', opts);
-    opts.workspace = { kind: 'wsl', distro: 'Debian' };
     clipboard.resolve(['C:/a']);
     expect(await paste).toEqual(['/repo/a']);
     expect(invoke).toHaveBeenLastCalledWith('fs_copy', {
       sources: ['C:/a'],
       destDir: '/repo',
       root: '/repo',
-      workspace: { kind: 'wsl', distro: 'Ubuntu' },
       renameOnConflict: true,
     });
   });
 
-  it('cancels before copying when the workspace changed during clipboard IPC', async () => {
+  it('cancels before copying when the explorer root changed during clipboard IPC', async () => {
     const clipboard = deferred<string[]>();
     invoke.mockReturnValueOnce(clipboard.promise);
     const opts = options();
@@ -105,7 +102,7 @@ describe('pasteClipboardFiles', () => {
     expect(selected).toHaveBeenCalledWith(['/repo/a']);
   });
 
-  it('ignores copy completion in a different workspace', async () => {
+  it('ignores copy completion under a different explorer root', async () => {
     const copy = deferred<{ created: string[]; failed: [] }>();
     invoke.mockResolvedValueOnce(['C:/a']).mockReturnValueOnce(copy.promise);
     const opts = options();
@@ -117,7 +114,7 @@ describe('pasteClipboardFiles', () => {
     expect(opts.refresh).not.toHaveBeenCalled();
   });
 
-  it('does not select after switching workspace during refresh', async () => {
+  it('does not select after the explorer root changed during refresh', async () => {
     const read = deferred<boolean>();
     invoke
       .mockResolvedValueOnce(['C:/a'])

@@ -41,13 +41,29 @@ pub fn pick<'a>(
     Ok(effective_default(entries, stored_default).map(|entry| &entry.profile))
 }
 
+/// The directory a launch asks for, by who asked: the pane gives a host path, the profile's
+/// starting directory is written as the profile's own filesystem sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LaunchCwd {
+    Pane(String),
+    Profile(String),
+}
+
+impl LaunchCwd {
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Pane(cwd) | Self::Profile(cwd) => cwd,
+        }
+    }
+}
+
 /// What a profile starts, and the directory it asks for, not checked yet (`pty_open` checks it).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfileLaunch {
     /// The profile that opens, so the pane keeps it; `None` is the system's default shell.
     pub profile_id: Option<String>,
     pub spec: LaunchSpec,
-    pub cwd: Option<String>,
+    pub cwd: Option<LaunchCwd>,
 }
 
 /// The launch for `profile`, in the pane's directory or else the profile's starting directory.
@@ -56,7 +72,9 @@ pub fn profile_launch(
     profile: Option<&TerminalProfile>,
     pane_cwd: Option<String>,
 ) -> ProfileLaunch {
-    let pane_cwd = pane_cwd.filter(|cwd| !cwd.trim().is_empty());
+    let pane_cwd = pane_cwd
+        .filter(|cwd| !cwd.trim().is_empty())
+        .map(LaunchCwd::Pane);
     let Some(profile) = profile else {
         return ProfileLaunch {
             profile_id: None,
@@ -80,7 +98,13 @@ pub fn profile_launch(
             cwd: None,
             target,
         },
-        cwd: pane_cwd.or_else(|| profile.starting_directory.clone()),
+        cwd: pane_cwd.or_else(|| {
+            profile
+                .starting_directory
+                .clone()
+                .filter(|cwd| !cwd.trim().is_empty())
+                .map(LaunchCwd::Profile)
+        }),
     }
 }
 
@@ -200,7 +224,7 @@ mod tests {
             ProfileLaunch {
                 profile_id: None,
                 spec: LaunchSpec::new(),
-                cwd: Some("/work".into()),
+                cwd: Some(LaunchCwd::Pane("/work".into())),
             }
         );
     }
@@ -229,7 +253,7 @@ mod tests {
                 target: LaunchTarget::Native,
             }
         );
-        assert_eq!(launch.cwd.as_deref(), Some(r"D:\repo"));
+        assert_eq!(launch.cwd, Some(LaunchCwd::Profile(r"D:\repo".into())));
     }
 
     #[test]
@@ -238,9 +262,13 @@ mod tests {
             "id": "dev", "name": "Dev", "executable": "pwsh.exe", "startingDirectory": r"D:\repo"
         }));
         let cwd = |pane: Option<&str>| profile_launch(Some(&profile), pane.map(Into::into)).cwd;
-        assert_eq!(cwd(Some(r"C:\other")).as_deref(), Some(r"C:\other"));
-        assert_eq!(cwd(Some("  ")).as_deref(), Some(r"D:\repo"));
-        assert_eq!(cwd(None).as_deref(), Some(r"D:\repo"));
+        let profile_dir = Some(LaunchCwd::Profile(r"D:\repo".into()));
+        assert_eq!(
+            cwd(Some("C:/other")),
+            Some(LaunchCwd::Pane("C:/other".into()))
+        );
+        assert_eq!(cwd(Some("  ")), profile_dir);
+        assert_eq!(cwd(None), profile_dir);
     }
 
     #[test]

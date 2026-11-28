@@ -23,6 +23,7 @@
     "log:default",
     "os:default",
     "notification:default",
-    "store:default"
+    "store:default",
+    "dialog:allow-open"
   ]
 }

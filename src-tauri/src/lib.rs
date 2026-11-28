@@ -107,22 +107,46 @@ const fn settings_always_on_top(is_macos: bool) -> bool {
     !is_macos
 }
 
-#[tauri::command]
-async fn open_settings_window(app: tauri::AppHandle, tab: Option<String>) -> Result<(), String> {
-    let url_path = match tab.as_deref() {
-        Some(t) if !t.is_empty() => format!("settings.html?tab={}", t),
-        _ => "settings.html".to_string(),
+/// The section, and the item in it (e.g. a Space's id), the settings window opens on.
+#[derive(Clone, serde::Serialize)]
+struct SettingsTarget<'a> {
+    tab: &'a str,
+    item: Option<&'a str>,
+}
+
+/// The settings page for `tab` and `item`, each percent-encoded.
+fn settings_url(tab: Option<&str>, item: Option<&str>) -> String {
+    let encode = |s: &str| {
+        percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
     };
+    match (tab, item) {
+        (Some(tab), Some(item)) => {
+            format!("settings.html?tab={}&item={}", encode(tab), encode(item))
+        }
+        (Some(tab), None) => format!("settings.html?tab={}", encode(tab)),
+        _ => "settings.html".to_string(),
+    }
+}
+
+#[tauri::command]
+async fn open_settings_window(
+    app: tauri::AppHandle,
+    tab: Option<String>,
+    item: Option<String>,
+) -> Result<(), String> {
+    let tab = tab.as_deref().filter(|s| !s.is_empty());
+    let item = item.as_deref().filter(|s| !s.is_empty() && tab.is_some());
+    let url_path = settings_url(tab, item);
 
     if let Some(window) = app.get_webview_window("settings") {
         #[cfg(not(target_os = "macos"))]
         let _ = window.set_always_on_top(true);
         let _ = window.show();
         let _ = window.set_focus();
-        if let Some(t) = tab.as_deref().filter(|s| !s.is_empty()) {
+        if let Some(tab) = tab {
             // emit() serializes via JSON — no string-escape footgun, unlike
             // eval() with format!(). Frontend listens via Tauri event API.
-            let _ = window.emit("lut:settings-tab", t);
+            let _ = window.emit("lut:settings-tab", SettingsTarget { tab, item });
         }
         return Ok(());
     }
@@ -239,6 +263,8 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_notification::init())
+        // The folder picker of a Space's root (Settings).
+        .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(tauri_plugin_log::log::LevelFilter::Info)
@@ -394,7 +420,6 @@ pub fn run() {
             git::commands::git_watch,
             git::commands::git_unwatch,
             shell::shell_run_command,
-            workspace::wsl_list_distros,
             workspace::ipc::wsl_home,
             workspace::workspace_authorize,
             workspace::workspace_current_dir,
@@ -489,7 +514,9 @@ pub fn run() {
 
 #[cfg(test)]
 mod launch_target_tests {
-    use super::{resolve_launch_target, settings_always_on_top, LaunchEntry, LaunchTarget};
+    use super::{
+        resolve_launch_target, settings_always_on_top, settings_url, LaunchEntry, LaunchTarget,
+    };
     use std::path::PathBuf;
 
     #[test]
@@ -540,6 +567,19 @@ mod launch_target_tests {
     fn settings_float_only_outside_macos() {
         assert!(!settings_always_on_top(true));
         assert!(settings_always_on_top(false));
+    }
+
+    #[test]
+    fn the_settings_page_names_its_section_and_item_encoded() {
+        assert_eq!(settings_url(None, None), "settings.html");
+        assert_eq!(
+            settings_url(Some("general"), None),
+            "settings.html?tab=general"
+        );
+        assert_eq!(
+            settings_url(Some("spaces"), Some("sp-1&x=2")),
+            "settings.html?tab=spaces&item=sp%2D1%26x%3D2"
+        );
     }
 }
 

@@ -7,8 +7,8 @@ use tauri::State;
 
 use super::index::{FileIndexState, IndexKey, Packed};
 use super::supersede::Supersede;
-use super::{blocking, display_path};
-use crate::modules::workspace::{resolve_path, WorkspaceEnv};
+use super::{blocking, to_canon};
+use crate::modules::host_paths::host_path;
 
 #[derive(Serialize, Clone)]
 pub struct SearchHit {
@@ -75,7 +75,6 @@ pub async fn fs_search(
     root: String,
     query: String,
     limit: Option<usize>,
-    workspace: Option<WorkspaceEnv>,
     show_hidden: Option<bool>,
     request_key: Option<String>,
     files_only: Option<bool>,
@@ -89,16 +88,7 @@ pub async fn fs_search(
     let index = index.inner().clone();
     blocking(move || {
         let cancelled = || ticket.as_ref().is_some_and(|t| t.is_superseded());
-        run_search(
-            &index,
-            root,
-            query,
-            limit,
-            workspace,
-            show_hidden,
-            options,
-            &cancelled,
-        )
+        run_search(&index, root, query, limit, show_hidden, options, &cancelled)
     })
     .await
 }
@@ -109,7 +99,6 @@ pub fn run_search(
     root: String,
     query: String,
     limit: Option<usize>,
-    workspace: Option<WorkspaceEnv>,
     show_hidden: Option<bool>,
     options: SearchOptions,
     cancelled: &dyn Fn() -> bool,
@@ -119,8 +108,7 @@ pub fn run_search(
         return Ok(SearchResult::empty());
     }
     let cap = limit.unwrap_or(DEFAULT_SEARCH_LIMIT).min(MAX_SEARCH_LIMIT);
-    let workspace = WorkspaceEnv::from_option(workspace);
-    let root_path = search_root(&root, &workspace)?;
+    let root_path = search_root(&root)?;
     if cancelled() {
         return Ok(SearchResult::cancelled());
     }
@@ -141,7 +129,7 @@ pub fn run_search(
         .map(|(score, i)| {
             let (rel, is_dir) = file_index.entries.get(i);
             SearchHit {
-                path: abs_path(rel, &root_path, &root, &workspace),
+                path: to_canon(root_path.join(rel)),
                 rel: rel.to_string(),
                 name: rel.rsplit('/').next().unwrap_or(rel).to_string(),
                 is_dir,
@@ -162,8 +150,8 @@ pub fn run_search(
 
 /// Resolves and validates the root a search runs over; shared by every entry
 /// point that reads the index so none of them can reach a different root.
-fn search_root(root: &str, workspace: &WorkspaceEnv) -> Result<std::path::PathBuf, String> {
-    let root_path = resolve_path(root, workspace);
+fn search_root(root: &str) -> Result<std::path::PathBuf, String> {
+    let root_path = host_path(root);
     if !root_path.is_dir() {
         return Err(format!("not a directory: {root}"));
     }
@@ -185,7 +173,6 @@ pub async fn fs_warm_index(
     index: State<'_, FileIndexState>,
     supersede: State<'_, Supersede>,
     root: String,
-    workspace: Option<WorkspaceEnv>,
     show_hidden: Option<bool>,
     request_key: Option<String>,
     cancel: Option<bool>,
@@ -196,7 +183,7 @@ pub async fn fs_warm_index(
     }
     let index = index.inner().clone();
     blocking(move || {
-        run_warm_index(&index, root, workspace, show_hidden, &|| {
+        run_warm_index(&index, root, show_hidden, &|| {
             ticket.as_ref().is_some_and(|t| t.is_superseded())
         })
     })
@@ -206,18 +193,12 @@ pub async fn fs_warm_index(
 pub fn run_warm_index(
     index: &FileIndexState,
     root: String,
-    workspace: Option<WorkspaceEnv>,
     show_hidden: Option<bool>,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<(), String> {
-    let workspace = WorkspaceEnv::from_option(workspace);
-    let root_path = search_root(&root, &workspace)?;
+    let root_path = search_root(&root)?;
     index.get_or_build_cancelled(&search_key(&root_path, show_hidden), cancelled);
     Ok(())
-}
-
-fn abs_path(rel: &str, root_path: &Path, root_display: &str, workspace: &WorkspaceEnv) -> String {
-    display_path(&root_path.join(rel), root_path, root_display, workspace)
 }
 
 /// Recovers match positions for the few hits that are returned, with the same
@@ -334,7 +315,6 @@ mod tests {
             "a".into(),
             None,
             None,
-            None,
             SearchOptions::default(),
             &|| true,
         )
@@ -354,7 +334,6 @@ mod tests {
                 &state,
                 root.clone(),
                 q.into(),
-                None,
                 None,
                 None,
                 SearchOptions::default(),
@@ -403,7 +382,6 @@ mod tests {
                 "cfg".into(),
                 None,
                 None,
-                None,
                 SearchOptions {
                     files_only: true,
                     with_indices,
@@ -428,7 +406,7 @@ mod tests {
         std::fs::write(dir.path().join("alpha.rs"), "").unwrap();
         let root = dir.path().to_string_lossy().into_owned();
         let state = FileIndexState::default();
-        run_warm_index(&state, root.clone(), None, None, &|| false).unwrap();
+        run_warm_index(&state, root.clone(), None, &|| false).unwrap();
 
         // A file added after the warm-up is invisible: the search reused the cache.
         std::fs::write(dir.path().join("alphabet.rs"), "").unwrap();
@@ -436,7 +414,6 @@ mod tests {
             &state,
             root,
             "alpha".into(),
-            None,
             None,
             None,
             SearchOptions::default(),
@@ -453,16 +430,8 @@ mod tests {
         let file = dir.path().join("f.txt");
         std::fs::write(&file, "").unwrap();
         let state = FileIndexState::default();
-        let err = run_warm_index(
-            &state,
-            file.to_string_lossy().into_owned(),
-            None,
-            None,
-            &|| false,
-        );
+        let err = run_warm_index(&state, file.to_string_lossy().into_owned(), None, &|| false);
         assert!(err.unwrap_err().starts_with("not a directory"));
-        assert!(
-            run_warm_index(&state, "/definitely/not/here".into(), None, None, &|| false).is_err()
-        );
+        assert!(run_warm_index(&state, "/definitely/not/here".into(), None, &|| false).is_err());
     }
 }

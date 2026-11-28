@@ -17,6 +17,7 @@ import {
   unbindLeafPty,
 } from '@/modules/terminal/lib/ptyPresentation';
 import { tokenBytes } from '@/modules/terminal/lib/ptyWire';
+import type { ToolRuntime } from '@/modules/workspace';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 
@@ -84,6 +85,8 @@ export type PtyHandlers = {
   onData: (bytes: Uint8Array) => void | Promise<void>;
   onExit?: (code: number) => void;
   onOutputStatus?: (status: PtyOutputStatus) => void;
+  /** The terminal opened: where its shell runs. Called before any of its output arrives. */
+  onOpened?: (runtime: ToolRuntime) => void;
 };
 
 /** What native answers `OSC 4/10/11/12` and `CSI ? 996 n` queries from. */
@@ -99,8 +102,17 @@ export type PtySession = {
   close: () => Promise<void>;
 };
 
-/** What `pty_open` answers: `cwd` is where the terminal started (`~` is the WSL distro's home). */
-type PtyOpened = { id: number; profileId: string | null; cwd: string | null; warning: unknown };
+/**
+ * What `pty_open` answers: `runtime` is where the shell runs (its OSC 7 paths are that filesystem's), `cwd` is where
+ * the terminal started (`~` is the WSL distro's home).
+ */
+type PtyOpened = {
+  id: number;
+  profileId: string | null;
+  runtime: ToolRuntime;
+  cwd: string | null;
+  warning: unknown;
+};
 
 function warnCwdFallback(
   warning: Extract<LaunchError, { code: 'cwdUnavailable' }>,
@@ -183,6 +195,7 @@ export async function openPty(
     });
     id = opened.id;
     openedProfile = opened.profileId;
+    handlers.onOpened?.(opened.runtime);
     const warning = parseLaunchError(opened.warning);
     if (warning?.code === 'cwdUnavailable') warnCwdFallback(warning, opened.cwd);
   } catch (error) {

@@ -15,14 +15,12 @@ vi.mock('@/modules/settings/preferences', () => ({
     subscribe: mocks.subscribe,
   },
 }));
-vi.mock('@/modules/workspace', () => ({
-  currentWorkspaceEnv: () => ({ kind: 'local' }),
-}));
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (command: string, args: { path: string }) =>
     command === 'lsp_resolve_root' ? args.path.split('/file')[0] : mocks.hostPid(),
 }));
 vi.mock('./detect', () => ({ detectBinary: async () => '/bin/test' }));
+vi.mock('@/modules/workspace', () => ({ runtimeFor: () => ({ kind: 'host' }) }));
 vi.mock('./presets', () => ({
   serverForLanguage: () => ({
     id: 'test',

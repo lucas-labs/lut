@@ -5,6 +5,8 @@ export type Segment = {
 };
 
 const WINDOWS_DRIVE = /^([A-Za-z]:)(.*)$/;
+/** A share: `//host/share`; a WSL distro's share (`//wsl.localhost/Ubuntu`) is shown by its distro, like a drive. */
+const SHARE = /^(\/\/([^/]+)\/([^/]+))(.*)$/;
 
 function normalize(p: string): string {
   return p.replace(/\\/g, '/');
@@ -25,7 +27,13 @@ export function segmentsFromCwd(cwd: string, home: string | null): Segment[] {
     tail = normCwd.slice(normHome!.length).replace(/^\//, '');
   } else {
     const driveMatch = WINDOWS_DRIVE.exec(normCwd);
-    if (driveMatch) {
+    const shareMatch = SHARE.exec(normCwd);
+    if (shareMatch) {
+      const [, root, host, share, rest] = shareMatch;
+      const label = /^wsl(\$|\.localhost)$/i.test(host) ? share : root;
+      rootSegment = { label, fullPath: root, isHome: false };
+      tail = rest.replace(/^\//, '');
+    } else if (driveMatch) {
       const drive = driveMatch[1];
       rootSegment = { label: drive, fullPath: `${drive}/`, isHome: false };
       tail = driveMatch[2].replace(/^\//, '');

@@ -1,13 +1,11 @@
-import { usePreferencesStore } from '@/modules/settings/preferences';
-import { parseWorkspaceScopeKey, type WorkspaceEnv } from '@/modules/workspace';
 import { create } from 'zustand';
 import { deleteSpaceData, newSpaceId, saveActiveId, saveSpacesList, type SpaceMeta } from './store';
+import { TOOLS_FOLLOW_DEFAULT, type ToolsFollow } from './toolsFollow';
 
 type CreateInput = {
   id?: string;
   name: string;
   root: string | null;
-  env?: WorkspaceEnv;
 };
 
 type State = {
@@ -24,93 +22,86 @@ type State = {
   ) => void;
   create: (input: CreateInput) => SpaceMeta;
   rename: (id: string, name: string) => void;
-  setEnv: (id: string, env: WorkspaceEnv) => void;
   setColor: (id: string, color: number | undefined) => void;
+  setRoot: (id: string, root: string | null) => void;
+  setToolsFollow: (id: string, toolsFollow: ToolsFollow) => void;
   reorder: (orderedIds: string[]) => void;
   remove: (id: string) => string | null;
   setActive: (id: string) => void;
 };
 
-export const useSpaces = create<State>((set, get) => ({
-  spaces: [],
-  activeId: null,
-  hydrated: false,
-  initialActiveIndex: {},
-
-  hydrate: (spaces, activeId, initialActiveIndex = {}) => {
-    set({ spaces, activeId, initialActiveIndex, hydrated: true });
-  },
-
-  create: (input) => {
-    const now = Date.now();
-    const meta: SpaceMeta = {
-      id: input.id ?? newSpaceId(),
-      name: input.name,
-      root: input.root,
-      env: input.env ?? parseWorkspaceScopeKey(usePreferencesStore.getState().defaultWorkspaceEnv),
-      createdAt: now,
-      updatedAt: now,
-    };
-    const spaces = [...get().spaces, meta];
-    set({ spaces });
-    void saveSpacesList(spaces);
-    return meta;
-  },
-
-  rename: (id, name) => {
+export const useSpaces = create<State>((set, get) => {
+  /** Changes one Space's settings and saves the list. */
+  const update = (id: string, patch: Partial<Omit<SpaceMeta, 'id' | 'createdAt'>>) => {
     const spaces = get().spaces.map((s) =>
-      s.id === id ? { ...s, name, updatedAt: Date.now() } : s,
+      s.id === id ? { ...s, ...patch, updatedAt: Date.now() } : s,
     );
     set({ spaces });
     void saveSpacesList(spaces);
-  },
+  };
 
-  setEnv: (id, env) => {
-    const spaces = get().spaces.map((s) =>
-      s.id === id ? { ...s, env, updatedAt: Date.now() } : s,
-    );
-    set({ spaces });
-    void saveSpacesList(spaces);
-  },
+  return {
+    spaces: [],
+    activeId: null,
+    hydrated: false,
+    initialActiveIndex: {},
 
-  setColor: (id, color) => {
-    const spaces = get().spaces.map((s) =>
-      s.id === id ? { ...s, color, updatedAt: Date.now() } : s,
-    );
-    set({ spaces });
-    void saveSpacesList(spaces);
-  },
+    hydrate: (spaces, activeId, initialActiveIndex = {}) => {
+      set({ spaces, activeId, initialActiveIndex, hydrated: true });
+    },
 
-  reorder: (orderedIds) => {
-    const byId = new Map(get().spaces.map((s) => [s.id, s]));
-    const next: SpaceMeta[] = [];
-    for (const id of orderedIds) {
-      const s = byId.get(id);
-      if (s) next.push(s);
-    }
-    for (const s of get().spaces) {
-      if (!next.includes(s)) next.push(s);
-    }
-    if (next.length !== get().spaces.length) return;
-    set({ spaces: next });
-    void saveSpacesList(next);
-  },
+    create: (input) => {
+      const now = Date.now();
+      const meta: SpaceMeta = {
+        id: input.id ?? newSpaceId(),
+        name: input.name,
+        root: input.root,
+        toolsFollow: TOOLS_FOLLOW_DEFAULT,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const spaces = [...get().spaces, meta];
+      set({ spaces });
+      void saveSpacesList(spaces);
+      return meta;
+    },
 
-  remove: (id) => {
-    const prev = get();
-    const spaces = prev.spaces.filter((s) => s.id !== id);
-    let activeId = prev.activeId;
-    if (activeId === id) activeId = spaces[0]?.id ?? null;
-    set({ spaces, activeId });
-    void saveSpacesList(spaces);
-    void deleteSpaceData(id);
-    if (activeId !== prev.activeId) void saveActiveId(activeId);
-    return activeId;
-  },
+    rename: (id, name) => update(id, { name }),
+    setColor: (id, color) => update(id, { color }),
+    setRoot: (id, root) => update(id, { root }),
+    setToolsFollow: (id, toolsFollow) => update(id, { toolsFollow }),
 
-  setActive: (id) => {
-    if (get().activeId === id) return;
-    set({ activeId: id });
-    void saveActiveId(id);
-  },
-}));
+    reorder: (orderedIds) => {
+      const byId = new Map(get().spaces.map((s) => [s.id, s]));
+      const next: SpaceMeta[] = [];
+      for (const id of orderedIds) {
+        const s = byId.get(id);
+        if (s) next.push(s);
+      }
+      for (const s of get().spaces) {
+        if (!next.includes(s)) next.push(s);
+      }
+      if (next.length !== get().spaces.length) return;
+      set({ spaces: next });
+      void saveSpacesList(next);
+    },
+
+    remove: (id) => {
+      const prev = get();
+      const spaces = prev.spaces.filter((s) => s.id !== id);
+      let activeId = prev.activeId;
+      if (activeId === id) activeId = spaces[0]?.id ?? null;
+      set({ spaces, activeId });
+      void saveSpacesList(spaces);
+      void deleteSpaceData(id);
+      if (activeId !== prev.activeId) void saveActiveId(activeId);
+      return activeId;
+    },
+
+    setActive: (id) => {
+      if (get().activeId === id) return;
+      set({ activeId: id });
+      void saveActiveId(id);
+    },
+  };
+});

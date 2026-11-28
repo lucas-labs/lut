@@ -10,10 +10,6 @@ const FOLLOW_CONTEXT: SourceControlRepositoryTarget = {
   mode: 'follow-context',
 };
 
-function targetScopeKey(spaceId: string, workspaceKey: string): string {
-  return `${spaceId}\0${workspaceKey}`;
-}
-
 function dirname(path: string | null): string | null {
   if (!path) return null;
   const normalized = path.replace(/\\/g, '/');
@@ -29,19 +25,17 @@ function dirname(path: string | null): string | null {
 export function repositoryTargetForSpace(
   targets: SourceControlRepositoryTargets,
   spaceId: string,
-  workspaceKey: string,
 ): SourceControlRepositoryTarget {
-  const repoRoot = targets[targetScopeKey(spaceId, workspaceKey)];
+  const repoRoot = targets[spaceId];
   return repoRoot ? { mode: 'fixed', repoRoot } : FOLLOW_CONTEXT;
 }
 
 export function setRepositoryTargetForSpace(
   targets: SourceControlRepositoryTargets,
   spaceId: string,
-  workspaceKey: string,
   repoRoot: string,
 ): SourceControlRepositoryTargets {
-  const key = targetScopeKey(spaceId, workspaceKey);
+  const key = spaceId;
   if (targets[key] === repoRoot) return targets;
   return { ...targets, [key]: repoRoot };
 }
@@ -49,9 +43,8 @@ export function setRepositoryTargetForSpace(
 export function clearRepositoryTargetForSpace(
   targets: SourceControlRepositoryTargets,
   spaceId: string,
-  workspaceKey: string,
 ): SourceControlRepositoryTargets {
-  const key = targetScopeKey(spaceId, workspaceKey);
+  const key = spaceId;
   if (!(key in targets)) return targets;
   const next = { ...targets };
   delete next[key];
@@ -62,13 +55,19 @@ export function activeRepositoryContextPath({
   activeTab,
   activeTerminalLeafCwd,
   explorerRoot,
+  followsSpace = false,
   workspaceFallbackPath,
 }: {
   activeTab: Tab | undefined;
   activeTerminalLeafCwd: string | null;
   explorerRoot: string | null;
+  /** The Space's tools follow its root (`explorerRoot`): a tab without its own repository looks there. */
+  followsSpace?: boolean;
   workspaceFallbackPath: string | null;
 }): string | null {
+  if (followsSpace && (activeTab?.kind === 'terminal' || activeTab?.kind === 'editor')) {
+    return explorerRoot ?? workspaceFallbackPath;
+  }
   if (activeTab?.kind === 'terminal') {
     return activeTerminalLeafCwd ?? explorerRoot ?? workspaceFallbackPath;
   }

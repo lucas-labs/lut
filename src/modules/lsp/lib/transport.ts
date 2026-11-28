@@ -1,4 +1,4 @@
-import { currentWorkspaceEnv } from '@/modules/workspace';
+import { runtimeFor } from '@/modules/workspace';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { Transport } from 'codemirror-languageserver';
 
@@ -64,7 +64,7 @@ export class TauriLspTransport implements Transport {
       env: config.env ?? null,
       root: config.root,
       maxRssMb: config.maxMemoryMb ?? null,
-      workspace: currentWorkspaceEnv(),
+      runtime: runtimeFor(config.root),
       onMessage,
       onExit,
     });

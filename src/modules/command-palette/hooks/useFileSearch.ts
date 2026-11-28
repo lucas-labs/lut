@@ -1,4 +1,3 @@
-import { currentWorkspaceEnv } from '@/modules/workspace';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FileHit } from '../lib/quickOpen';
@@ -52,7 +51,6 @@ export function useFileSearch(
         filesOnly: true,
         withIndices: true,
         requestKey: REQUEST_KEY,
-        workspace: currentWorkspaceEnv(),
       })
         .then((res) => {
           if (requestId !== requestIdRef.current) return;
@@ -102,7 +100,6 @@ export function useFileSearch(
     const args = {
       root,
       showHidden,
-      workspace: currentWorkspaceEnv(),
       requestKey: WARM_REQUEST_KEY,
     };
     void invoke('fs_warm_index', args).catch(() => {});

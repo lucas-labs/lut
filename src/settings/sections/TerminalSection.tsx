@@ -8,7 +8,6 @@ import { usePreferencesStore } from '@/modules/settings/preferences';
 import {
   coerceTerminalRenderer,
   setConfirmCloseRunningTerminal,
-  setDefaultWorkspaceEnv,
   setTerminalCursorBlink,
   setTerminalCursorStyle,
   setTerminalFontFamily,
@@ -76,7 +75,6 @@ export function TerminalSection() {
   const terminalCursorStyle = usePreferencesStore((s) => s.terminalCursorStyle);
   const terminalFontFamily = usePreferencesStore((s) => s.terminalFontFamily);
   const terminalFontWeight = usePreferencesStore((s) => s.terminalFontWeight);
-  const defaultWorkspaceEnv = usePreferencesStore((s) => s.defaultWorkspaceEnv);
   const terminalLetterSpacing = usePreferencesStore((s) => s.terminalLetterSpacing);
   const terminalFontSize = usePreferencesStore((s) => s.terminalFontSize);
   const terminalScrollback = usePreferencesStore((s) => s.terminalScrollback);
@@ -88,16 +86,12 @@ export function TerminalSection() {
   const confirmCloseRunningTerminal = usePreferencesStore((s) => s.confirmCloseRunningTerminal);
   const [shells, setShells] = useState<ShellInfo[]>([]);
   const profiles = useProfiles() ?? NO_PROFILES;
-  const [wslDistros, setWslDistros] = useState<{ name: string }[]>([]);
   // Why this webview and renderer cannot draw subpixel text; unknown until the GPU answers.
   const [subpixelUnavailable, setSubpixelUnavailable] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
     void invoke<ShellInfo[]>('pty_list_shells')
       .then(setShells)
-      .catch(() => {});
-    void invoke<{ name: string }[]>('wsl_list_distros')
-      .then(setWslDistros)
       .catch(() => {});
   }, []);
 
@@ -317,34 +311,6 @@ export function TerminalSection() {
             </Select>
           )}
         </SettingRow>
-        {(wslDistros.length > 0 || defaultWorkspaceEnv !== 'local') && (
-          <SettingRow
-            title="Workspace environment"
-            description="Where new spaces run: Windows or a WSL distro. Existing spaces keep theirs; switch any from the status bar."
-          >
-            {(a11y) => (
-              <Select value={defaultWorkspaceEnv} onValueChange={(v) => void setDefaultWorkspaceEnv(v)}>
-                <SelectTrigger {...a11y} value={defaultWorkspaceEnv}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="local">Windows</SelectItem>
-                  {wslDistros.map((d) => (
-                    <SelectItem key={d.name} value={`wsl:${d.name}`}>
-                      WSL: {d.name}
-                    </SelectItem>
-                  ))}
-                  {defaultWorkspaceEnv.startsWith('wsl:') &&
-                    !wslDistros.some((d) => `wsl:${d.name}` === defaultWorkspaceEnv) && (
-                      <SelectItem value={defaultWorkspaceEnv}>
-                        {defaultWorkspaceEnv.slice('wsl:'.length)} (unavailable)
-                      </SelectItem>
-                    )}
-                </SelectContent>
-              </Select>
-            )}
-          </SettingRow>
-        )}
         <SettingRow
           title="Confirm before killing a running process"
           description="Ask before closing a terminal tab or quitting while a command is still running. Unsaved editor changes are always confirmed."

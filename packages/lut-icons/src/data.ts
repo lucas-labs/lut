@@ -101,6 +101,7 @@ export { SpaceLeftIconData } from './icons/space-left';
 export { SpaceRightIconData } from './icons/space-right';
 export { SpaceTopIconData } from './icons/space-top';
 export { SpaceVerticalIconData } from './icons/space-vertical';
+export { SpacesIconData } from './icons/spaces';
 export { SparklesIconData } from './icons/sparkles';
 export { SpinnerIconData } from './icons/spinner';
 export { StarIconData } from './icons/star';

@@ -12,7 +12,6 @@ const defaults = {
   terminalCursorStyle: 'bar',
   terminalFontFamily: '',
   terminalFontWeight: 'normal',
-  defaultWorkspaceEnv: 'local',
   terminalLetterSpacing: 0,
   terminalFontSize: 14,
   terminalScrollback: 10000,

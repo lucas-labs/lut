@@ -7,11 +7,12 @@ const gitMock = vi.hoisted(() => ({
 
 vi.mock('@/modules/git', () => ({ git: gitMock }));
 
-const workspaceMock = vi.hoisted(() => ({
-  currentWorkspaceScopeKey: vi.fn(() => 'scope'),
-}));
+const workspaceMock = vi.hoisted(() => ({ key: 'host' }));
 
-vi.mock('@/modules/workspace', () => workspaceMock);
+vi.mock('@/modules/workspace', () => ({
+  runtimeFor: () => ({}),
+  runtimeKey: () => workspaceMock.key,
+}));
 
 import type { GitDiffContentResult } from '@/modules/git';
 
@@ -34,15 +35,14 @@ describe('git diff content cache', () => {
     vi.resetModules();
     gitMock.diffContent.mockReset();
     gitMock.commitFileDiff.mockReset();
-    workspaceMock.currentWorkspaceScopeKey.mockClear();
-    workspaceMock.currentWorkspaceScopeKey.mockReturnValue('scope');
+    workspaceMock.key = 'host';
   });
 
-  it('scopes diff keys by workspace, repo, and kind', async () => {
+  it('scopes diff keys by where git runs, repo, and kind', async () => {
     const { workingDiffKey, commitDiffKey } = await loadModule();
 
-    expect(workingDiffKey('/repo', 'src/a.ts', '-')).toBe('scope|/repo|w|-|src/a.ts');
-    expect(commitDiffKey('/repo', 'abc123', 'src/a.ts')).toBe('scope|/repo|c|abc123|src/a.ts');
+    expect(workingDiffKey('/repo', 'src/a.ts', '-')).toBe('host|/repo|w|-|src/a.ts');
+    expect(commitDiffKey('/repo', 'abc123', 'src/a.ts')).toBe('host|/repo|c|abc123|src/a.ts');
   });
 
   it('serves repeated reads of the same file from cache', async () => {
@@ -117,7 +117,7 @@ describe('git diff content cache', () => {
     expect(gitMock.diffContent).toHaveBeenCalledTimes(2);
   });
 
-  it('invalidates only the current workspace scope for a repo root', async () => {
+  it('invalidates only the current runtime scope for a repo root', async () => {
     const mod = await loadModule();
     const { fetchWorkingDiff, getCachedDiff, workingDiffKey } = mod;
     gitMock.diffContent.mockImplementation((_root, path: string) =>
@@ -126,16 +126,16 @@ describe('git diff content cache', () => {
 
     await fetchWorkingDiff('/repo-a', 'x.ts', '-', null);
 
-    workspaceMock.currentWorkspaceScopeKey.mockReturnValue('other');
+    workspaceMock.key = 'wsl:Ubuntu';
     await fetchWorkingDiff('/repo-a', 'x.ts', '-', null);
-    workspaceMock.currentWorkspaceScopeKey.mockReturnValue('scope');
+    workspaceMock.key = 'host';
 
     const { invalidateRepoDiffs } = mod;
     invalidateRepoDiffs('/repo-a');
 
     expect(getCachedDiff(workingDiffKey('/repo-a', 'x.ts', '-'))).toBeUndefined();
 
-    workspaceMock.currentWorkspaceScopeKey.mockReturnValue('other');
+    workspaceMock.key = 'wsl:Ubuntu';
     expect(getCachedDiff(workingDiffKey('/repo-a', 'x.ts', '-'))).toBeDefined();
   });
 

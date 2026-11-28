@@ -24,7 +24,8 @@ use tauri::{AppHandle, Emitter, Manager};
 use super::blocking;
 use super::index::FileIndexState;
 use super::to_canon;
-use crate::modules::workspace::{resolve_path, WorkspaceEnv, WorkspaceRegistry};
+use crate::modules::host_paths::host_path;
+use crate::modules::workspace::WorkspaceRegistry;
 use plan::{Batch, DirSet, FileStamp, ListingSnapshot, ListingStamp, Pending, WatchSet};
 
 // Quiet-gap before a batch flushes; MAX_WINDOW caps latency under a long stream.
@@ -246,15 +247,11 @@ fn resolve_changes_with(
 }
 
 // Canonical keys keep add/remove symmetric regardless of how the path was spelled.
-fn prepare_dirs(
-    registry: &WorkspaceRegistry,
-    workspace: &WorkspaceEnv,
-    paths: Vec<String>,
-) -> Vec<PathBuf> {
+fn prepare_dirs(registry: &WorkspaceRegistry, paths: Vec<String>) -> Vec<PathBuf> {
     paths
         .into_iter()
         .filter_map(|raw| {
-            let resolved = resolve_path(&raw, workspace);
+            let resolved = host_path(&raw);
             let canonical = std::fs::canonicalize(&resolved).ok()?;
             if !canonical.is_dir()
                 || plan::is_skipped(&canonical)
@@ -270,8 +267,8 @@ fn prepare_dirs(
 /// A file is identified by its canonical directory plus its own name, so the
 /// path we report matches what editor tabs store even when the file itself no
 /// longer exists.
-fn canonical_file(workspace: &WorkspaceEnv, raw: &str) -> Option<(String, String, PathBuf)> {
-    let resolved = resolve_path(raw, workspace);
+fn canonical_file(raw: &str) -> Option<(String, String, PathBuf)> {
+    let resolved = host_path(raw);
     let name = resolved.file_name()?.to_owned();
     let parent = std::fs::canonicalize(resolved.parent()?).ok()?;
     let file = parent.join(name);
@@ -405,15 +402,13 @@ pub async fn fs_watch_add(
     app: AppHandle,
     paths: Vec<String>,
     files: Option<Vec<String>>,
-    workspace: Option<WorkspaceEnv>,
 ) -> Result<(), String> {
     blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        let dirs = prepare_dirs(&app.state::<WorkspaceRegistry>(), &workspace, paths);
+        let dirs = prepare_dirs(&app.state::<WorkspaceRegistry>(), paths);
         let files: Vec<_> = files
             .unwrap_or_default()
             .iter()
-            .filter_map(|raw| canonical_file(&workspace, raw))
+            .filter_map(|raw| canonical_file(raw))
             .map(|(dir, key, path)| {
                 let stamp = FileStamp::of(&path);
                 (dir, key, stamp)
@@ -441,23 +436,21 @@ pub async fn fs_watch_remove(
     app: AppHandle,
     paths: Vec<String>,
     files: Option<Vec<String>>,
-    workspace: Option<WorkspaceEnv>,
 ) -> Result<(), String> {
     blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
         // A removed/renamed dir no longer canonicalizes; fall back so the
         // refcount entry is still released.
         let dirs: Vec<String> = paths
             .into_iter()
             .map(|raw| {
-                let resolved = resolve_path(&raw, &workspace);
+                let resolved = host_path(&raw);
                 to_canon(std::fs::canonicalize(&resolved).unwrap_or(resolved))
             })
             .collect();
         let files: Vec<(String, String)> = files
             .unwrap_or_default()
             .iter()
-            .filter_map(|raw| canonical_file(&workspace, raw))
+            .filter_map(|raw| canonical_file(raw))
             .map(|(dir, key, _)| (dir, key))
             .collect();
         app.state::<FsWatchState>()

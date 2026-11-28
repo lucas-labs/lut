@@ -1,4 +1,4 @@
-use crate::modules::workspace::{validate_wsl_distro_name, wsl_drvfs_to_windows, WorkspaceEnv};
+use crate::modules::host_paths::wsl_location;
 use std::fs::File;
 use std::os::windows::fs::MetadataExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
@@ -14,25 +14,15 @@ use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
 
 // Inspect the handle opened with no reparse traversal, never reopen its path
 // for metadata or canonicalization. A check-then-follow would race renames.
-pub(super) fn open(path: &str, workspace: &WorkspaceEnv) -> Result<File, String> {
-    let (path, wsl) = match workspace {
-        WorkspaceEnv::Local => (path.replace('/', "\\"), false),
-        WorkspaceEnv::Wsl { distro } => {
-            validate_wsl_distro_name(distro)?;
-            if let Some(host) = wsl_drvfs_to_windows(path) {
-                (host.to_string_lossy().into_owned(), false)
-            } else {
-                if !path.starts_with('/') || path.starts_with("//") || path.contains('\\') {
-                    return Err("local WSL file links require an absolute distro path".into());
-                }
-                // Build the known local WSL provider path without resolve_path's
-                // existence probe, which would already follow reparse points.
-                (
-                    format!(r"UNC\wsl.localhost\{distro}{}", path.replace('/', "\\")),
-                    true,
-                )
-            }
-        }
+pub(super) fn open(path: &str) -> Result<File, String> {
+    let (path, wsl) = match wsl_location(path) {
+        // Build the known local WSL provider path without host_path's existence
+        // probe, which would already follow reparse points.
+        Some((distro, inner)) => (
+            format!(r"UNC\wsl.localhost\{distro}{}", inner.replace('/', "\\")),
+            true,
+        ),
+        None => (path.replace('/', "\\"), false),
     };
     let bytes = path.as_bytes();
     if (!wsl && (bytes.len() < 3 || !bytes[0].is_ascii_alphabetic() || &bytes[1..3] != b":\\"))
@@ -111,7 +101,5 @@ pub(super) fn canonicalize(file: &File) -> Result<String, String> {
     if length == 0 || length >= buffer.len() {
         return Err(std::io::Error::last_os_error().to_string());
     }
-    Ok(super::strip_verbatim(&String::from_utf16_lossy(
-        &buffer[..length],
-    )))
+    Ok(super::to_canon(String::from_utf16_lossy(&buffer[..length])))
 }

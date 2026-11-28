@@ -1,3 +1,4 @@
+import { isWslPath } from '@/modules/workspace/paths';
 import type { TerminalLinkHit } from './terminalLinks';
 
 export const MAX_LINK_URI_LENGTH = 8192;
@@ -101,7 +102,8 @@ function fileUrlToLocal(parsed: URL): { host: string; path: string } | null {
 }
 
 export function isNetworkOrDevicePath(path: string): boolean {
-  return /^[\\/]{2}/.test(path);
+  // A WSL distro's share is local storage.
+  return /^[\\/]{2}/.test(path) && !isWslPath(path);
 }
 
 /** An empty or loopback host, or the machine's own name (short or full). */

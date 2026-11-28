@@ -1,5 +1,10 @@
 import { git, type GitDiffContentResult } from '@/modules/git';
-import { currentWorkspaceScopeKey } from '@/modules/workspace';
+import { runtimeFor, runtimeKey } from '@/modules/workspace';
+
+/** Diffs of a repo depend on where its git runs, so the key names that too. */
+function scope(repoRoot: string): string {
+  return `${runtimeKey(runtimeFor(repoRoot))}|${repoRoot}`;
+}
 
 const DIFF_CACHE_LIMIT = 6;
 const inflight = new Map<string, Promise<GitDiffContentResult>>();
@@ -29,18 +34,18 @@ export function invalidateDiff(key: string): void {
 }
 
 export function invalidateRepoDiffs(repoRoot: string): void {
-  const prefix = `${currentWorkspaceScopeKey()}|${repoRoot}|`;
+  const prefix = `${scope(repoRoot)}|`;
   for (const k of [...cache.keys()]) {
     if (k.startsWith(prefix)) cache.delete(k);
   }
 }
 
 export function workingDiffKey(repoRoot: string, path: string, mode: '-' | '+'): string {
-  return `${currentWorkspaceScopeKey()}|${repoRoot}|w|${mode}|${path}`;
+  return `${scope(repoRoot)}|w|${mode}|${path}`;
 }
 
 export function commitDiffKey(repoRoot: string, sha: string, path: string): string {
-  return `${currentWorkspaceScopeKey()}|${repoRoot}|c|${sha}|${path}`;
+  return `${scope(repoRoot)}|c|${sha}|${path}`;
 }
 
 export async function fetchWorkingDiff(

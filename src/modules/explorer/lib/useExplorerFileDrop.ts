@@ -3,7 +3,6 @@ import {
   parentDir,
   reportCopyFailures,
 } from '@/modules/explorer/lib/clipboardPaste';
-import { currentWorkspaceEnv } from '@/modules/workspace';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { useEffect, useEffectEvent, useState } from 'react';
@@ -71,22 +70,15 @@ export function useExplorerFileDrop({ rootPath, enabled = true, isDir, onCopied 
           const dir = dirAt(p.position.x, p.position.y, rootPath, isDir);
           setTargetDir(null);
           if (!rootPath || !dir || p.paths.length === 0) return;
-          const workspace = currentWorkspaceEnv();
           void invoke<CopyResult>('fs_copy', {
             sources: p.paths,
             destDir: dir,
             root: rootPath,
-            workspace,
           })
             .then(reportCopyFailures)
             .catch((err) => toast.error(`Copy failed: ${String(err)}`))
             .finally(() => {
-              if (
-                !disposed &&
-                currentOpts().rootPath === rootPath &&
-                currentWorkspaceEnv() === workspace
-              )
-                onCopied(dir);
+              if (!disposed && currentOpts().rootPath === rootPath) onCopied(dir);
             });
         }
       })

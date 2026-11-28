@@ -1,5 +1,4 @@
 import { listenFsChanged, parentDir, watchAdd, watchRemove } from '@/modules/explorer/lib/watch';
-import { currentWorkspaceEnv } from '@/modules/workspace';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { useEffect, useRef, useState } from 'react';
@@ -51,7 +50,6 @@ export function useMarkdownDocument(path: string, visible: boolean): MarkdownSta
   useEffect(() => {
     let alive = true;
     const requests = { latest: 0 };
-    const workspace = currentWorkspaceEnv();
     // The watcher reports canonical paths; the tab may hold an alias spelling.
     let canonical: string | null = null;
     staleRef.current = false;
@@ -66,10 +64,7 @@ export function useMarkdownDocument(path: string, visible: boolean): MarkdownSta
 
     const read = () => {
       const id = ++requests.latest;
-      invoke<ReadResult>('fs_read_file', {
-        path,
-        workspace,
-      })
+      invoke<ReadResult>('fs_read_file', { path })
         .then((res) => {
           if (!alive || id !== requests.latest) return;
           const next = toStatus(res);
@@ -96,7 +91,7 @@ export function useMarkdownDocument(path: string, visible: boolean): MarkdownSta
       touchesPath(paths, path) || (canonical !== null && touchesPath(paths, canonical));
 
     const dir = parentDir(path);
-    watchAdd([dir], [path], workspace);
+    watchAdd([dir], [path]);
     const unlisten: Array<() => void> = [];
     const track = (pending: Promise<() => void>) =>
       void pending.then((un) => (alive ? unlisten.push(un) : un()));
@@ -112,7 +107,7 @@ export function useMarkdownDocument(path: string, visible: boolean): MarkdownSta
     );
 
     read();
-    invoke<string>('fs_canonicalize', { path, workspace })
+    invoke<string>('fs_canonicalize', { path })
       .then((c) => {
         if (alive) canonical = c;
       })
@@ -123,7 +118,7 @@ export function useMarkdownDocument(path: string, visible: boolean): MarkdownSta
       coalescer.cancel();
       reloadRef.current = null;
       for (const un of unlisten) un();
-      watchRemove([dir], [path], workspace);
+      watchRemove([dir], [path]);
     };
   }, [path]);
 

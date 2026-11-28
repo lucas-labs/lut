@@ -47,7 +47,7 @@ let newAgentGroupTab: ReturnType<
 >;
 
 function Host() {
-  const result = useAgentLaunch({ inheritedCwdForNewTab: () => '/work', newAgentGroupTab });
+  const result = useAgentLaunch({ newTabCwd: () => '/work', newAgentGroupTab });
   useLayoutEffect(() => {
     probe.current = result;
   });
