@@ -1,7 +1,7 @@
 import { useElementWidth } from '@/lib/useElementWidth';
 import { FileExplorer } from '@/modules/explorer';
 import { useNavigationStore } from '@/modules/navigation';
-import { sidebarFit,SidebarRail } from '@/modules/sidebar';
+import { sidebarFit, SidebarRail } from '@/modules/sidebar';
 import { GitPanel } from '@/modules/source-control';
 import { SpacesView } from '@/modules/spaces';
 import type { Tab } from '@/modules/tabs';
