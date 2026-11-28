@@ -1,6 +1,6 @@
 import { AppLogo } from '@/components/AppLogo';
 import { cn } from '@/lib/utils';
-import { IS_MAC } from '@/modules/platform';
+import { IS_MAC, useDragRegion } from '@/modules/platform';
 import type { ReactNode } from 'react';
 
 /** The rail's fixed width (E27-01): it hides and shows like the sidebar, but never resizes. */
@@ -22,29 +22,47 @@ type Props = {
  * bottom.
  */
 export function CompactRail({ spaces, tabs, views }: Props) {
+  // The rail's background drags the window; its buttons stay buttons.
+  const drag = useDragRegion();
   return (
-    <nav aria-label="Compact sidebar" className="flex h-full min-h-0 flex-col items-center gap-1 py-2">
+    <nav
+      aria-label="Compact sidebar"
+      data-tauri-drag-region={drag}
+      className="flex h-full min-h-0 flex-col items-center gap-1 py-2"
+    >
       {/* macOS's traffic lights sit over the rail's top (E27-06): the rail starts below them, 40px down, and their
           row drags the window. */}
       {IS_MAC ? <span data-tauri-drag-region data-slot="rail-traffic-lights" className="h-7 w-full shrink-0" /> : null}
       {/* lut's compact mark leads the rail, as the wordmark leads the title bar. */}
-      <span data-slot="rail-logo" className="mb-1 flex h-6 shrink-0 items-center text-muted-foreground">
+      <span
+        data-slot="rail-logo"
+        data-tauri-drag-region={drag}
+        className="mb-1 flex h-6 shrink-0 items-center text-muted-foreground"
+      >
         <AppLogo compact size="sm" />
       </span>
-      <div data-slot="rail-groups" className="flex min-h-0 flex-1 flex-col items-center gap-1">
-        <div data-slot="rail-spaces" className={cn('flex min-h-0 flex-col', tabs && 'max-h-1/2')}>
+      <div
+        data-slot="rail-groups"
+        data-tauri-drag-region={drag}
+        className="flex min-h-0 flex-1 flex-col items-center gap-1"
+      >
+        <div
+          data-slot="rail-spaces"
+          data-tauri-drag-region={drag}
+          className={cn('flex min-h-0 flex-col', tabs && 'max-h-1/2')}
+        >
           {spaces}
         </div>
         {tabs ? (
           <>
             <span aria-hidden data-slot="rail-separator" className="my-1 h-px w-4 shrink-0 bg-border" />
-            <div data-slot="rail-tabs" className="flex max-h-1/2 min-h-0 flex-col">
+            <div data-slot="rail-tabs" data-tauri-drag-region={drag} className="flex max-h-1/2 min-h-0 flex-col">
               {tabs}
             </div>
           </>
         ) : null}
       </div>
-      <div data-slot="rail-views" className="mt-1 flex shrink-0 flex-col items-center">
+      <div data-slot="rail-views" data-tauri-drag-region={drag} className="mt-1 flex shrink-0 flex-col items-center">
         {views}
       </div>
     </nav>

@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { IS_WINDOWS } from '@/modules/platform';
+import { IS_WINDOWS, useDragRegion } from '@/modules/platform';
 import { SidebarHeaderAction, SidebarViewHeader } from '@/modules/sidebar';
 import { CheckmarkCircleIcon, ChevronIcon, DownloadIcon, GitCommitIcon, RefreshIcon } from '@lut/lut-icons';
 import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -53,6 +53,8 @@ export const GitPanel = memo(function GitPanel({
   onFollowRepositoryContext,
 }: Props) {
   const scm = useSourceControlPanel(open, sourceControl, onOpenDiff);
+  // The panel's background, around and below its content, drags the window.
+  const drag = useDragRegion();
   const refreshAnimationRef = useRef<number | null>(null);
   const [refreshAnimating, setRefreshAnimating] = useState(false);
 
@@ -120,7 +122,7 @@ export const GitPanel = memo(function GitPanel({
 
   return (
     <TooltipProvider delayDuration={800} skipDelayDuration={300}>
-      <aside className="flex h-full min-w-0 flex-col [contain:layout_style]">
+      <aside data-tauri-drag-region={drag} className="flex h-full min-w-0 flex-col [contain:layout_style]">
         <SidebarViewHeader title="Source control">
           <SidebarHeaderAction
             label={fetchBusy ? 'Fetching…' : 'Fetch from remote'}
@@ -253,8 +255,12 @@ export const GitPanel = memo(function GitPanel({
 });
 
 function PanelCenter({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
+  const drag = useDragRegion();
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
+    <div
+      data-tauri-drag-region={drag}
+      className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center"
+    >
       <div className="text-[13px] font-medium text-foreground">{title}</div>
       {body ? <div className="max-w-64 text-[11px] leading-relaxed text-muted-foreground">{body}</div> : null}
       {action}
@@ -263,8 +269,12 @@ function PanelCenter({ title, body, action }: { title: string; body?: string; ac
 }
 
 function CleanTreeHint({ repoLabel }: { repoLabel: string }) {
+  const drag = useDragRegion();
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1.5 px-4 text-center">
+    <div
+      data-tauri-drag-region={drag}
+      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1.5 px-4 text-center"
+    >
       <CheckmarkCircleIcon size="md" className="text-muted-foreground" />
       <div className="text-xs font-medium text-foreground">Working tree clean</div>
       <div className="text-[11px] leading-snug text-muted-foreground">

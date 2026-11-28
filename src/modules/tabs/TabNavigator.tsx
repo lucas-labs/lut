@@ -20,6 +20,7 @@ import {
   type TabNavigatorOrientation,
   TabStatus,
 } from '@/modules/navigation';
+import { useDragRegion } from '@/modules/platform';
 import { ShortcutKeys, useShortcutLabel } from '@/modules/shortcuts';
 import { ColorMenu, colorTint } from '@/modules/theme';
 import { CancelCircleIcon, ChevronIcon, PencilIcon, XIcon } from '@lut/lut-icons';
@@ -71,6 +72,8 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
   const scrollRef = useRef<HTMLDivElement>(null);
   // One Tab stop on the active tab; the arrow keys move the focus, Enter or Space selects (E27-13). Selecting gives
   // the focus to the tab's content, so the arrows must not select or the keys would land in the terminal.
+  // The column's and the compact list's background, below the tabs, drags the window.
+  const backgroundDrag = useDragRegion();
   const roving = useRovingFocus(
     items.map((t) => t.id),
     activeId ?? null,
@@ -397,12 +400,17 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
   // The compact sidebar's tabs: the buttons scroll on their own above the +.
   if (rail) {
     return (
-      <nav aria-label="Tabs" className="flex min-h-0 flex-col items-center gap-1">
+      <nav
+        aria-label="Tabs"
+        data-tauri-drag-region={backgroundDrag}
+        className="flex min-h-0 flex-col items-center gap-1"
+      >
         <div
           ref={scrollRef}
           role="tablist"
           aria-orientation="vertical"
           {...roving.group}
+          data-tauri-drag-region={backgroundDrag}
           className={cn('flex min-h-0 flex-col items-center gap-1 overflow-y-auto', HIDDEN_SCROLLBAR)}
         >
           {cells}
@@ -415,7 +423,11 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
   if (vertical) {
     return (
       <nav aria-label="Tabs" className="flex h-full min-h-0 w-full flex-col">
-        <div className="flex h-[30px] shrink-0 items-center gap-2 pr-1.5 pl-[18px]">
+        {/* `deep`: the heading drags the window too, the + stays a button. */}
+        <div
+          data-tauri-drag-region={backgroundDrag === '' ? 'deep' : 'false'}
+          className="flex h-[30px] shrink-0 items-center gap-2 pr-1.5 pl-[18px]"
+        >
           <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{heading}</span>
           {newTabButton}
         </div>
@@ -424,6 +436,7 @@ export function TabNavigator({ items, actions, orientation, heading, narrow, dra
           role="tablist"
           aria-orientation="vertical"
           {...roving.group}
+          data-tauri-drag-region={backgroundDrag}
           className={cn('flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-1 pb-2', HIDDEN_SCROLLBAR)}
         >
           {cells}

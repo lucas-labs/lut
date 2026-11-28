@@ -1,5 +1,6 @@
 import { useRovingFocus } from '@/lib/useRovingFocus';
 import { cn } from '@/lib/utils';
+import { useDragRegion } from '@/modules/platform';
 import { FolderIcon, GitBranchIcon, type LutIconComponent, SpacesIcon } from '@lut/lut-icons';
 import type { SidebarViewId } from './types';
 
@@ -29,12 +30,15 @@ export function SidebarRail({ activeView, onSelectView, changedCount }: Props) {
     activeView,
     'horizontal',
   );
+  // The strip's background, between its buttons, drags the window.
+  const drag = useDragRegion();
 
   return (
     <div
       role="tablist"
       aria-label="Sidebar view"
       {...roving.group}
+      data-tauri-drag-region={drag}
       className="flex shrink-0 gap-0.5 border-t border-border p-1.5"
     >
       {items.map((item) => {

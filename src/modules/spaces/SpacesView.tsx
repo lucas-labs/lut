@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { type RovingItem, useRovingFocus } from '@/lib/useRovingFocus';
 import { cn } from '@/lib/utils';
 import { labelFor, type Tab, TabIcon } from '@/modules/navigation';
+import { useDragRegion } from '@/modules/platform';
 import { useShellTitlePolicy } from '@/modules/profiles';
 import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import { useShortcutLabel } from '@/modules/shortcuts';
@@ -104,6 +105,8 @@ export function SpacesView({
   const allowsShellTitle = useShellTitlePolicy();
   const spaces = useSpaces((s) => s.spaces);
   const activeId = useSpaces((s) => s.activeId);
+  // The list's background, below and between the rows, drags the window.
+  const dragRegion = useDragRegion();
   const setActive = useSpaces((s) => s.setActive);
   const rename = useSpaces((s) => s.rename);
   const setColor = useSpaces((s) => s.setColor);
@@ -299,11 +302,16 @@ export function SpacesView({
   // The compact sidebar's spaces: the buttons scroll on their own above the +.
   if (compact) {
     return (
-      <div className="flex min-h-0 flex-col items-center gap-1">
-        <fieldset {...roving.group} className="m-0 flex min-h-0 min-w-0 flex-col border-0 p-0">
+      <div data-tauri-drag-region={dragRegion} className="flex min-h-0 flex-col items-center gap-1">
+        <fieldset
+          {...roving.group}
+          data-tauri-drag-region={dragRegion}
+          className="m-0 flex min-h-0 min-w-0 flex-col border-0 p-0"
+        >
           <legend className="sr-only">Spaces</legend>
           <div
             ref={railRef}
+            data-tauri-drag-region={dragRegion}
             className={cn('flex min-h-0 flex-col items-center gap-1 overflow-y-auto', HIDDEN_SCROLLBAR)}
           >
             {rows}
@@ -331,15 +339,25 @@ export function SpacesView({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div data-tauri-drag-region={dragRegion} className="flex h-full min-h-0 flex-col">
       <SidebarViewHeader title="Spaces" titleHint={shortcut ? `Spaces (${shortcut})` : undefined}>
         <Button variant="ghost" size="icon-sm" onClick={onNewSpace} aria-label="New space" title="New space">
           <PlusIcon size="md" />
         </Button>
       </SidebarViewHeader>
-      <fieldset {...roving.group} className="m-0 flex min-h-0 min-w-0 flex-1 flex-col border-0 p-0">
+      {/* A fieldset's content does not always stretch to its height: the fieldset is background too. */}
+      <fieldset
+        {...roving.group}
+        data-tauri-drag-region={dragRegion}
+        className="m-0 flex min-h-0 min-w-0 flex-1 flex-col border-0 p-0"
+      >
         <legend className="sr-only">Spaces</legend>
-        <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-1 pb-2">{rows}</div>
+        <div
+          data-tauri-drag-region={dragRegion}
+          className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-1 pb-2"
+        >
+          {rows}
+        </div>
       </fieldset>
       {dragOverlay}
     </div>

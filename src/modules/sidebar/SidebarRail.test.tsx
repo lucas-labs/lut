@@ -38,4 +38,10 @@ describe('SidebarRail', () => {
     expect(document.activeElement).toBe(tab('Git'));
     expect(onSelectView).not.toHaveBeenCalled();
   });
+
+  it('drags the window from the strip between its buttons, not from the buttons', () => {
+    act(() => root.render(<SidebarRail activeView="spaces" onSelectView={onSelectView} changedCount={0} />));
+    expect(host.querySelector('[role="tablist"]')?.getAttribute('data-tauri-drag-region')).toBe('');
+    expect(tab('Files')?.hasAttribute('data-tauri-drag-region')).toBe(false);
+  });
 });

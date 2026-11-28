@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/context-menu';
 import { cn } from '@/lib/utils';
 import type { GitStatusSnapshot } from '@/modules/git';
-import { IS_MAC } from '@/modules/platform';
+import { IS_MAC, useDragRegion } from '@/modules/platform';
 import { usePreferencesStore } from '@/modules/settings/preferences';
 import { ShortcutKeys, useGlobalShortcuts } from '@/modules/shortcuts';
 import { SidebarHeaderAction, SidebarViewHeader } from '@/modules/sidebar';
@@ -202,6 +202,7 @@ export const FileExplorer = memo(
     },
     ref,
   ) {
+    const drag = useDragRegion();
     const tree = useFileTree(rootPath, {
       onPathRenamed,
       onPathsDeleted,
@@ -637,6 +638,8 @@ export const FileExplorer = memo(
               <div
                 ref={scrollRef}
                 data-explorer-drop=""
+                // Its background, below the rows, drags the window.
+                data-tauri-drag-region={drag}
                 className={cn(
                   'min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-1.5 pt-0.5 pb-1.5 [scrollbar-gutter:stable]',
                   rootIsDropTarget && 'rounded-sm ring-1 ring-inset ring-primary/50',
