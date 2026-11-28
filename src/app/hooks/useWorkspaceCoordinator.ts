@@ -71,7 +71,7 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
       root: activeCwd ?? home ?? null,
     });
     nav().setActiveSpaceForNewTabs(meta.id);
-    nav().newTab(activeCwd ?? undefined);
+    nav().newTab(meta.root ?? undefined);
     setActive(meta.id);
     return meta.id;
   }, [activeCwd, home]);
@@ -81,6 +81,9 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     if (!nextSpaceId) return;
     nav().removeTabsForSpace(id, nextSpaceId, spaceRoot(nextSpaceId));
   }, []);
+
+  /** Where a new tab of the active Space opens: its root, else the profile's starting directory. */
+  const newTabCwd = useCallback(() => spaceRoot(spaces().activeId ?? DEFAULT_SPACE_ID), []);
 
   /** Opens a tab in a space, at its root, without leaving the active one. */
   const newTabInSpace = useCallback((spaceId: string) => {
@@ -119,6 +122,7 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     reorderSpaces,
     newSpace,
     deleteSpace,
+    newTabCwd,
     newTabInSpace,
     moveTabToSpace,
     reorderTab,

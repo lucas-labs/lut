@@ -12,7 +12,13 @@ const fake = vi.hoisted(() => ({
   launchArgDir: undefined as string | undefined,
   prefs: {
     init: async () => undefined,
-    ephemeralSpace: { enabled: true, name: 'Scratch', color: null as number | null, folder: '' },
+    ephemeralSpace: {
+      enabled: true,
+      name: 'Scratch',
+      color: null as number | null,
+      root: '',
+      toolsFollow: 'pane' as const,
+    },
   },
   savedLists: [] as unknown[],
 }));
@@ -71,7 +77,13 @@ beforeEach(() => {
   fake.saved = [];
   fake.states = new Map();
   fake.launchArgDir = undefined;
-  fake.prefs.ephemeralSpace = { enabled: true, name: 'Scratch', color: null, folder: '' };
+  fake.prefs.ephemeralSpace = {
+    enabled: true,
+    name: 'Scratch',
+    color: null,
+    root: '',
+    toolsFollow: 'pane' as const,
+  };
   fake.savedLists = [];
   useSpaces.setState({ spaces: [], activeId: null, hydrated: false, initialActiveIndex: {} });
   useNavigationStore.setState(initialNavigationData());
@@ -97,8 +109,8 @@ describe('booting with the ephemeral Space on (E16-15)', () => {
     expect(activeTab?.spaceId).toBe('ephemeral');
   });
 
-  it('opens its terminal in the launch folder, else its folder setting, else none (the profile one)', async () => {
-    fake.prefs.ephemeralSpace.folder = 'C:/setting';
+  it('is rooted in the launch folder, else its Root setting, else none (the profile one)', async () => {
+    fake.prefs.ephemeralSpace.root = 'C:/setting';
     fake.launchArgDir = 'C:/launch';
     expect((await boot()).activeTab).toMatchObject({ cwd: 'C:/launch' });
 
@@ -107,7 +119,7 @@ describe('booting with the ephemeral Space on (E16-15)', () => {
     expect((await boot()).activeTab).toMatchObject({ cwd: 'C:/setting' });
 
     useNavigationStore.setState(initialNavigationData());
-    fake.prefs.ephemeralSpace.folder = '';
+    fake.prefs.ephemeralSpace.root = '';
     expect((await boot()).activeTab).toMatchObject({ cwd: undefined });
   });
 });

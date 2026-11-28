@@ -42,6 +42,7 @@ const space = {
   id: 'a',
   name: 'A',
   root: null,
+  toolsFollow: 'pane' as const,
   createdAt: 1,
   updatedAt: 1,
 };

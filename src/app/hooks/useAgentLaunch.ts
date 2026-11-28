@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useCallback } from 'react';
 
 type AgentLaunchArgs = {
-  inheritedCwdForNewTab: () => string | undefined;
+  newTabCwd: () => string | undefined;
   newAgentGroupTab: (
     cwd: string | undefined,
     title: string,
@@ -17,7 +17,7 @@ type AgentLaunchArgs = {
 };
 
 /** Opens an agent group tab and starts the agent in each of its terminals (E09-03). */
-export function useAgentLaunch({ inheritedCwdForNewTab, newAgentGroupTab }: AgentLaunchArgs) {
+export function useAgentLaunch({ newTabCwd, newAgentGroupTab }: AgentLaunchArgs) {
   return useCallback(
     (request: AgentLaunchRequest) => {
       const command = validateAgentLaunchCommand(request.command);
@@ -25,11 +25,7 @@ export function useAgentLaunch({ inheritedCwdForNewTab, newAgentGroupTab }: Agen
       const launcher = findAgentLauncher(request.agent);
       const title =
         request.instances === 1 ? launcher.label : `${launcher.label} × ${request.instances}`;
-      const { leafIds: agentLeafIds } = newAgentGroupTab(
-        inheritedCwdForNewTab(),
-        title,
-        request.instances,
-      );
+      const { leafIds: agentLeafIds } = newAgentGroupTab(newTabCwd(), title, request.instances);
       const hooksReady = launcher.supportsHooks
         ? invoke('agent_enable_hooks', {
             agent: request.agent,
@@ -47,6 +43,6 @@ export function useAgentLaunch({ inheritedCwdForNewTab, newAgentGroupTab }: Agen
         })();
       }
     },
-    [inheritedCwdForNewTab, newAgentGroupTab],
+    [newTabCwd, newAgentGroupTab],
   );
 }

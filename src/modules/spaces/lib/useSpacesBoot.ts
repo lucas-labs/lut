@@ -6,10 +6,11 @@ import { isLeaf, type PaneNode } from '@/modules/terminal/lib/panes';
 import { workspaceNative } from '@/modules/workspace';
 import { useEffect, useRef } from 'react';
 import { freshTabCwd } from './activeSpace';
-import { EPHEMERAL_SPACE_ID, ephemeralSpaceMeta, ephemeralTabCwd } from './ephemeral';
+import { EPHEMERAL_SPACE_ID, ephemeralRoot, ephemeralSpaceMeta } from './ephemeral';
 import { reportSpacesLoad } from './loadNotice';
 import { freshTerminalTab, hydrateTabs } from './serialize';
 import { loadAll, saveActiveId, saveSpacesList, type SpaceMeta, type SpaceState } from './store';
+import { TOOLS_FOLLOW_DEFAULT } from './toolsFollow';
 import { useSpaces } from './useSpaces';
 
 type Params = {
@@ -72,11 +73,11 @@ export async function bootSpaces({ launchCwd, home }: Omit<Params, 'ready'>): Pr
     const prefs = usePreferencesStore.getState();
 
     if (prefs.ephemeralSpace.enabled) {
-      const cwd = ephemeralTabCwd(getLaunchArgDir() ?? null, prefs.ephemeralSpace.folder);
-      const meta = ephemeralSpaceMeta(prefs.ephemeralSpace, cwd);
+      const root = ephemeralRoot(getLaunchArgDir() ?? null, prefs.ephemeralSpace.root);
+      const meta = ephemeralSpaceMeta(prefs.ephemeralSpace, root);
       const spaces = [meta, ...saved];
       setActiveSpaceForNewTabs(EPHEMERAL_SPACE_ID);
-      const tab = freshTerminalTab(EPHEMERAL_SPACE_ID, cwd, allocId);
+      const tab = freshTerminalTab(EPHEMERAL_SPACE_ID, root, allocId);
       const restored = [tab, ...restoreTabs(saved, states, allocId)];
       await authorizeCwds(restored);
       useSpaces.getState().hydrate(spaces, EPHEMERAL_SPACE_ID, activeIndexes(states));
@@ -91,6 +92,7 @@ export async function bootSpaces({ launchCwd, home }: Omit<Params, 'ready'>): Pr
         id: DEFAULT_SPACE_ID,
         name: 'Default',
         root,
+        toolsFollow: TOOLS_FOLLOW_DEFAULT,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };

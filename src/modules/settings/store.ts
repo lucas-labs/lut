@@ -7,6 +7,11 @@ import {
 } from '@/modules/agents/lib/launcher';
 import type { KeyBinding, ShortcutId } from '@/modules/shortcuts/shortcuts';
 import {
+  isToolsFollow,
+  TOOLS_FOLLOW_DEFAULT,
+  type ToolsFollow,
+} from '@/modules/spaces/lib/toolsFollow';
+import {
   coerceMacOptionAsAlt,
   DEFAULT_MAC_OPTION_AS_ALT,
   type MacOptionAsAlt,
@@ -209,8 +214,9 @@ export type EphemeralSpacePrefs = {
   name: string;
   /** Index into the Space colours; null is the theme primary. */
   color: number | null;
-  /** Where its terminal opens when lut was not opened with a folder; empty is the profile's. */
-  folder: string;
+  /** Its root when lut was not opened with a folder; empty leaves new tabs in the profile's starting directory. */
+  root: string;
+  toolsFollow: ToolsFollow;
 };
 
 export type LspActivation = 'enabled' | 'dismissed';
@@ -305,7 +311,8 @@ const EPHEMERAL_SPACE_DEFAULT: EphemeralSpacePrefs = {
   enabled: true,
   name: 'Ephemeral',
   color: null,
-  folder: '',
+  root: '',
+  toolsFollow: TOOLS_FOLLOW_DEFAULT,
 };
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -737,7 +744,8 @@ export function coerceEphemeralSpace(value: unknown): EphemeralSpacePrefs {
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : EPHEMERAL_SPACE_DEFAULT.enabled,
     name: name || EPHEMERAL_SPACE_DEFAULT.name,
     color: typeof color === 'number' && Number.isInteger(color) && color >= 0 ? color : null,
-    folder: typeof raw.folder === 'string' ? raw.folder.trim() : '',
+    root: typeof raw.root === 'string' ? raw.root.trim() : '',
+    toolsFollow: isToolsFollow(raw.toolsFollow) ? raw.toolsFollow : TOOLS_FOLLOW_DEFAULT,
   };
 }
 

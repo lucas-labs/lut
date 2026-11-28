@@ -38,6 +38,7 @@ Only the status line of an accepted ADR may change later (when it is superseded)
 
 ## Index
 
-| ADR                               | Title          | Status   |
-| --------------------------------- | -------------- | -------- |
-| [ADR-001](0001-technical-base.md) | Technical base | Accepted |
+| ADR                                          | Title                                          | Status   |
+| -------------------------------------------- | ---------------------------------------------- | -------- |
+| [ADR-001](0001-technical-base.md)            | Technical base                                 | Accepted |
+| [ADR-009](0009-space-root-and-host-paths.md) | A Space's root, host paths and where tools run | Accepted |

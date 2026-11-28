@@ -118,6 +118,20 @@ describe('activeRepositoryContextPath', () => {
       }),
     ).toBe('/repos/history');
   });
+
+  it("looks at the Space's root when its tools follow it, except from a Git tab", () => {
+    const context = (activeTab: Tab) =>
+      activeRepositoryContextPath({
+        activeTab,
+        activeTerminalLeafCwd: '/repos/terminal/packages/app',
+        explorerRoot: '/repos/root',
+        followsSpace: true,
+        workspaceFallbackPath: '/fallback',
+      });
+    expect(context(terminalTab)).toBe('/repos/root');
+    expect(context(editorTab)).toBe('/repos/root');
+    expect(context(historyTab)).toBe('/repos/history');
+  });
 });
 
 describe('sourceControlRepositoryPath', () => {

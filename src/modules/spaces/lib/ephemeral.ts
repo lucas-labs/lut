@@ -12,11 +12,11 @@ export function isEphemeralSpace(id: string | null | undefined): boolean {
 }
 
 /**
- * Where its terminal opens: the folder lut was opened with, else its folder setting. Null lets the default profile's
- * starting directory apply.
+ * Its root: the folder lut was opened with, else its Root setting. Null lets the default profile's starting directory
+ * apply to its tabs.
  */
-export function ephemeralTabCwd(launchArgDir: string | null, folder: string): string | null {
-  return launchArgDir ?? (folder.trim() || null);
+export function ephemeralRoot(launchArgDir: string | null, root: string): string | null {
+  return launchArgDir ?? (root.trim() || null);
 }
 
 export function ephemeralSpaceMeta(
@@ -28,6 +28,7 @@ export function ephemeralSpaceMeta(
     id: EPHEMERAL_SPACE_ID,
     name: prefs.name,
     root,
+    toolsFollow: prefs.toolsFollow,
     ...(prefs.color !== null && { color: prefs.color }),
     createdAt: now,
     updatedAt: now,

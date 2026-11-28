@@ -9,15 +9,8 @@ import { useProfilesLoadNotice, useShellTitlePolicy } from '@/modules/profiles';
 import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import { usePreferencesStore } from '@/modules/settings/preferences';
 import { CompactRail, CompactViewButtons } from '@/modules/sidebar';
-import { SpacesView, useSpaces } from '@/modules/spaces';
-import {
-  type NewTabMenuActions,
-  TabNavigator,
-  useTabs,
-  useToolsRuntime,
-  useWindowTitle,
-  useWorkspaceCwd,
-} from '@/modules/tabs';
+import { SpacesView, useSpaces, useToolsContext } from '@/modules/spaces';
+import { type NewTabMenuActions, TabNavigator, useTabs, useWindowTitle } from '@/modules/tabs';
 import { canAddPane, findLeafCwd } from '@/modules/terminal';
 import { ThemeProvider, useThemeFileEditing } from '@/modules/theme';
 import { useUpdateChecks } from '@/modules/updates';
@@ -77,15 +70,14 @@ export default function App() {
       : null;
 
   const workspace = useWorkspaceCoordinator({ activeCwd });
-  const { home, launchCwd, activeSpaceId } = workspace;
+  const { home, activeSpaceId, newTabCwd } = workspace;
   const panels = useSidePanels();
   const terminals = useTerminalPanes({ tabs, activeId, activeLeafId });
   const editors = useEditorPanes({ tabs, activeId });
   const previews = usePreviewPanes();
   useThemeFileEditing({ openFileTab });
   useApplyFileIconColors();
-  const { explorerRoot, inheritedCwdForNewTab } = useWorkspaceCwd(activeTab, tabs, launchCwd ?? home);
-  useToolsRuntime(activeTab, tabs);
+  const { toolsFolder: explorerRoot, followsSpace } = useToolsContext(activeTab, tabs, home);
   const allowsShellTitle = useShellTitlePolicy();
   useWindowTitle(activeTab, allowsShellTitle);
   const zoom = useZoom();
@@ -103,8 +95,16 @@ export default function App() {
   const appClose = useAppCloseGuard();
   useProfilesLoadNotice();
   useUpdateChecks();
-  const commands = useTabCommands({ ...closeGuards, activeId, activeSpaceId, inheritedCwdForNewTab });
-  const git = useAppSourceControl({ ...workspace, ...panels, tabs, activeTab, activeCwd, explorerRoot });
+  const commands = useTabCommands({ ...closeGuards, activeId, activeSpaceId, newTabCwd });
+  const git = useAppSourceControl({
+    ...workspace,
+    ...panels,
+    tabs,
+    activeTab,
+    activeCwd,
+    explorerRoot,
+    followsSpace,
+  });
   const { searchTarget, onGitHistorySearchHandle } = useSearchTarget({
     activeTab,
     activeLeafId,

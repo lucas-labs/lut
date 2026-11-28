@@ -15,6 +15,7 @@ function space(id: string, over: Record<string, unknown> = {}) {
     id,
     name: id.toUpperCase(),
     root: `/${id}`,
+    toolsFollow: 'pane',
     createdAt: 1,
     updatedAt: 2,
     ...over,
@@ -104,6 +105,12 @@ describe('parseSpacesStore', () => {
     expect(restored[0]).toMatchObject({ customTitle: 'Server', color: 'red', cwd: '/b' });
   });
 
+  it('reads where tools look, the pane when a Space does not say', () => {
+    const { toolsFollow: _, ...unsaid } = space('a');
+    const parsed = parseSpacesStore([['spaces', [unsaid, space('b', { toolsFollow: 'space' })]]]);
+    expect(parsed.spaces.map((s) => s.toolsFollow)).toEqual(['pane', 'space']);
+  });
+
   it('reads an empty store as no Spaces, as on the first run', () => {
     expect(parseSpacesStore([])).toEqual({
       spaces: [],
@@ -117,6 +124,9 @@ describe('parseSpacesStore', () => {
     expect(failedAt([['spaces', { a: space('a') }]])).toBe('spaces');
     expect(failedAt([['spaces', [space('a'), space('b', { name: 7 })]]])).toBe('spaces[1].name');
     expect(failedAt([['spaces', [space('a'), space('a')]]])).toBe('spaces[1].id');
+    expect(failedAt([['spaces', [space('a', { toolsFollow: 'tab' })]]])).toBe(
+      'spaces[0].toolsFollow',
+    );
     expect(failedAt([['activeId', 4]])).toBe('activeId');
     expect(failedAt(store([], [['state:a', { tabs: {}, activeTabIndex: 0 }]]))).toBe(
       'state:a.tabs',

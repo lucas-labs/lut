@@ -1,19 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
   EPHEMERAL_SPACE_ID,
+  ephemeralRoot,
   ephemeralSpaceMeta,
-  ephemeralTabCwd,
   isEphemeralSpace,
 } from './ephemeral';
 
-const prefs = { enabled: true, name: 'Scratch', color: null, folder: '' };
+const prefs = {
+  enabled: true,
+  name: 'Scratch',
+  color: null,
+  root: '',
+  toolsFollow: 'space' as const,
+};
 
 describe('the ephemeral Space (E16-15)', () => {
-  it('opens its terminal in the folder lut was opened with, else its folder setting, else the profile one', () => {
-    expect(ephemeralTabCwd('C:/launch', 'C:/setting')).toBe('C:/launch');
-    expect(ephemeralTabCwd(null, 'C:/setting')).toBe('C:/setting');
-    expect(ephemeralTabCwd(null, '  ')).toBeNull();
-    expect(ephemeralTabCwd(null, '')).toBeNull();
+  it('is rooted in the folder lut was opened with, else its Root setting, else nowhere', () => {
+    expect(ephemeralRoot('C:/launch', 'C:/setting')).toBe('C:/launch');
+    expect(ephemeralRoot(null, 'C:/setting')).toBe('C:/setting');
+    expect(ephemeralRoot(null, '  ')).toBeNull();
+    expect(ephemeralRoot(null, '')).toBeNull();
   });
 
   it('is built from its settings, with the colour only when one is set', () => {
@@ -22,6 +28,7 @@ describe('the ephemeral Space (E16-15)', () => {
       id: EPHEMERAL_SPACE_ID,
       name: 'Scratch',
       root: 'C:/work',
+      toolsFollow: 'space',
       createdAt: 5,
       updatedAt: 5,
     });

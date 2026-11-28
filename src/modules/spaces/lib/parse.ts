@@ -2,6 +2,7 @@ import { ShapeError, shapeReaders } from '@/lib/shape';
 import { MAX_PANES_PER_TAB, type SplitDir } from '@/modules/terminal/lib/panes';
 import type { SerializedNode, SerializedTab } from './serialize';
 import type { LoadedSpaces, SpaceMeta, SpaceState } from './store';
+import { TOOLS_FOLLOW_DEFAULT, type ToolsFollow } from './toolsFollow';
 
 /**
  * Reads the Spaces store back (E16-03): the Space list, the active Space and each listed Space's saved state. A broken
@@ -10,6 +11,7 @@ import type { LoadedSpaces, SpaceMeta, SpaceState } from './store';
  */
 
 const { fail, dict, text, flag, count, optional, oneOf, list } = shapeReaders('saved Spaces data');
+const toolsFollow = oneOf<ToolsFollow>(['pane', 'space']);
 
 /** A saved tab that could not be restored. */
 export type BrokenTab = {
@@ -122,6 +124,8 @@ function space(value: unknown, path: string): SpaceMeta {
     id: text(raw.id, `${path}.id`),
     name: text(raw.name, `${path}.name`),
     root: raw.root === null ? null : text(raw.root, `${path}.root`),
+    toolsFollow:
+      optional(raw.toolsFollow, `${path}.toolsFollow`, toolsFollow) ?? TOOLS_FOLLOW_DEFAULT,
     ...(color !== undefined && { color }),
     createdAt: count(raw.createdAt, `${path}.createdAt`),
     updatedAt: count(raw.updatedAt, `${path}.updatedAt`),

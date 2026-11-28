@@ -78,6 +78,7 @@ beforeEach(() => {
     id,
     name: id.toUpperCase(),
     root,
+    toolsFollow: 'pane' as const,
     createdAt: 0,
     updatedAt: 0,
   });
@@ -128,7 +129,16 @@ describe('useWorkspaceCoordinator', () => {
     render(null);
     act(() => void coordinator().newSpace());
     expect(last(useSpaces.getState().spaces)?.root).toBe('/home');
-    expect(tabsIn('new-1')[0]).toMatchObject({ cwd: undefined });
+    expect(tabsIn('new-1')[0]).toMatchObject({ cwd: '/home' });
+  });
+
+  it("opens a new tab in the active Space's root, else in the profile's starting directory", () => {
+    render('/work/elsewhere');
+    expect(coordinator().newTabCwd()).toBe('/a');
+    act(() => useSpaces.getState().setActive('b'));
+    expect(coordinator().newTabCwd()).toBe('/b');
+    act(() => useSpaces.getState().setRoot('b', null));
+    expect(coordinator().newTabCwd()).toBeUndefined();
   });
 
   it('deletes a space with its tabs and moves to the next one', () => {

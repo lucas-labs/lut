@@ -7,6 +7,7 @@ function space(over: Partial<SpaceMeta>): SpaceMeta {
     id: 's1',
     name: 'Space',
     root: null,
+    toolsFollow: 'pane',
     createdAt: 0,
     updatedAt: 0,
     ...over,

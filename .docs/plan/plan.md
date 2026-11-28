@@ -4785,7 +4785,7 @@ away; a terminal's environment comes from its profile (E14-10).
 - [ ] A new tab (Ctrl+T, the + button, the Space's "new tab") opens in the Space's root, else the default profile's
       starting directory. A split keeps opening in the split pane's cwd, with its profile.
 - [ ] `SpaceMeta` gets `toolsFollow: "pane" | "space"` (default `pane`), validated by the store parser; `root` is the
-      Space's root. The ephemeral Space has both too: its Folder setting is its root.
+      Space's root. The ephemeral Space has both too: its Root setting (formerly Folder) is its root.
 - [ ] The Spaces' stored `env`, the `defaultWorkspaceEnv` preference (and its Settings control), the window-wide env
       store and `adoptWorkspaceEnv` are removed, with nothing migrated: lut has no releases.
 - [ ] ADR-009 records the root, the tools rule and the removed env.
@@ -4876,9 +4876,9 @@ scope: ui
 size: M
 ```
 
-**Goal:** Decision 33: the easiest way to create a Space is `lut .`, which opens the ephemeral Space in that folder,
-then rename it and save it. Renaming alone still saves nothing (E16-15); saving is an explicit action, and lut asks
-before a renamed ephemeral Space is lost.
+**Goal:** Decision 33: the easiest way to create a Space is `lut .`, which opens the ephemeral Space with that folder as
+its root, then rename it and save it. Renaming alone still saves nothing (E16-15); saving is an explicit action, and
+lut asks before a renamed ephemeral Space is lost.
 
 **Acceptance criteria:**
 
@@ -4944,7 +4944,7 @@ which Space is active and whether the ephemeral one is created. The settings con
 **Acceptance criteria:**
 
 - [ ] Preference `startupMode: "lastSpace" | "ephemeralSpace"` (default `ephemeralSpace`), validated; an unknown value
-      falls back to the default. It replaces `ephemeralSpace.enabled`; the ephemeral Space's name, colour, folder and
+      falls back to the default. It replaces `ephemeralSpace.enabled`; the ephemeral Space's name, colour, root and
       Tools follow stay its settings. Nothing is migrated: lut has no releases.
 - [ ] `ephemeralSpace` creates the ephemeral Space first in the list and makes it active, as E16-15 does today.
 - [ ] `lastSpace` creates no ephemeral Space and makes the last active saved Space active, with its active tab; with
@@ -5211,7 +5211,7 @@ size: M
 ```
 
 **Goal:** Decision 33: the Settings window gets a **Spaces** page, the place where Spaces are configured. It lists the
-saved Spaces and edits each one's name, colour, root folder and Tools follow (E16-13). The ephemeral Space is not
+saved Spaces and edits each one's name, colour, root and Tools follow (E16-13). The ephemeral Space is not
 listed: its settings live with the startup settings (E18-07). An icon of its own per Space comes with E26-15.
 
 **Acceptance criteria:**
@@ -5304,12 +5304,13 @@ size: S
 ```
 
 **Goal:** Users choose what lut starts with and turn relaunching on, in the settings surface designed in E11-03. Today
-Settings › General has "Start in an ephemeral Space" with its Name, Colour and Folder; it becomes the startup choice.
+Settings › General has "Start in an ephemeral Space" with its Name, Colour, Root and Tools follow; it becomes the
+startup choice.
 
 **Acceptance criteria:**
 
 - [ ] A startup setting offers the two `startupMode` values of E17-07: "Last Space" and "Ephemeral Space". With
-      "Ephemeral Space" the ephemeral Space's settings show below it: Name, Colour, Folder (its root) and Tools follow.
+      "Ephemeral Space" the ephemeral Space's settings show below it: Name, Colour, Root and Tools follow.
       It replaces today's on/off switch.
 - [ ] The relaunch switch of E17-14 is in the same section, with a warning that running command lines are saved
       locally to relaunch them and may contain secrets (decisions 28 and 33).

@@ -12,6 +12,8 @@ type AppSourceControlArgs = {
   /** The active terminal pane's directory. */
   activeCwd: string | null;
   explorerRoot: string | null;
+  /** The active tab's Space points its tools at its root. */
+  followsSpace: boolean;
   home: string | null;
   launchCwd: string | null;
   launchCwdResolved: boolean;
@@ -31,6 +33,7 @@ export function useAppSourceControl({
   activeTab,
   activeCwd,
   explorerRoot,
+  followsSpace,
   home,
   launchCwd,
   launchCwdResolved,
@@ -58,6 +61,7 @@ export function useAppSourceControl({
     tabs,
     activeTerminalLeafCwd: activeCwd,
     explorerRoot,
+    followsSpace,
     launchCwd,
     launchCwdResolved,
     home,

@@ -55,13 +55,19 @@ export function activeRepositoryContextPath({
   activeTab,
   activeTerminalLeafCwd,
   explorerRoot,
+  followsSpace = false,
   workspaceFallbackPath,
 }: {
   activeTab: Tab | undefined;
   activeTerminalLeafCwd: string | null;
   explorerRoot: string | null;
+  /** The Space's tools follow its root (`explorerRoot`): a tab without its own repository looks there. */
+  followsSpace?: boolean;
   workspaceFallbackPath: string | null;
 }): string | null {
+  if (followsSpace && (activeTab?.kind === 'terminal' || activeTab?.kind === 'editor')) {
+    return explorerRoot ?? workspaceFallbackPath;
+  }
   if (activeTab?.kind === 'terminal') {
     return activeTerminalLeafCwd ?? explorerRoot ?? workspaceFallbackPath;
   }

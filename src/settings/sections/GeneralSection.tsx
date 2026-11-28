@@ -29,6 +29,7 @@ import { SettingExpander, SettingRow } from '../components/SettingRow';
 import { SettingsGroup } from '../components/SettingsGroup';
 import type { SectionProps } from '../sectionProps';
 import { TextSetting } from './profiles/fields';
+import { RootSetting, ToolsFollowSetting } from './spaceSettings';
 
 const APPEARANCE: { id: ThemePref; label: string }[] = [
   { id: 'system', label: 'System' },
@@ -279,12 +280,14 @@ export function GeneralSection({ openTab }: SectionProps) {
               </RadioGroup>
             )}
           </SettingRow>
-          <TextSetting
-            title="Folder"
-            description="Where its terminal opens, unless lut was opened with a folder. Empty: the default profile's starting directory."
-            value={ephemeralSpace.folder}
-            onCommit={(folder) => updateEphemeralSpace({ folder })}
-            mono
+          <RootSetting
+            value={ephemeralSpace.root}
+            onCommit={(root) => updateEphemeralSpace({ root })}
+            note="When lut is opened with a folder, that folder is the root."
+          />
+          <ToolsFollowSetting
+            value={ephemeralSpace.toolsFollow}
+            onChange={(toolsFollow) => updateEphemeralSpace({ toolsFollow })}
           />
         </SettingExpander>
       </SettingsGroup>

@@ -30,8 +30,8 @@ function livePaneBounds(tabId: number): PaneBounds[] {
 type TabCommandsArgs = {
   activeId: number;
   activeSpaceId: string | null;
-  /** The directory a new terminal tab starts in. */
-  inheritedCwdForNewTab: () => string | undefined;
+  /** The directory a new terminal tab starts in: the active Space's root, else the profile's starting directory. */
+  newTabCwd: () => string | undefined;
   /** Closes a tab, asking first when it has unsaved changes or a running program. */
   handleClose: (id: number) => void | Promise<void>;
   handleCloseTabsToRight: TabNavigatorActions['closeToEnd'];
@@ -46,28 +46,28 @@ type TabCommandsArgs = {
 export function useTabCommands({
   activeId,
   activeSpaceId,
-  inheritedCwdForNewTab,
+  newTabCwd,
   handleClose,
   handleCloseTabsToRight,
   handleCloseOtherTabs,
 }: TabCommandsArgs) {
   const openNewTab = useCallback(() => {
-    nav().newTab(inheritedCwdForNewTab());
-  }, [inheritedCwdForNewTab]);
+    nav().newTab(newTabCwd());
+  }, [newTabCwd]);
 
   const openNewTabWithProfile = useCallback(
     (profileId: string) => {
-      nav().newTab(inheritedCwdForNewTab(), profileId);
+      nav().newTab(newTabCwd(), profileId);
     },
-    [inheritedCwdForNewTab],
+    [newTabCwd],
   );
 
   const openNewPrivateTab = useCallback(() => {
-    nav().newPrivateTab(inheritedCwdForNewTab());
-  }, [inheritedCwdForNewTab]);
+    nav().newPrivateTab(newTabCwd());
+  }, [newTabCwd]);
 
   const launchAgentGroup = useAgentLaunch({
-    inheritedCwdForNewTab,
+    newTabCwd,
     newAgentGroupTab: nav().newAgentGroupTab,
   });
 
