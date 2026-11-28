@@ -3,7 +3,8 @@ use super::{
     mutate::{note_dir_changed, rename_no_replace},
     to_canon,
 };
-use crate::modules::workspace::{resolve_path, WorkspaceEnv, WorkspaceRegistry};
+use crate::modules::host_paths::host_path;
+use crate::modules::workspace::WorkspaceRegistry;
 use serde::Serialize;
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -32,7 +33,6 @@ pub async fn fs_copy(
     sources: Vec<String>,
     dest_dir: String,
     root: String,
-    workspace: Option<WorkspaceEnv>,
     rename_on_conflict: Option<bool>,
 ) -> Result<CopyResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -40,7 +40,6 @@ pub async fn fs_copy(
             sources,
             &dest_dir,
             &root,
-            &WorkspaceEnv::from_option(workspace),
             &app.state::<WorkspaceRegistry>(),
             &app.state::<FileIndexState>(),
             rename_on_conflict.unwrap_or(false),
@@ -53,11 +52,10 @@ pub async fn fs_copy(
 fn copy_destination(
     dest_dir: &str,
     root: &str,
-    workspace: &WorkspaceEnv,
     registry: &WorkspaceRegistry,
 ) -> Result<PathBuf, String> {
-    let root = resolve_path(root, workspace);
-    let dest = resolve_path(dest_dir, workspace);
+    let root = host_path(root);
+    let dest = host_path(dest_dir);
     if !root.is_absolute() || !dest.is_absolute() {
         return Err("copy destination and workspace root must be absolute".into());
     }
@@ -76,7 +74,6 @@ fn copy_batch(
     sources: Vec<String>,
     dest_dir: &str,
     root: &str,
-    workspace: &WorkspaceEnv,
     registry: &WorkspaceRegistry,
     index: &FileIndexState,
     rename_on_conflict: bool,
@@ -84,7 +81,7 @@ fn copy_batch(
     if sources.len() > MAX_COPY_SOURCES {
         return Err(format!("copy at most {MAX_COPY_SOURCES} items at a time"));
     }
-    let dest = copy_destination(dest_dir, root, workspace, registry)?;
+    let dest = copy_destination(dest_dir, root, registry)?;
     let mut result = CopyResult::default();
     for source in sources {
         match copy_item(Path::new(&source), &dest, rename_on_conflict) {
@@ -264,7 +261,6 @@ mod tests {
             sources.iter().map(s).collect(),
             &s(dest),
             &s(dest),
-            &WorkspaceEnv::Local,
             &registry,
             &FileIndexState::default(),
             rename,
@@ -293,7 +289,6 @@ mod tests {
             ],
             &s(dest.path()),
             &s(dest.path()),
-            &WorkspaceEnv::Local,
             &registry,
             &index,
             false,
@@ -441,12 +436,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
         let registry = WorkspaceRegistry::default();
-        let ws = WorkspaceEnv::Local;
-        assert!(copy_destination(&s(root.path()), &s(root.path()), &ws, &registry).is_err());
+        assert!(copy_destination(&s(root.path()), &s(root.path()), &registry).is_err());
         registry.authorize(root.path()).unwrap();
-        assert!(copy_destination(&s(outside.path()), &s(root.path()), &ws, &registry).is_err());
-        assert!(copy_destination("relative", &s(root.path()), &ws, &registry).is_err());
-        assert!(copy_destination(&s(root.path()), &s(root.path()), &ws, &registry).is_ok());
+        assert!(copy_destination(&s(outside.path()), &s(root.path()), &registry).is_err());
+        assert!(copy_destination("relative", &s(root.path()), &registry).is_err());
+        assert!(copy_destination(&s(root.path()), &s(root.path()), &registry).is_ok());
     }
 
     #[cfg(unix)]
@@ -459,13 +453,9 @@ mod tests {
         symlink(outside.path(), dest.path().join("escape")).unwrap();
         let registry = WorkspaceRegistry::default();
         registry.authorize(dest.path()).unwrap();
-        assert!(copy_destination(
-            &s(dest.path().join("escape")),
-            &s(dest.path()),
-            &WorkspaceEnv::Local,
-            &registry
-        )
-        .is_err());
+        assert!(
+            copy_destination(&s(dest.path().join("escape")), &s(dest.path()), &registry).is_err()
+        );
 
         std::fs::create_dir(src.path().join("d")).unwrap();
         symlink(".", src.path().join("d/cycle")).unwrap();
@@ -508,31 +498,5 @@ mod tests {
         assert!(result.created.is_empty());
         assert_eq!(result.failed.len(), 1);
         assert_eq!(std::fs::read_dir(dest.path()).unwrap().count(), 0);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn wsl_drvfs_results_keep_workspace_paths() {
-        let src = tempfile::tempdir().unwrap();
-        let dest = tempfile::tempdir().unwrap();
-        std::fs::write(src.path().join("a"), b"a").unwrap();
-        let host = s(std::fs::canonicalize(dest.path()).unwrap());
-        let wsl = format!("/mnt/{}{}", host[..1].to_ascii_lowercase(), &host[2..]);
-        let registry = WorkspaceRegistry::default();
-        registry.authorize(dest.path()).unwrap();
-        let result = copy_batch(
-            vec![s(src.path().join("a"))],
-            &wsl,
-            &wsl,
-            &WorkspaceEnv::Wsl {
-                distro: "Ubuntu".into(),
-            },
-            &registry,
-            &FileIndexState::default(),
-            true,
-        )
-        .unwrap();
-        assert!(result.failed.is_empty());
-        assert_eq!(result.created, [format!("{wsl}/a")]);
     }
 }

@@ -15,20 +15,22 @@ use crate::modules::git::types::{
 };
 use crate::modules::git::untracked;
 use crate::modules::git::utils::{
-    authorized_repo_root, canonical_dir, resolve_within_repo, split_upstream, ResolvedGitDirectory,
+    authorized_repo_root, canonical_dir, host_of_git_path, resolve_within_repo, split_upstream,
+    ResolvedGitDirectory,
 };
-use crate::modules::workspace::{WorkspaceEnv, WorkspaceRegistry};
+use crate::modules::host_paths::ToolRuntime;
+use crate::modules::workspace::WorkspaceRegistry;
 
 pub fn resolve_repo(
     registry: &WorkspaceRegistry,
     cwd: &str,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<Option<GitRepoInfo>> {
-    let cwd = canonical_dir(registry, cwd, workspace)?;
+    let cwd = canonical_dir(registry, cwd, runtime)?;
     if !registry.is_authorized(&cwd.local_path) {
         return Err(GitError::PathOutsideWorkspace(cwd.local_path));
     }
-    ensure_git_available(&cwd.workspace)?;
+    ensure_git_available(&cwd.runtime)?;
     resolve_repo_in_authorized(registry, &cwd)
 }
 
@@ -37,20 +39,21 @@ fn resolve_repo_in_authorized(
     cwd: &ResolvedGitDirectory,
 ) -> Result<Option<GitRepoInfo>> {
     let Some(root_line) = git_stdout_line_opt(
-        &cwd.workspace,
+        &cwd.runtime,
         &cwd.git_path,
         ["rev-parse", "--show-toplevel"],
     )?
     else {
         return Ok(None);
     };
-    let canonical_root = canonical_dir(registry, &root_line, &cwd.workspace)?;
+    let root = host_of_git_path(&cwd.runtime, &root_line)?;
+    let canonical_root = canonical_dir(registry, &root, &cwd.runtime)?;
     if !registry.is_authorized(&canonical_root.local_path) {
         return Err(GitError::PathOutsideWorkspace(canonical_root.local_path));
     }
 
     let head = match git_stdout_lines(
-        &canonical_root.workspace,
+        &canonical_root.runtime,
         &canonical_root.git_path,
         ["rev-parse", "--abbrev-ref", "HEAD"],
     )?
@@ -59,7 +62,7 @@ fn resolve_repo_in_authorized(
     {
         Some(h) => h,
         None => git_stdout_line_opt(
-            &canonical_root.workspace,
+            &canonical_root.runtime,
             &canonical_root.git_path,
             ["symbolic-ref", "--short", "HEAD"],
         )?
@@ -70,13 +73,13 @@ fn resolve_repo_in_authorized(
     };
 
     let upstream = git_stdout_line_opt(
-        &canonical_root.workspace,
+        &canonical_root.runtime,
         &canonical_root.git_path,
         ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
     )?;
 
     Ok(Some(GitRepoInfo {
-        repo_root: canonical_root.git_path,
+        repo_root: canonical_root.host_path,
         branch: head.clone(),
         upstream,
         is_detached: head == "HEAD",
@@ -86,15 +89,15 @@ fn resolve_repo_in_authorized(
 pub fn panel_snapshot(
     registry: &WorkspaceRegistry,
     cwd: &str,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<GitPanelSnapshot> {
-    let cwd = canonical_dir(registry, cwd, workspace)?;
+    let cwd = canonical_dir(registry, cwd, runtime)?;
     if !registry.is_authorized(&cwd.local_path) {
         return Err(GitError::PathOutsideWorkspace(cwd.local_path));
     }
-    ensure_git_available(&cwd.workspace)?;
+    ensure_git_available(&cwd.runtime)?;
     let Some(root_line) = git_stdout_line_opt(
-        &cwd.workspace,
+        &cwd.runtime,
         &cwd.git_path,
         ["rev-parse", "--show-toplevel"],
     )?
@@ -104,14 +107,15 @@ pub fn panel_snapshot(
             status: None,
         });
     };
-    let canonical_root = canonical_dir(registry, &root_line, &cwd.workspace)?;
+    let root = host_of_git_path(&cwd.runtime, &root_line)?;
+    let canonical_root = canonical_dir(registry, &root, &cwd.runtime)?;
     if !registry.is_authorized(&canonical_root.local_path) {
         return Err(GitError::PathOutsideWorkspace(canonical_root.local_path));
     }
 
     let status = status_inner(&canonical_root)?;
     let repo = GitRepoInfo {
-        repo_root: canonical_root.git_path.clone(),
+        repo_root: canonical_root.host_path.clone(),
         branch: status.branch.clone(),
         upstream: status.upstream.clone(),
         is_detached: status.is_detached,
@@ -125,16 +129,16 @@ pub fn panel_snapshot(
 pub fn status(
     registry: &WorkspaceRegistry,
     repo_root: &str,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<GitStatusSnapshot> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     status_inner(&repo_root)
 }
 
 fn status_inner(repo_root: &ResolvedGitDirectory) -> Result<GitStatusSnapshot> {
     let output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         [
             "status",
@@ -154,7 +158,7 @@ fn status_inner(repo_root: &ResolvedGitDirectory) -> Result<GitStatusSnapshot> {
     });
 
     Ok(GitStatusSnapshot {
-        repo_root: repo_root.git_path.clone(),
+        repo_root: repo_root.host_path.clone(),
         branch: parsed.branch,
         upstream: parsed.upstream,
         ahead: parsed.ahead,
@@ -174,7 +178,7 @@ fn list_untracked_in(
     budget: usize,
 ) -> Option<Vec<String>> {
     let output = run_git_capped(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         [
             "ls-files",
@@ -204,10 +208,10 @@ pub fn diff(
     repo_root: &str,
     path: Option<&str>,
     staged: bool,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<GitDiffResult> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     diff_inner(&repo_root, path, staged)
 }
 
@@ -229,7 +233,7 @@ fn diff_inner(
         args.push(spec.clone().into());
     }
     let output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         args,
         DEFAULT_TIMEOUT_SECS,
@@ -252,10 +256,10 @@ pub fn diff_content(
     path: &str,
     staged: bool,
     original_path: Option<&str>,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<GitDiffContentResult> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     let worktree_path = resolve_within_repo(&repo_root.local_path, path)?;
     let rel_path = pathspec(&repo_root.local_path, &worktree_path);
 
@@ -270,20 +274,20 @@ pub fn diff_content(
     let original = if staged {
         let spec = original_rel.as_deref().unwrap_or(&rel_path);
         git_show_text(
-            &repo_root.workspace,
+            &repo_root.runtime,
             &repo_root.git_path,
             &format!("HEAD:{spec}"),
         )?
     } else {
         git_show_text(
-            &repo_root.workspace,
+            &repo_root.runtime,
             &repo_root.git_path,
             &format!(":{rel_path}"),
         )?
     };
     let modified = if staged {
         git_show_text(
-            &repo_root.workspace,
+            &repo_root.runtime,
             &repo_root.git_path,
             &format!(":{rel_path}"),
         )?
@@ -307,10 +311,10 @@ pub fn stage(
     registry: &WorkspaceRegistry,
     repo_root: &str,
     paths: &[String],
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<()> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     if paths.is_empty() {
         return Ok(());
     }
@@ -320,7 +324,7 @@ pub fn stage(
         args.push(p.clone().into());
     }
     let output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         args,
         DEFAULT_TIMEOUT_SECS,
@@ -332,10 +336,10 @@ pub fn unstage(
     registry: &WorkspaceRegistry,
     repo_root: &str,
     paths: &[String],
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<()> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     if paths.is_empty() {
         return Ok(());
     }
@@ -345,7 +349,7 @@ pub fn unstage(
         reset_args.push(p.clone().into());
     }
     let output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         reset_args,
         DEFAULT_TIMEOUT_SECS,
@@ -361,7 +365,7 @@ pub fn unstage(
         rm_args.push(p.clone().into());
     }
     let output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         rm_args,
         DEFAULT_TIMEOUT_SECS,
@@ -381,10 +385,10 @@ pub fn discard(
     registry: &WorkspaceRegistry,
     repo_root: &str,
     entries: &[DiscardEntry],
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<()> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     if entries.is_empty() {
         return Ok(());
     }
@@ -406,7 +410,7 @@ pub fn discard(
             args.push(p.clone().into());
         }
         let output = run_git(
-            &repo_root.workspace,
+            &repo_root.runtime,
             Some(&repo_root.git_path),
             args,
             DEFAULT_TIMEOUT_SECS,
@@ -420,7 +424,7 @@ pub fn discard(
             args.push(p.clone().into());
         }
         let output = run_git(
-            &repo_root.workspace,
+            &repo_root.runtime,
             Some(&repo_root.git_path),
             args,
             DEFAULT_TIMEOUT_SECS,
@@ -435,17 +439,17 @@ pub fn commit(
     registry: &WorkspaceRegistry,
     repo_root: &str,
     message: &str,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<GitCommitResult> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     let trimmed = message.trim();
     if trimmed.is_empty() {
         return Err(GitError::EmptyCommitMessage);
     }
 
     let output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         [OsStr::new("commit"), OsStr::new("-m"), OsStr::new(trimmed)],
         DEFAULT_TIMEOUT_SECS,
@@ -456,7 +460,7 @@ pub fn commit(
     ensure_success(&output, "git commit failed")?;
 
     let combined = git_stdout_lines(
-        &repo_root.workspace,
+        &repo_root.runtime,
         &repo_root.git_path,
         ["show", "-s", "--format=%H%n%s", "HEAD"],
     )?;
@@ -476,13 +480,13 @@ pub fn push(
     registry: &WorkspaceRegistry,
     repo_root: &str,
     set_upstream: bool,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<GitPushResult> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
 
     let upstream = git_stdout_line_opt(
-        &repo_root.workspace,
+        &repo_root.runtime,
         &repo_root.git_path,
         ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
     )?;
@@ -494,7 +498,7 @@ pub fn push(
     }
 
     let output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         ["push"],
         NETWORK_TIMEOUT_SECS,
@@ -531,7 +535,7 @@ fn push_set_upstream(repo_root: &ResolvedGitDirectory) -> Result<GitPushResult> 
         })?;
     crate::modules::git::plumbing::check_branch_name(repo_root, &branch)?;
     let output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         set_upstream_args(&remote, &branch),
         NETWORK_TIMEOUT_SECS,
@@ -567,7 +571,7 @@ fn log_scope_args(repo_root: &ResolvedGitDirectory, scope: &GitLogScope) -> Resu
         GitLogScope::All => {
             let mut revs = vec!["--branches".to_string(), "--remotes".to_string()];
             let head = git_stdout_line_opt(
-                &repo_root.workspace,
+                &repo_root.runtime,
                 &repo_root.git_path,
                 ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
             )?;
@@ -602,10 +606,10 @@ pub fn log(
     limit: u32,
     skip: u32,
     scope: &GitLogScope,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<Vec<GitLogEntry>> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     let bounded = limit.clamp(1, MAX_LOG_LIMIT);
     let mut args: Vec<String> = [
         "log",
@@ -626,7 +630,7 @@ pub fn log(
     .collect();
     args.extend(log_scope_args(&repo_root, scope)?);
     let output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         &args,
         DEFAULT_TIMEOUT_SECS,
@@ -739,14 +743,14 @@ pub fn commit_count(
     registry: &WorkspaceRegistry,
     repo_root: &str,
     scope: &GitLogScope,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<u32> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     let mut args = vec!["rev-list".to_string(), "--count".to_string()];
     args.extend(log_scope_args(&repo_root, scope)?);
     let output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         &args,
         DEFAULT_TIMEOUT_SECS,
@@ -801,16 +805,16 @@ pub fn commit_files(
     registry: &WorkspaceRegistry,
     repo_root: &str,
     sha: &str,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<Vec<GitCommitFileChange>> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     if !sha_is_safe(sha) {
         return Err(GitError::command("git diff-tree", "invalid commit sha"));
     }
 
     let output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         [
             OsStr::new("diff-tree"),
@@ -861,10 +865,10 @@ pub fn commit_file_diff(
     sha: &str,
     path: &str,
     original_path: Option<&str>,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<GitDiffContentResult> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     if !sha_is_safe(sha) {
         return Err(GitError::command("git show", "invalid commit sha"));
     }
@@ -886,20 +890,20 @@ pub fn commit_file_diff(
     };
 
     let parent = git_stdout_line_opt(
-        &repo_root.workspace,
+        &repo_root.runtime,
         &repo_root.git_path,
         ["rev-parse", &format!("{sha}^")],
     )?;
     let original = match parent.as_deref() {
         Some(p) => git_show_text(
-            &repo_root.workspace,
+            &repo_root.runtime,
             &repo_root.git_path,
             &format!("{p}:{original_rel}"),
         )?,
         None => TextSource::Missing,
     };
     let modified = git_show_text(
-        &repo_root.workspace,
+        &repo_root.runtime,
         &repo_root.git_path,
         &format!("{sha}:{rel}"),
     )?;
@@ -919,7 +923,7 @@ pub fn commit_file_diff(
         diff_args.push(original_rel.clone().into());
     }
     let patch_output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         diff_args,
         DEFAULT_TIMEOUT_SECS,
@@ -946,15 +950,15 @@ pub fn remote_url(
     registry: &WorkspaceRegistry,
     repo_root: &str,
     name: &str,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<Option<String>> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     if name.is_empty() || name.len() > 64 || !name.chars().all(is_remote_name_char) {
         return Ok(None);
     }
     git_stdout_line_opt(
-        &repo_root.workspace,
+        &repo_root.runtime,
         &repo_root.git_path,
         ["config", "--get", &format!("remote.{name}.url")],
     )
@@ -1071,15 +1075,11 @@ fn status_label_for(c: char) -> String {
     }
 }
 
-pub fn fetch(
-    registry: &WorkspaceRegistry,
-    repo_root: &str,
-    workspace: &WorkspaceEnv,
-) -> Result<()> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+pub fn fetch(registry: &WorkspaceRegistry, repo_root: &str, runtime: &ToolRuntime) -> Result<()> {
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     let output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         ["fetch", "--prune"],
         NETWORK_TIMEOUT_SECS,
@@ -1090,12 +1090,12 @@ pub fn fetch(
 pub fn pull_ff_only(
     registry: &WorkspaceRegistry,
     repo_root: &str,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<()> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     let output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         ["pull", "--ff-only"],
         NETWORK_TIMEOUT_SECS,
@@ -1132,15 +1132,15 @@ fn pathspec(repo_root: &Path, absolute: &Path) -> String {
 pub fn list_branches(
     registry: &WorkspaceRegistry,
     repo_root: &str,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<GitBranchListResult> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
 
     let mut branches: Vec<GitBranchEntry> = Vec::new();
 
     let current_branch = git_stdout_line_opt(
-        &repo_root.workspace,
+        &repo_root.runtime,
         &repo_root.git_path,
         ["rev-parse", "--abbrev-ref", "HEAD"],
     )
@@ -1149,7 +1149,7 @@ pub fn list_branches(
     let is_detached_head = current_branch.as_deref() == Some("HEAD");
 
     if let Ok(lines) = git_stdout_lines(
-        &repo_root.workspace,
+        &repo_root.runtime,
         &repo_root.git_path,
         ["branch", "--format=%(refname:short)%00%(HEAD)"],
     ) {
@@ -1171,7 +1171,7 @@ pub fn list_branches(
     }
 
     if let Ok(lines) = git_stdout_lines(
-        &repo_root.workspace,
+        &repo_root.runtime,
         &repo_root.git_path,
         ["worktree", "list", "--porcelain"],
     ) {
@@ -1283,15 +1283,15 @@ pub fn checkout_branch(
     registry: &WorkspaceRegistry,
     repo_root: &str,
     branch_name: &str,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<()> {
-    let repo_root = authorized_repo_root(registry, repo_root, workspace)?;
-    ensure_git_available(&repo_root.workspace)?;
+    let repo_root = authorized_repo_root(registry, repo_root, runtime)?;
+    ensure_git_available(&repo_root.runtime)?;
     if branch_name.starts_with('-') || branch_name.is_empty() {
         return Err(GitError::InvalidPath(branch_name.into()));
     }
     let output = run_git(
-        &repo_root.workspace,
+        &repo_root.runtime,
         Some(&repo_root.git_path),
         ["checkout", branch_name],
         DEFAULT_TIMEOUT_SECS,

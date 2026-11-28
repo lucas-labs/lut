@@ -1,5 +1,4 @@
 import { usePreferencesStore } from '@/modules/settings/preferences';
-import { currentWorkspaceEnv, useWorkspaceEnvStore, workspaceScopeKey } from '@/modules/workspace';
 import { invoke } from '@tauri-apps/api/core';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -98,8 +97,6 @@ type Options = {
 };
 
 export function useFileTree(rootPath: string | null, options?: Options) {
-  const workspace = useWorkspaceEnvStore((s) => s.env);
-  const workspaceKey = workspaceScopeKey(workspace);
   const showHidden = usePreferencesStore((s) => s.showHidden);
   const showHiddenRef = useRef(showHidden);
   const gitDecorations = usePreferencesStore((s) => s.explorerGitDecorations);
@@ -120,7 +117,7 @@ export function useFileTree(rootPath: string | null, options?: Options) {
   const expandedRef = useRef(expanded);
   const nodesRef = useRef(nodes);
   const optionsRef = useRef(options);
-  const scopeKey = `${workspaceKey}\u0000${rootPath ?? ''}`;
+  const scopeKey = rootPath ?? '';
   const scopeKeyRef = useRef(scopeKey);
   const scopeGenerationRef = useRef(0);
   // The newest read started for each directory.
@@ -197,7 +194,6 @@ export function useFileTree(rootPath: string | null, options?: Options) {
           path,
           showHidden,
           gitDecorations: gitDecorationsRef.current,
-          workspace,
         });
       } catch (e) {
         if (!isCurrent()) return false;
@@ -260,7 +256,7 @@ export function useFileTree(rootPath: string | null, options?: Options) {
       }
       return true;
     },
-    [scopeKey, workspace, watches],
+    [scopeKey, watches],
   );
 
   const fetchChildren = useCallback(
@@ -272,7 +268,7 @@ export function useFileTree(rootPath: string | null, options?: Options) {
     [readChildren],
   );
 
-  // A new scope (root or workspace) starts empty, with the root's cached expansion; the same root keeps what is
+  // A new scope (root) starts empty, with the root's cached expansion; the same root keeps what is
   // expanded.
   const [scopeShown, setScopeShown] = useState<{ key: string; root: string | null } | null>(null);
   if (scopeShown?.key !== scopeKey) {
@@ -464,7 +460,7 @@ export function useFileTree(rootPath: string | null, options?: Options) {
       const path = joinPath(pendingCreate.parentPath, trimmed);
       const cmd = pendingCreate.kind === 'dir' ? 'fs_create_dir' : 'fs_create_file';
       try {
-        await invoke(cmd, { path, workspace: currentWorkspaceEnv() });
+        await invoke(cmd, { path });
         await fetchChildren(pendingCreate.parentPath);
       } catch (e) {
         console.error(`${cmd} failed:`, e);
@@ -492,7 +488,7 @@ export function useFileTree(rootPath: string | null, options?: Options) {
         return;
       }
       const to = joinPath(parent, trimmed);
-      const renamed = await invoke('fs_rename', { from: renaming, to, workspace }).then(
+      const renamed = await invoke('fs_rename', { from: renaming, to }).then(
         () => true,
         (e: unknown) => {
           console.error('fs_rename failed:', e);
@@ -505,12 +501,12 @@ export function useFileTree(rootPath: string | null, options?: Options) {
       }
       setRenaming(null);
     },
-    [renaming, workspace, scopeKey, fetchChildren],
+    [renaming, scopeKey, fetchChildren],
   );
 
   const deletePath = useCallback(
     async (path: string) => {
-      const deleted = await invoke('fs_delete', { path, workspace }).then(
+      const deleted = await invoke('fs_delete', { path }).then(
         () => true,
         (e: unknown) => {
           console.error('fs_delete failed:', e);
@@ -521,7 +517,7 @@ export function useFileTree(rootPath: string | null, options?: Options) {
       optionsRef.current?.onPathsDeleted?.([path]);
       if (scopeKeyRef.current === scopeKey) await fetchChildren(dirname(path));
     },
-    [workspace, scopeKey, fetchChildren],
+    [scopeKey, fetchChildren],
   );
 
   const deletePaths = useCallback(
@@ -533,7 +529,6 @@ export function useFileTree(rootPath: string | null, options?: Options) {
         const { deleted, failed } = await invoke<DeleteBatchResult>('fs_delete_batch', {
           paths: topLevelPaths,
           root: rootPath ?? '',
-          workspace,
         });
         if (deleted.length > 0) {
           optionsRef.current?.onPathsDeleted?.(deleted);
@@ -546,7 +541,7 @@ export function useFileTree(rootPath: string | null, options?: Options) {
       };
       await run();
     },
-    [workspace, rootPath, scopeKey, fetchChildren],
+    [rootPath, scopeKey, fetchChildren],
   );
 
   const resolveMoveConflict = useCallback(
@@ -588,7 +583,6 @@ export function useFileTree(rootPath: string | null, options?: Options) {
               to: item.to,
               root: rootPath ?? '',
               expectedConflict,
-              workspace,
             }),
           resolveConflict: (item) => resolveMoveConflict(item.name),
           canReplace: (item) => optionsRef.current?.canReplacePath?.(item.to) ?? true,
@@ -611,7 +605,7 @@ export function useFileTree(rootPath: string | null, options?: Options) {
       };
       await run();
     },
-    [workspace, rootPath, scopeKey, resolveMoveConflict, fetchChildren],
+    [rootPath, scopeKey, resolveMoveConflict, fetchChildren],
   );
 
   return {

@@ -1,5 +1,4 @@
 import { ShapeError } from '@/lib/shape';
-import type { WorkspaceEnv } from '@/modules/workspace';
 import { invoke } from '@tauri-apps/api/core';
 import { LazyStore } from '@tauri-apps/plugin-store';
 import { isEphemeralSpace } from './ephemeral';
@@ -10,7 +9,6 @@ export type SpaceMeta = {
   id: string;
   name: string;
   root: string | null;
-  env: WorkspaceEnv;
   /** Opt-in accent, index into SPACE_COLORS. Undefined = theme primary. */
   color?: number;
   createdAt: number;

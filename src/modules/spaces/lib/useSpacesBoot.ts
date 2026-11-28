@@ -3,9 +3,9 @@ import { getLaunchArgDir } from '@/modules/platform';
 import { usePreferencesStore } from '@/modules/settings/preferences';
 import type { Tab } from '@/modules/tabs';
 import { isLeaf, type PaneNode } from '@/modules/terminal/lib/panes';
-import { parseWorkspaceScopeKey, type WorkspaceEnv, workspaceNative } from '@/modules/workspace';
+import { workspaceNative } from '@/modules/workspace';
 import { useEffect, useRef } from 'react';
-import { activeSpaceEnv, freshTabCwd } from './activeSpace';
+import { freshTabCwd } from './activeSpace';
 import { EPHEMERAL_SPACE_ID, ephemeralSpaceMeta, ephemeralTabCwd } from './ephemeral';
 import { reportSpacesLoad } from './loadNotice';
 import { freshTerminalTab, hydrateTabs } from './serialize';
@@ -16,7 +16,6 @@ type Params = {
   ready: boolean;
   launchCwd: string | null;
   home: string | null;
-  adoptWorkspaceEnv: (env: WorkspaceEnv) => Promise<string | null>;
 };
 
 function uniqueCwds(tabs: Tab[]): string[] {
@@ -59,17 +58,13 @@ function activeIndexes(states: Map<string, SpaceState>): Record<string, number> 
  * one terminal; else the default space is created on first run or when the saved file was unusable. What could not be
  * restored is reported. Other failures are logged: the app still starts, with the launch tab.
  */
-export async function bootSpaces({
-  launchCwd,
-  home,
-  adoptWorkspaceEnv,
-}: Omit<Params, 'ready'>): Promise<void> {
+export async function bootSpaces({ launchCwd, home }: Omit<Params, 'ready'>): Promise<void> {
   const { allocId, replaceTabs, setActiveSpaceForNewTabs } = useNavigationStore.getState();
   try {
     const load = await loadAll();
     reportSpacesLoad(load);
     const { spaces: saved, activeId, states } = load.data;
-    // Hydrate prefs before reading the ephemeral Space and the saved workspace env.
+    // Hydrate prefs before reading the ephemeral Space.
     await usePreferencesStore
       .getState()
       .init()
@@ -78,11 +73,9 @@ export async function bootSpaces({
 
     if (prefs.ephemeralSpace.enabled) {
       const cwd = ephemeralTabCwd(getLaunchArgDir() ?? null, prefs.ephemeralSpace.folder);
-      const env = parseWorkspaceScopeKey(prefs.defaultWorkspaceEnv);
-      const meta = ephemeralSpaceMeta(prefs.ephemeralSpace, env, cwd);
+      const meta = ephemeralSpaceMeta(prefs.ephemeralSpace, cwd);
       const spaces = [meta, ...saved];
       setActiveSpaceForNewTabs(EPHEMERAL_SPACE_ID);
-      await adoptWorkspaceEnv(env);
       const tab = freshTerminalTab(EPHEMERAL_SPACE_ID, cwd, allocId);
       const restored = [tab, ...restoreTabs(saved, states, allocId)];
       await authorizeCwds(restored);
@@ -98,7 +91,6 @@ export async function bootSpaces({
         id: DEFAULT_SPACE_ID,
         name: 'Default',
         root,
-        env: parseWorkspaceScopeKey(prefs.defaultWorkspaceEnv),
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
@@ -114,14 +106,9 @@ export async function bootSpaces({
     const active = activeId && spaces.some((s) => s.id === activeId) ? activeId : spaces[0].id;
     setActiveSpaceForNewTabs(active);
 
-    // Apply the space's env+home before the fresh-tab fallback and spawns
-    // below; env is set synchronously so cwd resolution picks WSL vs local.
-    const env = activeSpaceEnv(spaces, active);
-    const restoredHome = await adoptWorkspaceEnv(env);
-
     // Active space must never be empty, else its tab list shows nothing.
     if (!restored.some((t) => t.spaceId === active)) {
-      const cwd = freshTabCwd(env, restoredHome, launchCwd, home);
+      const cwd = freshTabCwd(launchCwd, home);
       restored.push(freshTerminalTab(active, cwd, allocId));
     }
 
@@ -137,14 +124,12 @@ export async function bootSpaces({
   }
 }
 
-export function useSpacesBoot({ ready, launchCwd, home, adoptWorkspaceEnv }: Params) {
+export function useSpacesBoot({ ready, launchCwd, home }: Params) {
   const done = useRef(false);
 
   useEffect(() => {
     if (!ready || done.current) return;
     done.current = true;
-    void bootSpaces({ launchCwd, home, adoptWorkspaceEnv }).finally(() =>
-      useNavigationStore.getState().markBooted(),
-    );
-  }, [ready, launchCwd, home, adoptWorkspaceEnv]);
+    void bootSpaces({ launchCwd, home }).finally(() => useNavigationStore.getState().markBooted());
+  }, [ready, launchCwd, home]);
 }

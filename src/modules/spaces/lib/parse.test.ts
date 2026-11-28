@@ -15,7 +15,6 @@ function space(id: string, over: Record<string, unknown> = {}) {
     id,
     name: id.toUpperCase(),
     root: `/${id}`,
-    env: { kind: 'local' },
     createdAt: 1,
     updatedAt: 2,
     ...over,
@@ -88,10 +87,7 @@ describe('parseSpacesStore', () => {
       { id: 3, kind: 'preview', spaceId: 'a', title: 'p', url: 'http://localhost:3000' },
       { id: 4, kind: 'markdown', spaceId: 'a', title: 'm', path: '/a/README.md' },
     ] as Tab[]);
-    const spaces = [
-      space('a', { color: 3 }),
-      space('b', { root: null, env: { kind: 'wsl', distro: 'Ubuntu' } }),
-    ];
+    const spaces = [space('a', { color: 3 }), space('b', { root: null })];
     const parsed = parseSpacesStore([
       ['spaces', spaces],
       ['activeId', 'b'],
@@ -120,9 +116,6 @@ describe('parseSpacesStore', () => {
   it('names the field of a store that fails validation', () => {
     expect(failedAt([['spaces', { a: space('a') }]])).toBe('spaces');
     expect(failedAt([['spaces', [space('a'), space('b', { name: 7 })]]])).toBe('spaces[1].name');
-    expect(failedAt([['spaces', [space('a', { env: { kind: 'ssh' } })]]])).toBe(
-      'spaces[0].env.kind',
-    );
     expect(failedAt([['spaces', [space('a'), space('a')]]])).toBe('spaces[1].id');
     expect(failedAt([['activeId', 4]])).toBe('activeId');
     expect(failedAt(store([], [['state:a', { tabs: {}, activeTabIndex: 0 }]]))).toBe(

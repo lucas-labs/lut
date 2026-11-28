@@ -17,16 +17,15 @@ describe('the ephemeral Space (E16-15)', () => {
   });
 
   it('is built from its settings, with the colour only when one is set', () => {
-    const meta = ephemeralSpaceMeta(prefs, { kind: 'local' }, 'C:/work', 5);
+    const meta = ephemeralSpaceMeta(prefs, 'C:/work', 5);
     expect(meta).toEqual({
       id: EPHEMERAL_SPACE_ID,
       name: 'Scratch',
       root: 'C:/work',
-      env: { kind: 'local' },
       createdAt: 5,
       updatedAt: 5,
     });
-    expect(ephemeralSpaceMeta({ ...prefs, color: 2 }, { kind: 'local' }, null).color).toBe(2);
+    expect(ephemeralSpaceMeta({ ...prefs, color: 2 }, null).color).toBe(2);
   });
 
   it('is told apart by its id', () => {

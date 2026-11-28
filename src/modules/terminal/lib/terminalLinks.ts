@@ -10,7 +10,7 @@ import {
   planLinkActivation,
   resolveLinkPath,
 } from '@/modules/terminal/ghostty/core/terminalLinkTargets';
-import { getWslHome, type WorkspaceEnv } from '@/modules/workspace';
+import { getWslHome, isWslPath, linuxToHostPath, type ToolRuntime } from '@/modules/workspace';
 import { invoke } from '@tauri-apps/api/core';
 import { homeDir } from '@tauri-apps/api/path';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
@@ -18,10 +18,11 @@ import { hostname } from '@tauri-apps/plugin-os';
 import { toast } from 'sonner';
 
 export type LinkActivationContext = {
-  /** The pane's last reported working directory, canonical form. */
+  /** The pane's last reported working directory, a host path. */
   readonly cwd: string | null;
   readonly focus: () => void;
-  readonly workspace: WorkspaceEnv;
+  /** Where the pane's shell runs: an absolute path it prints is that filesystem's. */
+  readonly runtime: ToolRuntime;
   readonly isCurrent: () => boolean;
 };
 
@@ -92,14 +93,21 @@ async function runPlan(
         deps.inform('Remote file link ignored', plan.host);
         return;
       }
-      await openLocalPath([plan.path], undefined, deps, context.isCurrent, true);
+      await openLocalPath(
+        [shellPath(plan.path, context.runtime)],
+        undefined,
+        deps,
+        context.isCurrent,
+        true,
+      );
       return;
     }
     case 'path': {
       const home = plan.path.startsWith('~') ? await deps.home() : null;
       const candidates = pathCandidates(plan.path)
         .map((candidate) => resolveLinkPath(candidate, { cwd: context.cwd, home }))
-        .filter((candidate): candidate is string => candidate !== null);
+        .filter((candidate): candidate is string => candidate !== null)
+        .map((candidate) => shellPath(candidate, context.runtime));
       if (candidates.length === 0) return;
       const opened = await openLocalPath(candidates, plan.line, deps, context.isCurrent);
       if (!opened && context.isCurrent()) deps.inform('File not found', truncate(plan.path));
@@ -143,12 +151,18 @@ async function existingTarget(
   return { path: canonical, kind: resolved === 'dir' ? 'dir' : 'file' };
 }
 
+/** A path the shell printed, as a host path: inside WSL an absolute `/…` path is the distro's. */
+function shellPath(path: string, runtime: ToolRuntime): string {
+  if (runtime.kind !== 'wsl' || !path.startsWith('/') || path.startsWith('//')) return path;
+  return linuxToHostPath(runtime.distro, path);
+}
+
 function truncate(text: string, max = 200): string {
   return text.length > max ? `${text.slice(0, max)}...` : text;
 }
 
 function defaultDeps(context: LinkActivationContext): LinkActivationDeps {
-  const workspace = context.workspace;
+  const runtime = context.runtime;
   const navigator = getLspNavigator();
   return {
     openUrl: (url, focus) => openExternalUrl(url, focus),
@@ -156,19 +170,14 @@ function defaultDeps(context: LinkActivationContext): LinkActivationDeps {
       const stat = await invoke<{ kind: StatKind }>('fs_stat', {
         path,
         localOnly,
-        workspace,
       }).catch(() => null);
       return stat?.kind ?? null;
     },
     canonicalize: (path, localOnly) =>
-      invoke<string>('fs_canonicalize', {
-        path,
-        localOnly,
-        workspace,
-      }).catch(() => null),
+      invoke<string>('fs_canonicalize', { path, localOnly }).catch(() => null),
     home: async () => {
       try {
-        return workspace.kind === 'wsl' ? await getWslHome(workspace.distro) : await homeDir();
+        return runtime.kind === 'wsl' ? await getWslHome(runtime.distro) : await homeDir();
       } catch {
         return null;
       }
@@ -176,7 +185,7 @@ function defaultDeps(context: LinkActivationContext): LinkActivationDeps {
     hostname: () => hostname().catch(() => null),
     openInEditor: (path, line) => navigator?.openFile(path, line),
     reveal: async (path) => {
-      if (workspace.kind !== 'local') return;
+      if (isWslPath(path)) return;
       await revealItemInDir(/^[A-Za-z]:/.test(path) ? path.replace(/\//g, '\\') : path);
     },
     inform: (title, description) => toast(title, { description }),

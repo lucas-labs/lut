@@ -1,3 +1,4 @@
+import type { ToolRuntime } from '@/modules/workspace';
 import type { GhosttyTerminalEvent } from '@lut/ghostty-core/protocol';
 import { parseOsc7, parseOsc52Clipboard } from '../../lib/osc-handlers';
 
@@ -11,6 +12,8 @@ export type GhosttySemanticEventCallbacks = {
   readonly onNotification?: (title: string, body: string) => void;
   readonly onOverflow?: (dropped: number) => void;
   readonly onTitle?: (title: string) => void;
+  /** Where the shell runs, so its OSC 7 paths become host paths; the host when not given. */
+  readonly runtime?: () => ToolRuntime;
 };
 
 /**
@@ -34,7 +37,7 @@ export class GhosttySemanticEventRouter {
         break;
       case 'pwd': {
         if (this.inCommand) break;
-        const cwd = parseOsc7(event.uri);
+        const cwd = parseOsc7(event.uri, this.callbacks.runtime?.());
         if (cwd) this.callbacks.onCwd?.(cwd);
         break;
       }

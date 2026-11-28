@@ -1,13 +1,11 @@
 // @vitest-environment happy-dom
 import { initialNavigationData, type Tab, useNavigationStore } from '@/modules/navigation';
 import { useSpaces } from '@/modules/spaces';
-import type { WorkspaceEnv } from '@/modules/workspace';
 import { act, createElement, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fake = vi.hoisted(() => ({
-  adopt: vi.fn<(env: WorkspaceEnv) => Promise<string | null>>(),
   nextSpace: 0,
 }));
 
@@ -23,13 +21,8 @@ vi.mock('@/modules/spaces', async () => ({
   useSpacesBoot: () => {},
   useSpacePersistence: () => {},
 }));
-vi.mock('./useWorkspaceSwitcher', () => ({
-  useWorkspaceSwitcher: () => ({
-    home: '/home',
-    launchCwd: '/home',
-    launchCwdResolved: true,
-    adoptWorkspaceEnv: fake.adopt,
-  }),
+vi.mock('./useHostDirs', () => ({
+  useHostDirs: () => ({ home: '/home', launchCwd: '/home', launchCwdResolved: true }),
 }));
 
 const { useWorkspaceCoordinator } = await import('./useWorkspaceCoordinator');
@@ -42,7 +35,6 @@ const coordinator = () => {
   return probe.current;
 };
 
-const WSL: WorkspaceEnv = { kind: 'wsl', distro: 'Ubuntu' };
 const nav = () => useNavigationStore.getState();
 const spaceIds = () => useSpaces.getState().spaces.map((s) => s.id);
 const activeSpace = () => useSpaces.getState().activeId;
@@ -77,21 +69,19 @@ function render(activeCwd: string | null = '/work') {
 }
 
 /**
- * Spaces `a` (root /a) and `b` (root /b, WSL), `a` active; tab 1 in `a`, tabs 3 and 5 in `b`, tab 1 active.
+ * Spaces `a` (root /a) and `b` (root /b), `a` active; tab 1 in `a`, tabs 3 and 5 in `b`, tab 1 active.
  */
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  fake.adopt.mockReset().mockResolvedValue(null);
   fake.nextSpace = 0;
-  const space = (id: string, root: string, env: WorkspaceEnv) => ({
+  const space = (id: string, root: string) => ({
     id,
     name: id.toUpperCase(),
     root,
-    env,
     createdAt: 0,
     updatedAt: 0,
   });
-  useSpaces.getState().hydrate([space('a', '/a', { kind: 'local' }), space('b', '/b', WSL)], 'a');
+  useSpaces.getState().hydrate([space('a', '/a'), space('b', '/b')], 'a');
   useNavigationStore.setState({
     ...initialNavigationData(),
     tabs: [terminal(1, 'a'), terminal(3, 'b'), terminal(5, 'b')],
@@ -109,11 +99,9 @@ afterEach(() => {
 });
 
 describe('useWorkspaceCoordinator', () => {
-  it('follows a space switch with its environment and its last tab', () => {
+  it('follows a space switch with its last tab', () => {
     render();
-    expect(fake.adopt).not.toHaveBeenCalled();
     act(() => coordinator().switchSpace('b'));
-    expect(fake.adopt).toHaveBeenCalledExactlyOnceWith(WSL);
     expect(nav().activeId).toBe(5);
     expect(nav().activeSpaceId).toBe('b');
   });
@@ -125,11 +113,11 @@ describe('useWorkspaceCoordinator', () => {
     expect(nav().activeId).toBe(3);
   });
 
-  it('opens a new space at the active directory, with the current environment and a tab', () => {
+  it('opens a new space at the active directory, with a tab', () => {
     render('/work');
     act(() => void coordinator().newSpace());
     const created = last(useSpaces.getState().spaces);
-    expect(created).toMatchObject({ id: 'new-1', name: 'Space 3', root: '/work', env: { kind: 'local' } });
+    expect(created).toMatchObject({ id: 'new-1', name: 'Space 3', root: '/work' });
     expect(activeSpace()).toBe('new-1');
     const [tab] = tabsIn('new-1');
     expect(tab).toMatchObject({ kind: 'terminal', cwd: '/work' });

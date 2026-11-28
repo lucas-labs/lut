@@ -9,7 +9,7 @@ use super::atomic::write_atomic;
 use super::blocking;
 use super::index::FileIndexState;
 use super::mutate::note_changed;
-use crate::modules::workspace::{resolve_path, WorkspaceEnv};
+use crate::modules::host_paths::{host_path, wsl_location};
 
 const MAX_READ_BYTES: u64 = 10 * 1024 * 1024; // 10 MB
 /// Ceiling for explicit "open anyway"; mirrored as FORCE_READ_LIMIT in useDocument.ts.
@@ -58,16 +58,8 @@ fn mtime_millis(meta: &fs::Metadata) -> u64 {
 }
 
 #[tauri::command]
-pub async fn fs_read_file(
-    path: String,
-    workspace: Option<WorkspaceEnv>,
-    force: Option<bool>,
-) -> Result<ReadResult, String> {
-    blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        read_file_sync(&resolve_path(&path, &workspace), force.unwrap_or(false))
-    })
-    .await
+pub async fn fs_read_file(path: String, force: Option<bool>) -> Result<ReadResult, String> {
+    blocking(move || read_file_sync(&host_path(&path), force.unwrap_or(false))).await
 }
 
 fn read_file_sync(p: &Path, force: bool) -> Result<ReadResult, String> {
@@ -147,15 +139,13 @@ struct FileWrittenEvent {
 pub async fn fs_write_file(
     path: String,
     content: String,
-    workspace: Option<WorkspaceEnv>,
     source: Option<String>,
     app: tauri::AppHandle,
     index: tauri::State<'_, FileIndexState>,
 ) -> Result<u64, String> {
     let index = index.inner().clone();
     let (path, mtime) = blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        let target = resolve_path(&path, &workspace);
+        let target = host_path(&path);
         let original = fs::metadata(&target).ok();
         write_atomic(&target, content.as_bytes()).map_err(|e| {
             log::warn!("fs_write_file({}) failed: {e}", target.display());
@@ -178,46 +168,26 @@ pub async fn fs_write_file(
 }
 
 #[tauri::command]
-pub async fn fs_canonicalize(
-    path: String,
-    workspace: Option<WorkspaceEnv>,
-    local_only: Option<bool>,
-) -> Result<String, String> {
+pub async fn fs_canonicalize(path: String, local_only: Option<bool>) -> Result<String, String> {
     validate_link_path(&path, local_only)?;
     blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
         #[cfg(windows)]
         if local_only == Some(true) {
-            let canon =
-                super::local_file::canonicalize(&super::local_file::open(&path, &workspace)?)?;
-            return match &workspace {
-                WorkspaceEnv::Wsl { distro } => canonical_wsl_path(&canon, distro),
-                WorkspaceEnv::Local => Ok(canon),
-            };
+            return super::local_file::canonicalize(&super::local_file::open(&path)?);
         }
-        let p = resolve_path(&path, &workspace);
-        let canon = std::fs::canonicalize(&p).map_err(|e| e.to_string())?;
-        let canon = super::to_canon(&canon);
-        #[cfg(windows)]
-        if let WorkspaceEnv::Wsl { distro } = &workspace {
-            return canonical_wsl_path(&canon, distro);
-        }
-        Ok(canon)
+        let canon = std::fs::canonicalize(host_path(&path)).map_err(|e| e.to_string())?;
+        Ok(super::to_canon(&canon))
     })
     .await
 }
 
 #[tauri::command]
-pub async fn fs_stat(
-    path: String,
-    workspace: Option<WorkspaceEnv>,
-    local_only: Option<bool>,
-) -> Result<FileStat, String> {
+pub async fn fs_stat(path: String, local_only: Option<bool>) -> Result<FileStat, String> {
     validate_link_path(&path, local_only)?;
     blocking(move || {
         #[cfg(windows)]
         if local_only == Some(true) {
-            let file = super::local_file::open(&path, &WorkspaceEnv::from_option(workspace))?;
+            let file = super::local_file::open(&path)?;
             let meta = file.metadata().map_err(|e| e.to_string())?;
             if !meta.is_file() && !meta.is_dir() {
                 return Err("only regular files and directories can be opened".into());
@@ -232,54 +202,27 @@ pub async fn fs_stat(
                 },
             });
         }
-        stat_path(path, workspace)
+        stat_path(path)
     })
     .await
 }
 
-#[cfg(any(windows, test))]
-fn canonical_wsl_path(path: &str, distro: &str) -> Result<String, String> {
-    for host in ["wsl.localhost", "wsl$"] {
-        let prefix = format!("//{host}/{distro}");
-        if path
-            .get(..prefix.len())
-            .is_some_and(|p| p.eq_ignore_ascii_case(&prefix))
-        {
-            let tail = &path[prefix.len()..];
-            if tail.is_empty() {
-                return Ok("/".into());
-            }
-            if tail.starts_with('/') {
-                return Ok(tail.into());
-            }
-        }
-    }
-    let bytes = path.as_bytes();
-    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == b":/" {
-        return Ok(format!(
-            "/mnt/{}/{}",
-            (bytes[0] as char).to_ascii_lowercase(),
-            &path[3..]
-        ));
-    }
-    Err("canonical path is outside the workspace's WSL namespace".into())
-}
-
+// A WSL distro's share is local storage; any other `//server` path is not.
 fn validate_link_path(path: &str, local_only: Option<bool>) -> Result<(), String> {
     if local_only == Some(true)
         && path
             .as_bytes()
             .get(..2)
             .is_some_and(|prefix| prefix.iter().all(|byte| matches!(byte, b'/' | b'\\')))
+        && wsl_location(path).is_none()
     {
         return Err("network and device paths are not local file links".into());
     }
     Ok(())
 }
 
-fn stat_path(path: String, workspace: Option<WorkspaceEnv>) -> Result<FileStat, String> {
-    let workspace = WorkspaceEnv::from_option(workspace);
-    let p = resolve_path(&path, &workspace);
+fn stat_path(path: String) -> Result<FileStat, String> {
+    let p = host_path(&path);
     let meta = std::fs::metadata(&p).map_err(|e| e.to_string())?;
     if !meta.is_file() && !meta.is_dir() {
         return Err("only regular files and directories can be opened".into());
@@ -337,34 +280,12 @@ mod tests {
                 .err()
                 .unwrap()
                 .contains("regular"));
-            assert!(fs_stat(path.to_string_lossy().into_owned(), None, None)
+            assert!(fs_stat(path.to_string_lossy().into_owned(), None)
                 .await
                 .err()
                 .unwrap()
                 .contains("regular"));
         }
-    }
-
-    #[test]
-    fn canonical_wsl_paths_keep_the_distro_namespace() {
-        assert_eq!(
-            canonical_wsl_path("//wsl.localhost/Ubuntu/home/me/target", "Ubuntu").unwrap(),
-            "/home/me/target"
-        );
-        assert_eq!(
-            canonical_wsl_path("//wsl$/Ubuntu/home/Target", "Ubuntu").unwrap(),
-            "/home/Target"
-        );
-        assert_eq!(
-            canonical_wsl_path("C:/work/target", "Ubuntu").unwrap(),
-            "/mnt/c/work/target"
-        );
-        assert_eq!(
-            canonical_wsl_path("//wsl.localhost/Ubuntu", "Ubuntu").unwrap(),
-            "/"
-        );
-        assert!(canonical_wsl_path("//wsl.localhost/Ubuntu-other/file", "Ubuntu").is_err());
-        assert!(canonical_wsl_path("//remote/share/file", "Ubuntu").is_err());
     }
 
     #[cfg(windows)]
@@ -380,26 +301,21 @@ mod tests {
         std::os::windows::fs::symlink_dir(r"\\lut-unreachable.invalid\share", &remote).unwrap();
         for path in [&local, &local.join("file"), &remote, &remote.join("file")] {
             let path = super::super::to_canon(path);
-            assert!(fs_stat(path.clone(), None, Some(true))
+            assert!(fs_stat(path.clone(), Some(true))
                 .await
                 .err()
                 .unwrap()
                 .contains("reparse"));
-            assert!(fs_canonicalize(path, None, Some(true))
+            assert!(fs_canonicalize(path, Some(true))
                 .await
                 .err()
                 .unwrap()
                 .contains("reparse"));
         }
         let plain = super::super::to_canon(target.join("file"));
+        assert_eq!(fs_stat(plain.clone(), Some(true)).await.unwrap().size, 4);
         assert_eq!(
-            fs_stat(plain.clone(), None, Some(true)).await.unwrap().size,
-            4
-        );
-        assert_eq!(
-            fs_canonicalize(plain.clone(), None, Some(true))
-                .await
-                .unwrap(),
+            fs_canonicalize(plain.clone(), Some(true)).await.unwrap(),
             super::super::to_canon(std::fs::canonicalize(&plain).unwrap())
         );
     }
@@ -418,13 +334,11 @@ mod tests {
         ] {
             let expected = "network and device paths are not local file links";
             assert_eq!(
-                fs_stat(path.into(), None, Some(true)).await.err().unwrap(),
+                fs_stat(path.into(), Some(true)).await.err().unwrap(),
                 expected
             );
             assert_eq!(
-                fs_canonicalize(path.into(), None, Some(true))
-                    .await
-                    .unwrap_err(),
+                fs_canonicalize(path.into(), Some(true)).await.unwrap_err(),
                 expected
             );
             assert!(validate_link_path(path, None).is_ok());
@@ -446,12 +360,9 @@ mod tests {
             .join("build/../main.ts")
             .to_string_lossy()
             .into_owned();
+        assert_eq!(fs_stat(path.clone(), Some(true)).await.unwrap().size, 7);
         assert_eq!(
-            fs_stat(path.clone(), None, Some(true)).await.unwrap().size,
-            7
-        );
-        assert_eq!(
-            fs_canonicalize(path, None, Some(true)).await.unwrap(),
+            fs_canonicalize(path, Some(true)).await.unwrap(),
             super::super::to_canon(std::fs::canonicalize(external.join("main.ts")).unwrap())
         );
     }

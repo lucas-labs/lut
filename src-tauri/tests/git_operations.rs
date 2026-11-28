@@ -5,7 +5,8 @@ use lut_lib::modules::fs::to_canon;
 use lut_lib::modules::git::errors::GitError;
 use lut_lib::modules::git::operations;
 use lut_lib::modules::git::types::{DiscardEntry, GitLogRefKind, GitLogScope};
-use lut_lib::modules::workspace::{WorkspaceEnv, WorkspaceRegistry};
+use lut_lib::modules::host_paths::ToolRuntime;
+use lut_lib::modules::workspace::WorkspaceRegistry;
 use tempfile::TempDir;
 
 fn skip_if_no_git() -> bool {
@@ -26,7 +27,7 @@ fn resolve_repo_returns_none_outside_repo() {
     let registry = WorkspaceRegistry::default();
     registry.authorize(&canonical).unwrap();
 
-    let info = operations::resolve_repo(&registry, &to_canon(&canonical), &WorkspaceEnv::Local)
+    let info = operations::resolve_repo(&registry, &to_canon(&canonical), &ToolRuntime::Host)
         .expect("resolve_repo");
     assert!(info.is_none());
 }
@@ -41,7 +42,7 @@ fn resolve_repo_returns_branch_for_real_repo() {
     fx.run_git(&["add", "seed.txt"]);
     fx.run_git(&["commit", "-q", "-m", "seed"]);
 
-    let info = operations::resolve_repo(&fx.registry, &fx.repo_str(), &fx.workspace)
+    let info = operations::resolve_repo(&fx.registry, &fx.repo_str(), &fx.runtime)
         .expect("resolve_repo")
         .expect("repo present");
     assert_eq!(info.branch, "main");
@@ -55,7 +56,7 @@ fn resolve_repo_returns_branch_for_unborn_head() {
         return;
     }
     let fx = GitRepoFixture::new();
-    let info = operations::resolve_repo(&fx.registry, &fx.repo_str(), &fx.workspace)
+    let info = operations::resolve_repo(&fx.registry, &fx.repo_str(), &fx.runtime)
         .expect("resolve_repo")
         .expect("repo present even without commits");
     assert_eq!(info.branch, "main");
@@ -69,7 +70,7 @@ fn status_on_empty_repo_has_no_files() {
         return;
     }
     let fx = GitRepoFixture::new();
-    let snap = operations::status(&fx.registry, &fx.repo_str(), &fx.workspace).expect("status");
+    let snap = operations::status(&fx.registry, &fx.repo_str(), &fx.runtime).expect("status");
     assert_eq!(snap.branch, "main");
     assert!(snap.changed_files.is_empty());
     assert_eq!(snap.ahead, 0);
@@ -83,7 +84,7 @@ fn status_lists_untracked_file() {
     }
     let fx = GitRepoFixture::new();
     fx.write_file("hello.txt", "hi\n");
-    let snap = operations::status(&fx.registry, &fx.repo_str(), &fx.workspace).expect("status");
+    let snap = operations::status(&fx.registry, &fx.repo_str(), &fx.runtime).expect("status");
     let entry = snap
         .changed_files
         .iter()
@@ -107,7 +108,7 @@ fn status_expands_small_untracked_directories_into_files() {
     fx.write_file(".gitignore", "feature/ignored.log\n");
     fx.write_file("feature/ignored.log", "x\n");
 
-    let snap = operations::status(&fx.registry, &fx.repo_str(), &fx.workspace).expect("status");
+    let snap = operations::status(&fx.registry, &fx.repo_str(), &fx.runtime).expect("status");
     let mut paths: Vec<&str> = snap.changed_files.iter().map(|f| f.path.as_str()).collect();
     paths.sort();
     assert_eq!(
@@ -131,7 +132,7 @@ fn status_keeps_huge_untracked_directories_collapsed_instead_of_listing_every_fi
     }
     fx.write_file("small/one.txt", "1\n");
 
-    let snap = operations::status(&fx.registry, &fx.repo_str(), &fx.workspace).expect("status");
+    let snap = operations::status(&fx.registry, &fx.repo_str(), &fx.runtime).expect("status");
     let mut paths: Vec<&str> = snap.changed_files.iter().map(|f| f.path.as_str()).collect();
     paths.sort();
     assert_eq!(paths, vec!["generated/", "small/one.txt"]);
@@ -156,7 +157,7 @@ fn discard_and_stage_still_work_on_a_collapsed_untracked_directory() {
             path: "generated/".into(),
             untracked: true,
         }],
-        &fx.workspace,
+        &fx.runtime,
     )
     .expect("discard");
     assert!(!fx.repo_path.join("generated").exists());
@@ -169,15 +170,9 @@ fn stage_then_commit_produces_log_entry() {
     }
     let fx = GitRepoFixture::new();
     fx.write_file("a.txt", "alpha\n");
-    operations::stage(
-        &fx.registry,
-        &fx.repo_str(),
-        &["a.txt".into()],
-        &fx.workspace,
-    )
-    .expect("stage");
+    operations::stage(&fx.registry, &fx.repo_str(), &["a.txt".into()], &fx.runtime).expect("stage");
 
-    let snap = operations::status(&fx.registry, &fx.repo_str(), &fx.workspace).unwrap();
+    let snap = operations::status(&fx.registry, &fx.repo_str(), &fx.runtime).unwrap();
     let entry = snap
         .changed_files
         .iter()
@@ -187,7 +182,7 @@ fn stage_then_commit_produces_log_entry() {
     assert!(!entry.untracked);
 
     let commit =
-        operations::commit(&fx.registry, &fx.repo_str(), "add a", &fx.workspace).expect("commit");
+        operations::commit(&fx.registry, &fx.repo_str(), "add a", &fx.runtime).expect("commit");
     assert_eq!(commit.summary, "add a");
     assert_eq!(commit.commit_sha.len(), 40);
 
@@ -197,7 +192,7 @@ fn stage_then_commit_produces_log_entry() {
         10,
         0,
         &GitLogScope::Head,
-        &fx.workspace,
+        &fx.runtime,
     )
     .expect("log");
     assert_eq!(entries.len(), 1);
@@ -215,23 +210,12 @@ fn unstage_clears_index_entry() {
     fx.run_git(&["add", "a.txt"]);
     fx.run_git(&["commit", "-q", "-m", "init"]);
     fx.write_file("a.txt", "beta\n");
-    operations::stage(
-        &fx.registry,
-        &fx.repo_str(),
-        &["a.txt".into()],
-        &fx.workspace,
-    )
-    .unwrap();
+    operations::stage(&fx.registry, &fx.repo_str(), &["a.txt".into()], &fx.runtime).unwrap();
 
-    operations::unstage(
-        &fx.registry,
-        &fx.repo_str(),
-        &["a.txt".into()],
-        &fx.workspace,
-    )
-    .expect("unstage");
+    operations::unstage(&fx.registry, &fx.repo_str(), &["a.txt".into()], &fx.runtime)
+        .expect("unstage");
 
-    let snap = operations::status(&fx.registry, &fx.repo_str(), &fx.workspace).unwrap();
+    let snap = operations::status(&fx.registry, &fx.repo_str(), &fx.runtime).unwrap();
     let entry = snap
         .changed_files
         .iter()
@@ -250,7 +234,7 @@ fn commit_with_empty_message_is_rejected() {
     fx.write_file("a.txt", "alpha\n");
     fx.run_git(&["add", "a.txt"]);
 
-    match operations::commit(&fx.registry, &fx.repo_str(), "   ", &fx.workspace) {
+    match operations::commit(&fx.registry, &fx.repo_str(), "   ", &fx.runtime) {
         Err(GitError::EmptyCommitMessage) => {}
         Err(other) => panic!("expected EmptyCommitMessage, got {other}"),
         Ok(_) => panic!("expected error for empty message"),
@@ -264,10 +248,10 @@ fn log_on_empty_repo_returns_empty_list() {
     }
     let fx = GitRepoFixture::new();
     for scope in [GitLogScope::Head, GitLogScope::All] {
-        let entries = operations::log(&fx.registry, &fx.repo_str(), 10, 0, &scope, &fx.workspace)
-            .expect("log");
+        let entries =
+            operations::log(&fx.registry, &fx.repo_str(), 10, 0, &scope, &fx.runtime).expect("log");
         assert!(entries.is_empty());
-        let count = operations::commit_count(&fx.registry, &fx.repo_str(), &scope, &fx.workspace)
+        let count = operations::commit_count(&fx.registry, &fx.repo_str(), &scope, &fx.runtime)
             .expect("count");
         assert_eq!(count, 0);
     }
@@ -285,7 +269,7 @@ fn diff_shows_worktree_change() {
     fx.write_file("a.txt", "alpha\nbeta\n");
 
     let diff =
-        operations::diff(&fx.registry, &fx.repo_str(), None, false, &fx.workspace).expect("diff");
+        operations::diff(&fx.registry, &fx.repo_str(), None, false, &fx.runtime).expect("diff");
     assert!(diff.diff_text.contains("+beta"));
 }
 
@@ -302,7 +286,7 @@ fn diff_staged_only_shows_index_change() {
     fx.run_git(&["add", "a.txt"]);
     fx.write_file("a.txt", "alpha\nbeta\ngamma\n");
 
-    let staged = operations::diff(&fx.registry, &fx.repo_str(), None, true, &fx.workspace)
+    let staged = operations::diff(&fx.registry, &fx.repo_str(), None, true, &fx.runtime)
         .expect("staged diff");
     assert!(staged.diff_text.contains("+beta"));
     assert!(!staged.diff_text.contains("+gamma"));
@@ -326,7 +310,7 @@ fn discard_tracked_restores_worktree() {
             path: "a.txt".into(),
             untracked: false,
         }],
-        &fx.workspace,
+        &fx.runtime,
     )
     .expect("discard");
 
@@ -349,7 +333,7 @@ fn discard_untracked_removes_file() {
             path: "garbage.txt".into(),
             untracked: true,
         }],
-        &fx.workspace,
+        &fx.runtime,
     )
     .expect("discard");
 
@@ -367,7 +351,7 @@ fn panel_snapshot_returns_repo_and_status_after_commit() {
     fx.run_git(&["commit", "-q", "-m", "seed"]);
     fx.write_file("b.txt", "beta\n");
 
-    let snap = operations::panel_snapshot(&fx.registry, &fx.repo_str(), &fx.workspace)
+    let snap = operations::panel_snapshot(&fx.registry, &fx.repo_str(), &fx.runtime)
         .expect("panel_snapshot");
     let repo = snap.repo.expect("repo present");
     assert_eq!(repo.branch, "main");
@@ -385,7 +369,7 @@ fn panel_snapshot_outside_repo_is_empty() {
     let registry = WorkspaceRegistry::default();
     registry.authorize(&canonical).unwrap();
 
-    let snap = operations::panel_snapshot(&registry, &to_canon(&canonical), &WorkspaceEnv::Local)
+    let snap = operations::panel_snapshot(&registry, &to_canon(&canonical), &ToolRuntime::Host)
         .expect("panel_snapshot");
     assert!(snap.repo.is_none());
     assert!(snap.status.is_none());
@@ -404,7 +388,7 @@ fn subjects(fx: &GitRepoFixture, limit: u32, skip: u32, scope: &GitLogScope) -> 
         limit,
         skip,
         scope,
-        &fx.workspace,
+        &fx.runtime,
     )
     .expect("log")
     .into_iter()
@@ -444,7 +428,7 @@ fn log_walks_the_current_branch_all_branches_or_one_branch() {
     assert_eq!(all, ["c0", "c1", "f1"]);
 
     let count = |scope: &GitLogScope| {
-        operations::commit_count(&fx.registry, &fx.repo_str(), scope, &fx.workspace).unwrap()
+        operations::commit_count(&fx.registry, &fx.repo_str(), scope, &fx.runtime).unwrap()
     };
     assert_eq!(count(&GitLogScope::Head), 2);
     assert_eq!(count(&feature), 2);
@@ -492,7 +476,7 @@ fn log_entries_carry_their_refs() {
         10,
         0,
         &GitLogScope::All,
-        &fx.workspace,
+        &fx.runtime,
     )
     .unwrap();
     let refs_of = |subject: &str| {
@@ -530,7 +514,7 @@ fn log_entries_carry_their_refs() {
         1,
         0,
         &GitLogScope::Head,
-        &fx.workspace,
+        &fx.runtime,
     )
     .unwrap();
     assert_eq!(detached[0].subject, "c0");
@@ -549,13 +533,9 @@ fn all_branches_still_walks_the_branches_from_an_unborn_head() {
     let mut all = subjects(&fx, 10, 0, &GitLogScope::All);
     all.sort();
     assert_eq!(all, ["c0", "c1", "f1"]);
-    let count = operations::commit_count(
-        &fx.registry,
-        &fx.repo_str(),
-        &GitLogScope::All,
-        &fx.workspace,
-    )
-    .unwrap();
+    let count =
+        operations::commit_count(&fx.registry, &fx.repo_str(), &GitLogScope::All, &fx.runtime)
+            .unwrap();
     assert_eq!(count, 3);
     assert!(subjects(&fx, 10, 0, &GitLogScope::Head).is_empty());
 }
@@ -568,7 +548,7 @@ fn log_rejects_unsafe_branch_scopes() {
     let fx = branched_fixture();
     for name in ["", "--all", "a b"] {
         let scope = GitLogScope::Branch { name: name.into() };
-        let err = operations::log(&fx.registry, &fx.repo_str(), 10, 0, &scope, &fx.workspace)
+        let err = operations::log(&fx.registry, &fx.repo_str(), 10, 0, &scope, &fx.runtime)
             .err()
             .expect("unsafe branch scope");
         assert!(matches!(err, GitError::InvalidPath(p) if p == name));
@@ -595,13 +575,12 @@ fn commit_files_reports_added_and_modified() {
         10,
         0,
         &GitLogScope::Head,
-        &fx.workspace,
+        &fx.runtime,
     )
     .unwrap();
     let head = &entries[0].sha;
 
-    let files =
-        operations::commit_files(&fx.registry, &fx.repo_str(), head, &fx.workspace).unwrap();
+    let files = operations::commit_files(&fx.registry, &fx.repo_str(), head, &fx.runtime).unwrap();
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].path, "a.txt");
     assert_eq!(files[0].status, "M");
@@ -627,7 +606,7 @@ fn commit_file_diff_returns_original_and_modified_text() {
         10,
         0,
         &GitLogScope::Head,
-        &fx.workspace,
+        &fx.runtime,
     )
     .unwrap();
     let head = &entries[0].sha;
@@ -638,7 +617,7 @@ fn commit_file_diff_returns_original_and_modified_text() {
         head,
         "a.txt",
         None,
-        &fx.workspace,
+        &fx.runtime,
     )
     .unwrap();
     assert_eq!(diff.original_content, "v1\n");
@@ -652,8 +631,7 @@ fn remote_url_returns_none_for_missing_remote() {
         return;
     }
     let fx = GitRepoFixture::new();
-    let url =
-        operations::remote_url(&fx.registry, &fx.repo_str(), "origin", &fx.workspace).unwrap();
+    let url = operations::remote_url(&fx.registry, &fx.repo_str(), "origin", &fx.runtime).unwrap();
     assert!(url.is_none());
 }
 
@@ -665,8 +643,7 @@ fn remote_url_returns_configured_url() {
     let fx = GitRepoFixture::new();
     fx.run_git(&["remote", "add", "origin", "https://example.com/x.git"]);
 
-    let url =
-        operations::remote_url(&fx.registry, &fx.repo_str(), "origin", &fx.workspace).unwrap();
+    let url = operations::remote_url(&fx.registry, &fx.repo_str(), "origin", &fx.runtime).unwrap();
     assert_eq!(url.as_deref(), Some("https://example.com/x.git"));
 }
 
@@ -676,13 +653,8 @@ fn remote_url_rejects_unsafe_remote_name() {
         return;
     }
     let fx = GitRepoFixture::new();
-    let url = operations::remote_url(
-        &fx.registry,
-        &fx.repo_str(),
-        "name with space",
-        &fx.workspace,
-    )
-    .unwrap();
+    let url = operations::remote_url(&fx.registry, &fx.repo_str(), "name with space", &fx.runtime)
+        .unwrap();
     assert!(url.is_none());
 }
 
@@ -695,7 +667,7 @@ fn unauthorized_path_is_rejected() {
     let canonical = std::fs::canonicalize(tmp.path()).unwrap();
     let registry = WorkspaceRegistry::default();
 
-    match operations::status(&registry, &to_canon(&canonical), &WorkspaceEnv::Local) {
+    match operations::status(&registry, &to_canon(&canonical), &ToolRuntime::Host) {
         Err(GitError::PathOutsideWorkspace(_)) => {}
         Err(other) => panic!("expected PathOutsideWorkspace, got {other}"),
         Ok(_) => panic!("expected error for unauthorized dir"),
@@ -710,15 +682,15 @@ fn checkout_branch_rejects_unsafe_names() {
     let fx = GitRepoFixture::new();
 
     let err_empty =
-        operations::checkout_branch(&fx.registry, &fx.repo_str(), "", &fx.workspace).unwrap_err();
+        operations::checkout_branch(&fx.registry, &fx.repo_str(), "", &fx.runtime).unwrap_err();
     assert!(matches!(err_empty, GitError::InvalidPath(p) if p.is_empty()));
 
     let err_dash =
-        operations::checkout_branch(&fx.registry, &fx.repo_str(), "-f", &fx.workspace).unwrap_err();
+        operations::checkout_branch(&fx.registry, &fx.repo_str(), "-f", &fx.runtime).unwrap_err();
     assert!(matches!(err_dash, GitError::InvalidPath(p) if p == "-f"));
 
     let err_dash_long =
-        operations::checkout_branch(&fx.registry, &fx.repo_str(), "--detach", &fx.workspace)
+        operations::checkout_branch(&fx.registry, &fx.repo_str(), "--detach", &fx.runtime)
             .unwrap_err();
     assert!(matches!(err_dash_long, GitError::InvalidPath(p) if p == "--detach"));
 }
@@ -744,7 +716,7 @@ fn list_branches_keeps_current_branch_local_and_surfaces_worktrees() {
         "feature",
     ]);
 
-    let result = operations::list_branches(&fx.registry, &fx.repo_str(), &fx.workspace)
+    let result = operations::list_branches(&fx.registry, &fx.repo_str(), &fx.runtime)
         .expect("list_branches");
 
     // current branch stays local+head despite the main worktree being listed
@@ -802,13 +774,13 @@ fn passive_inspection_never_runs_repository_helpers() {
         "diff.external",
         "echo invoked > extdiff-marker; exit 0 #",
     ]);
-    operations::status(&fx.registry, &fx.repo_str(), &fx.workspace).unwrap();
+    operations::status(&fx.registry, &fx.repo_str(), &fx.runtime).unwrap();
     assert!(
         !fx.repo_path.join("fsmonitor-marker").exists(),
         "status ran fsmonitor"
     );
     for staged in [false, true] {
-        operations::diff(&fx.registry, &fx.repo_str(), None, staged, &fx.workspace).unwrap();
+        operations::diff(&fx.registry, &fx.repo_str(), None, staged, &fx.runtime).unwrap();
     }
     operations::commit_file_diff(
         &fx.registry,
@@ -816,7 +788,7 @@ fn passive_inspection_never_runs_repository_helpers() {
         sha.trim(),
         "note.txt",
         None,
-        &fx.workspace,
+        &fx.runtime,
     )
     .unwrap();
     for name in ["fsmonitor-marker", "textconv-marker", "extdiff-marker"] {
@@ -839,11 +811,11 @@ fn discovery_does_not_expand_an_authorized_subdirectory() {
     registry.authorize(&nested).unwrap();
     let root = std::fs::canonicalize(&fx.repo_path).unwrap();
     assert!(matches!(
-        operations::resolve_repo(&registry, &to_canon(&nested), &fx.workspace),
+        operations::resolve_repo(&registry, &to_canon(&nested), &fx.runtime),
         Err(GitError::PathOutsideWorkspace(path)) if path == root
     ));
     assert!(matches!(
-        operations::panel_snapshot(&registry, &to_canon(&nested), &fx.workspace),
+        operations::panel_snapshot(&registry, &to_canon(&nested), &fx.runtime),
         Err(GitError::PathOutsideWorkspace(path)) if path == root
     ));
     assert!(!registry.is_authorized(&fx.repo_path));

@@ -1,4 +1,3 @@
-import type { WorkspaceEnv } from '@/modules/workspace';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 
@@ -35,7 +34,6 @@ export type CopyResult = {
 
 type PasteOptions = {
   root: string;
-  workspace: WorkspaceEnv;
   isCurrent: () => boolean;
   refresh: (destDir: string) => Promise<boolean>;
 };
@@ -51,7 +49,7 @@ export function reportCopyFailures(result: CopyResult): void {
 
 export async function pasteClipboardFiles(
   destDir: string,
-  { root, workspace, isCurrent, refresh }: PasteOptions,
+  { root, isCurrent, refresh }: PasteOptions,
 ): Promise<string[]> {
   let copyStarted = false;
   try {
@@ -66,7 +64,6 @@ export async function pasteClipboardFiles(
       sources,
       destDir,
       root,
-      workspace,
       renameOnConflict: true,
     });
     reportCopyFailures(result);

@@ -2,9 +2,6 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock('@tauri-apps/api/core', () => ({ invoke, Channel: class {} }));
-vi.mock('@/modules/workspace', () => ({
-  currentWorkspaceEnv: () => ({ kind: 'local' }),
-}));
 import { TauriLspTransport } from './transport';
 
 beforeEach(() => invoke.mockReset());

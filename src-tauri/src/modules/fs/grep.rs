@@ -11,8 +11,8 @@ use serde::Serialize;
 use tauri::State;
 
 use super::supersede::Supersede;
-use super::{blocking, display_path, to_canon};
-use crate::modules::workspace::{resolve_path, WorkspaceEnv};
+use super::{blocking, to_canon};
+use crate::modules::host_paths::host_path;
 
 const FILE_SIZE_CAP: u64 = 5 * 1024 * 1024;
 const DEFAULT_MAX_RESULTS: usize = 200;
@@ -56,8 +56,6 @@ fn escape_literal(s: &str) -> String {
 #[allow(clippy::too_many_arguments)]
 fn search_tree(
     root_path: &Path,
-    root_display: &str,
-    workspace: &WorkspaceEnv,
     matcher: &RegexMatcher,
     globs: &Option<GlobSet>,
     cap: usize,
@@ -85,8 +83,6 @@ fn search_tree(
         let scanned = scanned.clone();
         let truncated = truncated.clone();
         let root_path = root_path.to_path_buf();
-        let root_display = root_display.to_string();
-        let workspace = workspace.clone();
 
         Box::new(move |dent_res| {
             if truncated.load(Ordering::Relaxed) || cancel() {
@@ -117,7 +113,7 @@ fn search_tree(
 
             scanned.fetch_add(1, Ordering::Relaxed);
 
-            let abs = display_path(path, &root_path, &root_display, &workspace);
+            let abs = to_canon(path);
             let rel_clone = rel.clone();
             let mut searcher = SearcherBuilder::new()
                 .binary_detection(BinaryDetection::quit(b'\x00'))
@@ -170,29 +166,22 @@ pub async fn fs_grep_interactive(
     pattern: String,
     root: String,
     max_results: Option<usize>,
-    workspace: Option<WorkspaceEnv>,
 ) -> Result<GrepResponse, String> {
     let ticket = supersede.begin(INTERACTIVE_KEY);
-    blocking(move || {
-        run_grep_interactive(pattern, root, max_results, workspace, &|| {
-            ticket.is_superseded()
-        })
-    })
-    .await
+    blocking(move || run_grep_interactive(pattern, root, max_results, &|| ticket.is_superseded()))
+        .await
 }
 
 pub fn run_grep_interactive(
     pattern: String,
     root: String,
     max_results: Option<usize>,
-    workspace: Option<WorkspaceEnv>,
     cancel: &(dyn Fn() -> bool + Sync),
 ) -> Result<GrepResponse, String> {
     if pattern.trim().is_empty() {
         return Err("empty pattern".into());
     }
-    let workspace = WorkspaceEnv::from_option(workspace);
-    let root_path = resolve_path(&root, &workspace);
+    let root_path = host_path(&root);
     if !root_path.is_dir() {
         return Err(format!("not a directory: {root}"));
     }
@@ -206,9 +195,7 @@ pub fn run_grep_interactive(
         .build(&escape_literal(&pattern))
         .map_err(|e| format!("bad pattern: {e}"))?;
 
-    Ok(search_tree(
-        &root_path, &root, &workspace, &matcher, &None, cap, cancel,
-    ))
+    Ok(search_tree(&root_path, &matcher, &None, cap, cancel))
 }
 
 #[derive(Serialize)]
@@ -238,29 +225,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("a.txt"), "hello\nfind me here\n").unwrap();
         let matcher = RegexMatcherBuilder::new().build("find").unwrap();
-        let ws = WorkspaceEnv::from_option(None);
-        let root_display = dir.path().to_string_lossy().to_string();
 
-        let live = search_tree(
-            dir.path(),
-            &root_display,
-            &ws,
-            &matcher,
-            &None,
-            100,
-            &|| false,
-        );
+        let live = search_tree(dir.path(), &matcher, &None, 100, &|| false);
         assert_eq!(live.hits.len(), 1, "uncancelled search finds the match");
 
-        let stopped = search_tree(
-            dir.path(),
-            &root_display,
-            &ws,
-            &matcher,
-            &None,
-            100,
-            &|| true,
-        );
+        let stopped = search_tree(dir.path(), &matcher, &None, 100, &|| true);
         assert!(stopped.hits.is_empty(), "cancelled search yields nothing");
     }
 
@@ -271,20 +240,10 @@ mod tests {
             std::fs::write(dir.path().join(format!("f{i}.txt")), "needle\n").unwrap();
         }
         let matcher = RegexMatcherBuilder::new().build("needle").unwrap();
-        let ws = WorkspaceEnv::from_option(None);
-        let root_display = dir.path().to_string_lossy().to_string();
         let polls = AtomicUsize::new(0);
         let cancel = || polls.fetch_add(1, Ordering::SeqCst) >= 20;
 
-        let out = search_tree(
-            dir.path(),
-            &root_display,
-            &ws,
-            &matcher,
-            &None,
-            2000,
-            &cancel,
-        );
+        let out = search_tree(dir.path(), &matcher, &None, 2000, &cancel);
         assert!(out.cancelled);
         assert!(
             out.files_scanned < 100,
@@ -300,7 +259,6 @@ mod tests {
         let out = run_grep_interactive(
             "find me".into(),
             dir.path().to_string_lossy().into_owned(),
-            None,
             None,
             &|| false,
         )

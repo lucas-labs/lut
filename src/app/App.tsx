@@ -10,7 +10,14 @@ import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import { usePreferencesStore } from '@/modules/settings/preferences';
 import { CompactRail, CompactViewButtons } from '@/modules/sidebar';
 import { SpacesView, useSpaces } from '@/modules/spaces';
-import { type NewTabMenuActions, TabNavigator, useTabs, useWindowTitle, useWorkspaceCwd } from '@/modules/tabs';
+import {
+  type NewTabMenuActions,
+  TabNavigator,
+  useTabs,
+  useToolsRuntime,
+  useWindowTitle,
+  useWorkspaceCwd,
+} from '@/modules/tabs';
 import { canAddPane, findLeafCwd } from '@/modules/terminal';
 import { ThemeProvider, useThemeFileEditing } from '@/modules/theme';
 import { useUpdateChecks } from '@/modules/updates';
@@ -78,6 +85,7 @@ export default function App() {
   useThemeFileEditing({ openFileTab });
   useApplyFileIconColors();
   const { explorerRoot, inheritedCwdForNewTab } = useWorkspaceCwd(activeTab, tabs, launchCwd ?? home);
+  useToolsRuntime(activeTab, tabs);
   const allowsShellTitle = useShellTitlePolicy();
   useWindowTitle(activeTab, allowsShellTitle);
   const zoom = useZoom();

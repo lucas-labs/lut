@@ -2,12 +2,18 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use crate::modules::git::errors::{GitError, Result};
-use crate::modules::workspace::{resolve_path, WorkspaceEnv, WorkspaceRegistry};
+use crate::modules::host_paths::{
+    host_path, host_to_linux, linux_to_host, normalize_host_path, ToolRuntime,
+};
+use crate::modules::workspace::WorkspaceRegistry;
 
 #[derive(Clone, Debug)]
 pub struct ResolvedGitDirectory {
-    pub workspace: WorkspaceEnv,
+    pub runtime: ToolRuntime,
+    /// The directory as git sees it: a host path, or a path inside the WSL distro.
     pub git_path: String,
+    /// The directory as a host path: what the frontend is given back.
+    pub host_path: String,
     pub local_path: PathBuf,
 }
 
@@ -22,30 +28,41 @@ pub fn display_path(path: &Path) -> String {
     crate::modules::fs::to_canon(path)
 }
 
-fn normalize_git_path(path: &str) -> String {
-    path.replace('\\', "/")
+/// A path git printed (`rev-parse --show-toplevel`), as a host path.
+pub fn host_of_git_path(runtime: &ToolRuntime, printed: &str) -> Result<String> {
+    match runtime {
+        ToolRuntime::Host => Ok(normalize_host_path(printed)),
+        ToolRuntime::Wsl { distro } => {
+            linux_to_host(distro, printed).map_err(|e| GitError::command("WSL path", e))
+        }
+    }
 }
 
+/// Resolves a host path for git: the directory must exist, and with a WSL
+/// runtime it must be reachable from inside the distro.
 pub fn canonical_dir(
     registry: &WorkspaceRegistry,
     path: &str,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<ResolvedGitDirectory> {
-    let candidate = resolve_path(path, workspace);
+    let candidate = host_path(path);
     if !candidate.is_dir() {
         return Err(GitError::NotADirectory(path.to_string()));
     }
     let local_path = registry
         .canonicalize_cached(&candidate)
         .map_err(GitError::Io)?;
-    let git_path = if workspace.is_wsl() {
-        normalize_git_path(path)
-    } else {
-        display_path(&local_path)
+    let host = display_path(&local_path);
+    let git_path = match runtime {
+        ToolRuntime::Host => host.clone(),
+        ToolRuntime::Wsl { distro } => {
+            host_to_linux(distro, &host).map_err(|e| GitError::command("WSL path", e))?
+        }
     };
     Ok(ResolvedGitDirectory {
-        workspace: workspace.clone(),
+        runtime: runtime.clone(),
         git_path,
+        host_path: host,
         local_path,
     })
 }
@@ -53,9 +70,9 @@ pub fn canonical_dir(
 pub fn authorized_repo_root(
     registry: &WorkspaceRegistry,
     path: &str,
-    workspace: &WorkspaceEnv,
+    runtime: &ToolRuntime,
 ) -> Result<ResolvedGitDirectory> {
-    let canonical = canonical_dir(registry, path, workspace)?;
+    let canonical = canonical_dir(registry, path, runtime)?;
     if !registry.is_authorized(&canonical.local_path) {
         return Err(GitError::PathOutsideWorkspace(canonical.local_path.clone()));
     }
@@ -128,6 +145,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn git_printed_paths_become_host_paths() {
+        let ubuntu = ToolRuntime::Wsl {
+            distro: "Ubuntu".into(),
+        };
+        assert_eq!(
+            host_of_git_path(&ubuntu, "/home/u/repo").unwrap(),
+            "//wsl.localhost/Ubuntu/home/u/repo"
+        );
+        assert_eq!(
+            host_of_git_path(&ubuntu, "/mnt/c/dev/repo").unwrap(),
+            "C:/dev/repo"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_wsl_runtime_runs_git_on_a_drive_folder_through_mnt() {
+        let dir = tempfile::tempdir().unwrap();
+        let registry = WorkspaceRegistry::default();
+        let host = display_path(&std::fs::canonicalize(dir.path()).unwrap());
+        let ubuntu = ToolRuntime::Wsl {
+            distro: "Ubuntu".into(),
+        };
+        let resolved = canonical_dir(&registry, &host, &ubuntu).unwrap();
+        let drive = host[..1].to_ascii_lowercase();
+        assert_eq!(resolved.git_path, format!("/mnt/{drive}{}", &host[2..]));
+        assert_eq!(resolved.host_path, host);
+        let local = canonical_dir(&registry, &host, &ToolRuntime::Host).unwrap();
+        assert_eq!(local.git_path, host);
+    }
+
+    #[test]
     fn split_upstream_separates_remote_and_branch() {
         assert_eq!(
             split_upstream("origin/main"),
@@ -146,12 +195,6 @@ mod tests {
     #[test]
     fn split_upstream_without_slash_yields_branch_only() {
         assert_eq!(split_upstream("main"), (None, Some("main".to_string())));
-    }
-
-    #[test]
-    fn normalize_git_path_converts_backslashes_to_slashes() {
-        assert_eq!(normalize_git_path("a\\b\\c"), "a/b/c");
-        assert_eq!(normalize_git_path("a/b"), "a/b");
     }
 
     #[test]

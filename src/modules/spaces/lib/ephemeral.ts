@@ -1,5 +1,4 @@
 import type { EphemeralSpacePrefs } from '@/modules/settings/store';
-import type { WorkspaceEnv } from '@/modules/workspace';
 import type { SpaceMeta } from './store';
 
 /**
@@ -22,7 +21,6 @@ export function ephemeralTabCwd(launchArgDir: string | null, folder: string): st
 
 export function ephemeralSpaceMeta(
   prefs: EphemeralSpacePrefs,
-  env: WorkspaceEnv,
   root: string | null,
   now = Date.now(),
 ): SpaceMeta {
@@ -30,7 +28,6 @@ export function ephemeralSpaceMeta(
     id: EPHEMERAL_SPACE_ID,
     name: prefs.name,
     root,
-    env,
     ...(prefs.color !== null && { color: prefs.color }),
     createdAt: now,
     updatedAt: now,

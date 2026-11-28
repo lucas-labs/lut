@@ -9,8 +9,8 @@ vi.mock('@tauri-apps/plugin-opener', () => ({
 vi.mock('@tauri-apps/plugin-os', () => ({ hostname: vi.fn() }));
 vi.mock('sonner', () => ({ toast: vi.fn() }));
 vi.mock('@/modules/lsp/lib/navigator', () => ({ getLspNavigator: vi.fn() }));
-vi.mock('@/modules/workspace', () => ({
-  currentWorkspaceEnv: () => ({ kind: 'local' }),
+vi.mock('@/modules/workspace', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/modules/workspace')>()),
   getWslHome: vi.fn(),
 }));
 
@@ -43,7 +43,7 @@ function deps(files: Record<string, 'file' | 'dir' | 'symlink'> = {}) {
 const context = () => ({
   cwd: '/work/app',
   focus: vi.fn(),
-  workspace: { kind: 'local' as const },
+  runtime: { kind: 'host' as const },
   isCurrent: () => true,
 });
 const url = (uri: string, text = uri): TerminalLinkHit => ({
@@ -84,21 +84,36 @@ describe('activateTerminalLink', () => {
     expect(api.stat).not.toHaveBeenCalled();
   });
 
-  it('uses the captured WSL distro throughout canonicalization and re-stat', async () => {
-    const ipc = vi.mocked(invoke);
-    ipc.mockReset();
-    ipc
-      .mockResolvedValueOnce({ kind: 'symlink' })
-      .mockResolvedValueOnce('/home/me/target')
-      .mockResolvedValueOnce({ kind: 'file' });
-    await activateTerminalLink(path('link'), {
-      ...context(),
-      cwd: '/home/me',
-      workspace: { kind: 'wsl', distro: 'Ubuntu' },
+  it('reads an absolute path a WSL shell printed as a path inside its distro', async () => {
+    const { api, calls } = deps({
+      '//wsl.localhost/Ubuntu/home/me/a.ts': 'file',
+      'C:/dev/b.ts': 'file',
     });
-    expect(ipc).toHaveBeenCalledTimes(3);
-    for (const [, args] of ipc.mock.calls)
-      expect(args).toMatchObject({ workspace: { kind: 'wsl', distro: 'Ubuntu' } });
+    const wsl = {
+      ...context(),
+      cwd: '//wsl.localhost/Ubuntu/home/me',
+      runtime: { kind: 'wsl', distro: 'Ubuntu' } as const,
+    };
+    await activateTerminalLink(path('/home/me/a.ts'), wsl, api);
+    await activateTerminalLink(path('/mnt/c/dev/b.ts'), wsl, api);
+    expect(calls.openInEditor.mock.calls).toEqual([
+      ['//wsl.localhost/Ubuntu/home/me/a.ts', 1],
+      ['C:/dev/b.ts', 1],
+    ]);
+  });
+
+  it('resolves a relative path against the host path of a WSL pane', async () => {
+    const { api, calls } = deps({ '//wsl.localhost/Ubuntu/home/me/src/a.ts': 'file' });
+    await activateTerminalLink(
+      path('src/a.ts'),
+      {
+        ...context(),
+        cwd: '//wsl.localhost/Ubuntu/home/me',
+        runtime: { kind: 'wsl', distro: 'Ubuntu' },
+      },
+      api,
+    );
+    expect(calls.openInEditor).toHaveBeenCalledWith('//wsl.localhost/Ubuntu/home/me/src/a.ts', 1);
   });
 
   it('opens web links natively and restores terminal focus', async () => {
@@ -192,9 +207,9 @@ describe('activateTerminalLink', () => {
       .mockResolvedValueOnce({ kind: 'file' });
     await activateTerminalLink(url('file:///tmp/link'), context());
     expect(native.mock.calls).toEqual([
-      ['fs_stat', { path: '/tmp/link', workspace: { kind: 'local' }, localOnly: true }],
-      ['fs_canonicalize', { path: '/tmp/link', workspace: { kind: 'local' }, localOnly: true }],
-      ['fs_stat', { path: '/tmp/target', workspace: { kind: 'local' }, localOnly: true }],
+      ['fs_stat', { path: '/tmp/link', localOnly: true }],
+      ['fs_canonicalize', { path: '/tmp/link', localOnly: true }],
+      ['fs_stat', { path: '/tmp/target', localOnly: true }],
     ]);
   });
 

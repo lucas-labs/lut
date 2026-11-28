@@ -21,7 +21,12 @@ import { setLeafPresentation } from '@/modules/terminal/lib/ptyPresentation';
 import { PtyResizeDelivery } from '@/modules/terminal/lib/ptyResizeDelivery';
 import type { PaneAppearance, PaneFont } from '@/modules/terminal/lib/usePaneAppearance';
 import type { TerminalSearchController } from '@/modules/terminal/search/TerminalSearchController';
-import { currentWorkspaceEnv, workspaceScopeKey } from '@/modules/workspace';
+import {
+  forgetPaneRuntime,
+  HOST_RUNTIME,
+  setPaneRuntime,
+  type ToolRuntime,
+} from '@/modules/workspace';
 import { invoke } from '@tauri-apps/api/core';
 import {
   useCallback,
@@ -103,6 +108,8 @@ type GhosttySession = {
   /** The profile the terminal opens with; none is the default one. Kept across restarts. */
   profileId: string | undefined;
   lastCwd: string | null;
+  /** Where the shell runs, as `pty_open` resolved it: its reported paths are that filesystem's. */
+  runtime: ToolRuntime;
   /** The last title the shell set (OSC 0/2), trimmed; null when it set none or an empty one. */
   lastTitle: string | null;
   model: GhosttyTerminalModelApi | null;
@@ -556,6 +563,7 @@ export function disposeGhosttySession(leafId: number): boolean {
   void session.pty?.close();
   session.pty = null;
   sessions.delete(leafId);
+  forgetPaneRuntime(leafId);
   return true;
 }
 
@@ -635,6 +643,7 @@ function ensureSession(
     initialCwd,
     profileId,
     lastCwd: null,
+    runtime: HOST_RUNTIME,
     lastTitle: null,
     model: null,
     surface: null,
@@ -759,6 +768,7 @@ async function initializeSessionGeneration(
   if (!alive()) return;
 
   const semanticEvents = new GhosttySemanticEventRouter({
+    runtime: () => session.runtime,
     onCwd: (cwd) => {
       if (session.lastCwd === cwd) return;
       session.lastCwd = cwd;
@@ -831,17 +841,15 @@ async function initializeSessionGeneration(
     onRequestFocus: () => focusGhosttySession(session.leafId),
     // Opening, confirming and resolving links is only needed on a click.
     onOpenLink: (link) => {
-      const workspace = { ...currentWorkspaceEnv() };
       const space = useSpaces.getState().activeId;
       const isCurrent = () =>
         !session.disposed &&
         session.visible &&
         sessions.get(session.leafId) === session &&
-        useSpaces.getState().activeId === space &&
-        workspaceScopeKey(currentWorkspaceEnv()) === workspaceScopeKey(workspace);
+        useSpaces.getState().activeId === space;
       const context = {
         cwd: session.lastCwd ?? session.initialCwd ?? null,
-        workspace,
+        runtime: session.runtime,
         isCurrent,
         focus: () => {
           if (isCurrent()) focusGhosttySession(session.leafId);
@@ -945,6 +953,11 @@ async function initializeSessionGeneration(
         session.writer.detach();
         session.pty = null;
         session.callbacks.onExit?.(code);
+      },
+      onOpened: (runtime) => {
+        if (session.disposed || generation !== session.generation) return;
+        session.runtime = runtime;
+        setPaneRuntime(session.leafId, runtime);
       },
     },
     {

@@ -3,13 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }));
-vi.mock('@/modules/workspace', () => ({
-  currentWorkspaceEnv: () => ({ kind: 'local' }),
-}));
 
 import { git } from './api';
 
-const workspace = { kind: 'local' };
+const runtime = { kind: 'host' };
 
 describe('git api argument shapes', () => {
   beforeEach(() => {
@@ -22,13 +19,13 @@ describe('git api argument shapes', () => {
     expect(mocks.invoke).toHaveBeenLastCalledWith('git_push', {
       repoRoot: '/r',
       setUpstream: null,
-      workspace,
+      runtime,
     });
     await git.push('/r', { setUpstream: true });
     expect(mocks.invoke).toHaveBeenLastCalledWith('git_push', {
       repoRoot: '/r',
       setUpstream: true,
-      workspace,
+      runtime,
     });
   });
 

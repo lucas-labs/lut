@@ -1,5 +1,5 @@
 import { git, type GitRepoInfo, type GitStatusSnapshot } from '@/modules/git';
-import { useWorkspaceEnvStore, workspaceScopeKey } from '@/modules/workspace';
+import { useContextRuntimeKey } from '@/modules/workspace';
 import {
   type Dispatch,
   type SetStateAction,
@@ -84,8 +84,8 @@ type InflightRefresh = {
   promise: Promise<void>;
 };
 
-function sourceControlContextKey(workspaceKey: string, contextPath: string | null): string {
-  return `${workspaceKey}\0${contextPath ?? ''}`;
+function sourceControlContextKey(runtimeKey: string, contextPath: string | null): string {
+  return `${runtimeKey}\0${contextPath ?? ''}`;
 }
 
 function normalizedContextPath(path: string): string {
@@ -357,8 +357,8 @@ export function useSourceControl(
   enabled: boolean = true,
   { live = true }: UseSourceControlOptions = {},
 ): SourceControlSummary {
-  const workspaceEnv = useWorkspaceEnvStore((s) => s.env);
-  const workspaceKey = workspaceScopeKey(workspaceEnv);
+  // Where git runs for this context: the same folder can answer differently from the host's git and a distro's.
+  const runtimeKey = useContextRuntimeKey(contextPath);
   const [state, setState] = useState<SourceControlSummaryState>({
     contextPath: null,
     repo: null,
@@ -375,8 +375,8 @@ export function useSourceControl(
   const autoFetchByRepoRef = useRef(new Map<string, number>());
   const enabledRef = useRef(enabled);
   const lastRefreshAtRef = useRef(0);
-  const resetWorkspaceKeyRef = useRef(workspaceKey);
-  const contextKey = sourceControlContextKey(workspaceKey, contextPath);
+  const resetRuntimeKeyRef = useRef(runtimeKey);
+  const contextKey = sourceControlContextKey(runtimeKey, contextPath);
   const contextKeyRef = useRef(contextKey);
   // Before any effect of the same commit asks whether its request is still current.
   useLayoutEffect(() => {
@@ -392,8 +392,8 @@ export function useSourceControl(
   }, [enabled]);
 
   useEffect(() => {
-    if (resetWorkspaceKeyRef.current === workspaceKey) return;
-    resetWorkspaceKeyRef.current = workspaceKey;
+    if (resetRuntimeKeyRef.current === runtimeKey) return;
+    resetRuntimeKeyRef.current = runtimeKey;
     requestIdRef.current++;
     inflightRef.current = null;
     autoFetchByRepoRef.current.clear();
@@ -407,7 +407,7 @@ export function useSourceControl(
       busyAction: null,
       lastRemoteError: null,
     });
-  }, [workspaceKey]);
+  }, [runtimeKey]);
 
   const applyStatus = useCallback(
     (updater: (status: GitStatusSnapshot) => GitStatusSnapshot) => {
@@ -622,14 +622,16 @@ export function useSourceControl(
     state.contextPath,
     contextPath,
   );
+  // Live watching is not supported for a repository whose git runs inside WSL.
+  const watchedRuntimeKey = useContextRuntimeKey(watchedRoot);
   useEffect(() => {
-    if (!enabled || !live || workspaceEnv.kind !== 'local' || !watchedRoot) return;
+    if (!enabled || !live || watchedRuntimeKey !== 'host' || !watchedRoot) return;
     return watchSourceControl(
       watchedRoot,
       () => refreshWatched(),
       () => currentRefresh(),
     );
-  }, [enabled, live, workspaceEnv.kind, watchedRoot]);
+  }, [enabled, live, watchedRuntimeKey, watchedRoot]);
 
   useEffect(() => {
     if (!enabled || !live) return;

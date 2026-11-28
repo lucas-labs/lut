@@ -1,4 +1,3 @@
-import { currentWorkspaceEnv, type WorkspaceEnv } from '@/modules/workspace';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 
@@ -11,30 +10,14 @@ type FsChangedPayload = { paths: string[] };
  * own path when their size or mtime moves, because the native watcher only
  * reports which directory changed.
  */
-export function watchAdd(
-  paths: string[],
-  files: string[] = [],
-  workspace: WorkspaceEnv = currentWorkspaceEnv(),
-): void {
+export function watchAdd(paths: string[], files: string[] = []): void {
   if (paths.length === 0 && files.length === 0) return;
-  void invoke('fs_watch_add', {
-    paths,
-    files,
-    workspace,
-  }).catch(() => {});
+  void invoke('fs_watch_add', { paths, files }).catch(() => {});
 }
 
-export function watchRemove(
-  paths: string[],
-  files: string[] = [],
-  workspace: WorkspaceEnv = currentWorkspaceEnv(),
-): void {
+export function watchRemove(paths: string[], files: string[] = []): void {
   if (paths.length === 0 && files.length === 0) return;
-  void invoke('fs_watch_remove', {
-    paths,
-    files,
-    workspace,
-  }).catch(() => {});
+  void invoke('fs_watch_remove', { paths, files }).catch(() => {});
 }
 
 export function listenFsChanged(handler: (paths: string[]) => void): Promise<() => void> {

@@ -172,12 +172,10 @@ export type Preferences = {
   terminalFullScreenKeepPadding: string[];
   terminalMacOptionAsAlt: MacOptionAsAlt;
   confirmCloseRunningTerminal: boolean;
-  lastWslDistro: string | null;
   zoomLevel: number;
   agentNotifications: boolean;
   agentNotificationSound: boolean;
   agentLaunchCommands: AgentLaunchCommands;
-  defaultWorkspaceEnv: string;
   /** The Space every start opens first and never saves (E16-15). */
   ephemeralSpace: EphemeralSpacePrefs;
   shortcuts: Record<ShortcutId, KeyBinding[]>;
@@ -266,12 +264,10 @@ const KEY_TERMINAL_FULL_SCREEN_FILL = 'terminalFullScreenFill';
 const KEY_TERMINAL_FULL_SCREEN_KEEP_PADDING = 'terminalFullScreenKeepPadding';
 const KEY_TERMINAL_MAC_OPTION_AS_ALT = 'terminalMacOptionAsAlt';
 const KEY_CONFIRM_CLOSE_RUNNING_TERMINAL = 'confirmCloseRunningTerminal';
-const KEY_LAST_WSL_DISTRO = 'lastWslDistro';
 const KEY_ZOOM_LEVEL = 'zoomLevel';
 const KEY_AGENT_NOTIFICATIONS = 'agentNotifications';
 const KEY_AGENT_NOTIFICATION_SOUND = 'agentNotificationSound';
 const KEY_AGENT_LAUNCH_COMMANDS = 'agentLaunchCommands';
-const KEY_DEFAULT_WORKSPACE_ENV = 'defaultWorkspaceEnv';
 const KEY_EPHEMERAL_SPACE = 'ephemeralSpace';
 const KEY_SHORTCUTS = 'shortcuts';
 const KEY_EDITOR_AUTO_SAVE = 'editorAutoSave';
@@ -352,12 +348,10 @@ export const DEFAULT_PREFERENCES: Preferences = {
   terminalFullScreenKeepPadding: ['claude'],
   terminalMacOptionAsAlt: DEFAULT_MAC_OPTION_AS_ALT,
   confirmCloseRunningTerminal: true,
-  lastWslDistro: null,
   zoomLevel: 1.0,
   agentNotifications: true,
   agentNotificationSound: true,
   agentLaunchCommands: DEFAULT_AGENT_LAUNCH_COMMANDS,
-  defaultWorkspaceEnv: 'local',
   ephemeralSpace: EPHEMERAL_SPACE_DEFAULT,
   shortcuts: {} as Record<ShortcutId, KeyBinding[]>,
   editorAutoSave: false,
@@ -454,15 +448,12 @@ export async function loadPreferences(): Promise<Preferences> {
     confirmCloseRunningTerminal:
       get<boolean>(KEY_CONFIRM_CLOSE_RUNNING_TERMINAL) ??
       DEFAULT_PREFERENCES.confirmCloseRunningTerminal,
-    lastWslDistro: get<string | null>(KEY_LAST_WSL_DISTRO) ?? DEFAULT_PREFERENCES.lastWslDistro,
     zoomLevel: get<number>(KEY_ZOOM_LEVEL) ?? DEFAULT_PREFERENCES.zoomLevel,
     agentNotifications:
       get<boolean>(KEY_AGENT_NOTIFICATIONS) ?? DEFAULT_PREFERENCES.agentNotifications,
     agentNotificationSound:
       get<boolean>(KEY_AGENT_NOTIFICATION_SOUND) ?? DEFAULT_PREFERENCES.agentNotificationSound,
     agentLaunchCommands: normalizeAgentLaunchCommands(get<unknown>(KEY_AGENT_LAUNCH_COMMANDS)),
-    defaultWorkspaceEnv:
-      get<string>(KEY_DEFAULT_WORKSPACE_ENV) ?? DEFAULT_PREFERENCES.defaultWorkspaceEnv,
     ephemeralSpace: coerceEphemeralSpace(get<unknown>(KEY_EPHEMERAL_SPACE)),
     shortcuts:
       migrateShortcutIds(get<Record<string, KeyBinding[]>>(KEY_SHORTCUTS)) ??
@@ -758,10 +749,6 @@ export async function setConfirmCloseRunningTerminal(value: boolean): Promise<vo
   await writePref(KEY_CONFIRM_CLOSE_RUNNING_TERMINAL, value);
 }
 
-export async function setLastWslDistro(value: string | null): Promise<void> {
-  await writePref(KEY_LAST_WSL_DISTRO, value);
-}
-
 export async function setZoomLevel(value: number): Promise<void> {
   await writePref(KEY_ZOOM_LEVEL, value);
 }
@@ -831,10 +818,6 @@ export async function setAgentLaunchCommands(value: AgentLaunchCommands): Promis
   await writePref(KEY_AGENT_LAUNCH_COMMANDS, normalizeAgentLaunchCommands(value));
 }
 
-export async function setDefaultWorkspaceEnv(value: string): Promise<void> {
-  await writePref(KEY_DEFAULT_WORKSPACE_ENV, value);
-}
-
 export async function setShortcuts(value: Record<ShortcutId, KeyBinding[]> | {}): Promise<void> {
   await writePref(KEY_SHORTCUTS, value);
 }
@@ -882,12 +865,10 @@ export async function onPreferencesChange(
     [KEY_TERMINAL_FULL_SCREEN_KEEP_PADDING]: 'terminalFullScreenKeepPadding',
     [KEY_TERMINAL_MAC_OPTION_AS_ALT]: 'terminalMacOptionAsAlt',
     [KEY_CONFIRM_CLOSE_RUNNING_TERMINAL]: 'confirmCloseRunningTerminal',
-    [KEY_LAST_WSL_DISTRO]: 'lastWslDistro',
     [KEY_ZOOM_LEVEL]: 'zoomLevel',
     [KEY_AGENT_NOTIFICATIONS]: 'agentNotifications',
     [KEY_AGENT_NOTIFICATION_SOUND]: 'agentNotificationSound',
     [KEY_AGENT_LAUNCH_COMMANDS]: 'agentLaunchCommands',
-    [KEY_DEFAULT_WORKSPACE_ENV]: 'defaultWorkspaceEnv',
     [KEY_EPHEMERAL_SPACE]: 'ephemeralSpace',
     [KEY_SHORTCUTS]: 'shortcuts',
     [KEY_EDITOR_AUTO_SAVE]: 'editorAutoSave',

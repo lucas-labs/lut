@@ -7,7 +7,7 @@ use ignore::WalkBuilder;
 use serde::Serialize;
 
 use super::blocking;
-use crate::modules::workspace::{resolve_path, WorkspaceEnv};
+use crate::modules::host_paths::host_path;
 
 #[derive(Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -136,19 +136,16 @@ pub async fn fs_read_dir(
     path: String,
     show_hidden: bool,
     git_decorations: Option<bool>,
-    workspace: Option<WorkspaceEnv>,
 ) -> Result<Vec<DirEntry>, String> {
-    blocking(move || read_dir_entries(path, show_hidden, git_decorations, workspace)).await
+    blocking(move || read_dir_entries(path, show_hidden, git_decorations)).await
 }
 
 pub fn read_dir_entries(
     path: String,
     show_hidden: bool,
     git_decorations: Option<bool>,
-    workspace: Option<WorkspaceEnv>,
 ) -> Result<Vec<DirEntry>, String> {
-    let workspace = WorkspaceEnv::from_option(workspace);
-    let root = resolve_path(&path, &workspace);
+    let root = host_path(&path);
     let read = std::fs::read_dir(&root).map_err(|e| {
         log::debug!("fs_read_dir({}) failed: {e}", root.display());
         e.to_string()
@@ -228,21 +225,12 @@ pub fn read_dir_entries(
 /// Symlinks to directories are included (matches shell `cd` semantics).
 /// Hidden entries are filtered by dot-prefix only.
 #[tauri::command]
-pub async fn list_subdirs(
-    path: String,
-    show_hidden: bool,
-    workspace: Option<WorkspaceEnv>,
-) -> Result<Vec<String>, String> {
-    blocking(move || subdirs(path, show_hidden, workspace)).await
+pub async fn list_subdirs(path: String, show_hidden: bool) -> Result<Vec<String>, String> {
+    blocking(move || subdirs(path, show_hidden)).await
 }
 
-pub fn subdirs(
-    path: String,
-    show_hidden: bool,
-    workspace: Option<WorkspaceEnv>,
-) -> Result<Vec<String>, String> {
-    let workspace = WorkspaceEnv::from_option(workspace);
-    let root = resolve_path(&path, &workspace);
+pub fn subdirs(path: String, show_hidden: bool) -> Result<Vec<String>, String> {
+    let root = host_path(&path);
     let read = std::fs::read_dir(&root).map_err(|e| {
         log::debug!("list_subdirs({}) read_dir failed: {e}", root.display());
         e.to_string()

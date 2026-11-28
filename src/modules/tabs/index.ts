@@ -3,6 +3,7 @@ export { selectSpaceAgentState, selectTabAgentStatus } from './lib/tabAgentStatu
 export { useTabs } from './lib/useTabs';
 export { TABS_COLUMN_MAX_WIDTH, TABS_COLUMN_MIN_WIDTH, useTabsColumn } from './lib/useTabsColumn';
 export { useTabSwitcher } from './lib/useTabSwitcher';
+export { useToolsRuntime } from './lib/useToolsRuntime';
 export { useWindowTitle } from './lib/useWindowTitle';
 export { useWorkspaceCwd } from './lib/useWorkspaceCwd';
 export type { NewTabMenuActions } from './NewTabMenu';

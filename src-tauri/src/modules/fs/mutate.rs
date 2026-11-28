@@ -1,6 +1,7 @@
 use super::blocking;
 use super::index::FileIndexState;
-use crate::modules::workspace::{resolve_path, WorkspaceEnv, WorkspaceRegistry};
+use crate::modules::host_paths::host_path;
+use crate::modules::workspace::WorkspaceRegistry;
 use serde::Serialize;
 use std::io;
 use std::path::Path;
@@ -52,10 +53,9 @@ fn is_conflict(error: &io::Error) -> bool {
 
 fn resolve_authorized_root(
     root: &str,
-    workspace: &WorkspaceEnv,
     registry: &WorkspaceRegistry,
 ) -> Result<std::path::PathBuf, String> {
-    let resolved = resolve_path(root, workspace);
+    let resolved = host_path(root);
     let canonical = registry
         .canonicalize_cached(resolved)
         .map_err(|error| format!("workspace root is not accessible: {error}"))?;
@@ -233,15 +233,10 @@ fn remove_path(path: &Path) -> io::Result<()> {
 
 /// Creates a new empty file. Fails if the file already exists.
 #[tauri::command]
-pub async fn fs_create_file(
-    index: State<'_, FileIndexState>,
-    path: String,
-    workspace: Option<WorkspaceEnv>,
-) -> Result<(), String> {
+pub async fn fs_create_file(index: State<'_, FileIndexState>, path: String) -> Result<(), String> {
     let index = index.inner().clone();
     blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        let p = resolve_path(&path, &workspace);
+        let p = host_path(&path);
         create_file(&p)?;
         note_changed(&index, &p);
         Ok(())
@@ -263,15 +258,10 @@ fn create_file(p: &Path) -> Result<(), String> {
 /// Parents are created as needed — matches the common "new folder" UX
 /// where typing "a/b/c" creates the full chain.
 #[tauri::command]
-pub async fn fs_create_dir(
-    index: State<'_, FileIndexState>,
-    path: String,
-    workspace: Option<WorkspaceEnv>,
-) -> Result<(), String> {
+pub async fn fs_create_dir(index: State<'_, FileIndexState>, path: String) -> Result<(), String> {
     let index = index.inner().clone();
     blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        let p = resolve_path(&path, &workspace);
+        let p = host_path(&path);
         create_dir(&p)?;
         note_changed(&index, &p);
         Ok(())
@@ -295,13 +285,11 @@ pub async fn fs_rename(
     index: State<'_, FileIndexState>,
     from: String,
     to: String,
-    workspace: Option<WorkspaceEnv>,
 ) -> Result<(), String> {
     let index = index.inner().clone();
     blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        let from_p = resolve_path(&from, &workspace);
-        let to_p = resolve_path(&to, &workspace);
+        let from_p = host_path(&from);
+        let to_p = host_path(&to);
         rename(&from_p, &to_p)?;
         note_changed(&index, &from_p);
         note_changed(&index, &to_p);
@@ -335,16 +323,14 @@ pub async fn fs_move(
     to: String,
     root: String,
     expected_conflict: Option<String>,
-    workspace: Option<WorkspaceEnv>,
 ) -> Result<FsMoveResult, String> {
     blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        let root = resolve_authorized_root(&root, &workspace, &app.state::<WorkspaceRegistry>())?;
-        let moved = fs_move_impl(&from, &to, &root, expected_conflict.as_deref(), &workspace)?;
+        let root = resolve_authorized_root(&root, &app.state::<WorkspaceRegistry>())?;
+        let moved = fs_move_impl(&from, &to, &root, expected_conflict.as_deref())?;
         if moved == FsMoveResult::Moved {
             let index = app.state::<FileIndexState>();
-            note_changed(&index, &resolve_path(&from, &workspace));
-            note_changed(&index, &resolve_path(&to, &workspace));
+            note_changed(&index, &host_path(&from));
+            note_changed(&index, &host_path(&to));
         }
         Ok(moved)
     })
@@ -356,10 +342,9 @@ fn fs_move_impl(
     to: &str,
     root: &Path,
     expected_conflict: Option<&str>,
-    workspace: &WorkspaceEnv,
 ) -> Result<FsMoveResult, String> {
-    let from_p = resolve_path(from, workspace);
-    let to_p = resolve_path(to, workspace);
+    let from_p = host_path(from);
+    let to_p = host_path(to);
     authorize_mutation_entry(&from_p, root)?;
     authorize_mutation_entry(&to_p, root)?;
     if from_p == to_p {
@@ -410,15 +395,10 @@ fn fs_move_impl(
 /// Deletes a file or directory (recursively for dirs). Callers are
 /// responsible for confirming destructive operations with the user.
 #[tauri::command]
-pub async fn fs_delete(
-    index: State<'_, FileIndexState>,
-    path: String,
-    workspace: Option<WorkspaceEnv>,
-) -> Result<(), String> {
+pub async fn fs_delete(index: State<'_, FileIndexState>, path: String) -> Result<(), String> {
     let index = index.inner().clone();
     blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        let p = resolve_path(&path, &workspace);
+        let p = host_path(&path);
         delete_path(&p)?;
         note_changed(&index, &p);
         Ok(())
@@ -438,23 +418,19 @@ pub async fn fs_delete_batch(
     app: AppHandle,
     paths: Vec<String>,
     root: String,
-    workspace: Option<WorkspaceEnv>,
 ) -> FsDeleteBatchResult {
     let count = paths.len();
     tauri::async_runtime::spawn_blocking(move || {
-        let workspace = WorkspaceEnv::from_option(workspace);
-        let Ok(root) =
-            resolve_authorized_root(&root, &workspace, &app.state::<WorkspaceRegistry>())
-        else {
+        let Ok(root) = resolve_authorized_root(&root, &app.state::<WorkspaceRegistry>()) else {
             return FsDeleteBatchResult {
                 deleted: Vec::new(),
                 failed: paths.len(),
             };
         };
-        let result = fs_delete_batch_impl(paths, &root, &workspace);
+        let result = fs_delete_batch_impl(paths, &root);
         let index = app.state::<FileIndexState>();
         for deleted in &result.deleted {
-            note_changed(&index, &resolve_path(deleted, &workspace));
+            note_changed(&index, &host_path(deleted));
         }
         result
     })
@@ -465,15 +441,11 @@ pub async fn fs_delete_batch(
     })
 }
 
-fn fs_delete_batch_impl(
-    paths: Vec<String>,
-    root: &Path,
-    workspace: &WorkspaceEnv,
-) -> FsDeleteBatchResult {
+fn fs_delete_batch_impl(paths: Vec<String>, root: &Path) -> FsDeleteBatchResult {
     let mut deleted = Vec::with_capacity(paths.len());
     let mut failed = 0;
     for path in paths {
-        let resolved = resolve_path(&path, workspace);
+        let resolved = host_path(&path);
         let result = authorize_mutation_entry(&resolved, root)
             .and_then(|()| remove_path(&resolved).map_err(|error| error.to_string()));
         match result {
@@ -507,7 +479,6 @@ mod tests {
             &s(to.to_path_buf()),
             &root,
             expected_conflict,
-            &WorkspaceEnv::Local,
         )
     }
 
@@ -663,8 +634,7 @@ mod tests {
         std::fs::write(&from, b"keep").unwrap();
         let root = std::fs::canonicalize(allowed.path()).unwrap();
 
-        let error =
-            fs_move_impl(&s(from.clone()), &s(to), &root, None, &WorkspaceEnv::Local).unwrap_err();
+        let error = fs_move_impl(&s(from.clone()), &s(to), &root, None).unwrap_err();
 
         assert!(error.contains("outside the authorized workspace"));
         assert_eq!(std::fs::read(from).unwrap(), b"keep");
@@ -716,7 +686,7 @@ mod tests {
         let root = std::fs::canonicalize(dir.path()).unwrap();
         let paths = vec![s(first.clone()), s(missing), s(second.clone())];
 
-        let result = fs_delete_batch_impl(paths.clone(), &root, &WorkspaceEnv::Local);
+        let result = fs_delete_batch_impl(paths.clone(), &root);
 
         assert_eq!(result.deleted, vec![paths[0].clone(), paths[2].clone()]);
         assert_eq!(result.failed, 1);

@@ -4,12 +4,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use lut_lib::modules::fs::to_canon;
-use lut_lib::modules::workspace::{WorkspaceEnv, WorkspaceRegistry};
+use lut_lib::modules::host_paths::ToolRuntime;
+use lut_lib::modules::workspace::WorkspaceRegistry;
 use tempfile::TempDir;
 
 pub struct GitRepoFixture {
     pub registry: WorkspaceRegistry,
-    pub workspace: WorkspaceEnv,
+    pub runtime: ToolRuntime,
     pub repo_path: PathBuf,
     _tmp: TempDir,
 }
@@ -30,7 +31,7 @@ impl GitRepoFixture {
 
         Self {
             registry,
-            workspace: WorkspaceEnv::Local,
+            runtime: ToolRuntime::Host,
             repo_path: canonical,
             _tmp: tmp,
         }

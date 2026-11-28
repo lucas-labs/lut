@@ -5,7 +5,6 @@ const fake = vi.hoisted(() => ({
     id: string;
     name: string;
     root: string | null;
-    env: { kind: 'local' };
     createdAt: number;
     updatedAt: number;
   }[],
@@ -13,7 +12,6 @@ const fake = vi.hoisted(() => ({
   launchArgDir: undefined as string | undefined,
   prefs: {
     init: async () => undefined,
-    defaultWorkspaceEnv: 'local',
     ephemeralSpace: { enabled: true, name: 'Scratch', color: null as number | null, folder: '' },
   },
   savedLists: [] as unknown[],
@@ -49,7 +47,6 @@ const savedSpace = (id: string) => ({
   id,
   name: id,
   root: null,
-  env: { kind: 'local' as const },
   createdAt: 1,
   updatedAt: 1,
 });
@@ -61,7 +58,7 @@ const savedTerminal = (cwd: string) => ({
 });
 
 async function boot() {
-  await bootSpaces({ launchCwd: '/launch', home: '/home', adoptWorkspaceEnv: async () => '/home' });
+  await bootSpaces({ launchCwd: '/launch', home: '/home' });
   const nav = useNavigationStore.getState();
   return {
     spaces: useSpaces.getState(),

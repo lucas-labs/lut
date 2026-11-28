@@ -8,7 +8,8 @@ use std::sync::{Arc, RwLock};
 
 use tauri::ipc::{Channel, Response};
 
-use crate::modules::workspace::{authorize_spawn_cwd, WorkspaceEnv, WorkspaceRegistry};
+use crate::modules::host_paths::ToolRuntime;
+use crate::modules::workspace::{authorize_spawn_cwd, WorkspaceRegistry};
 use session::LspSession;
 
 pub struct LspState {
@@ -70,15 +71,14 @@ pub async fn lsp_spawn(
     env: Option<HashMap<String, String>>,
     root: String,
     max_rss_mb: Option<u64>,
-    workspace: Option<WorkspaceEnv>,
+    runtime: Option<ToolRuntime>,
     on_message: Channel<Response>,
     on_exit: Channel<session::LspExit>,
 ) -> Result<u32, String> {
-    let workspace = WorkspaceEnv::from_option(workspace);
-    if workspace.is_wsl() {
-        return Err("lsp: WSL workspaces are not supported yet".into());
+    if ToolRuntime::from_option(runtime).is_wsl() {
+        return Err("lsp: language servers inside WSL are not supported yet".into());
     }
-    let root = authorize_spawn_cwd(&registry, Some(root.as_str()), &workspace)?
+    let root = authorize_spawn_cwd(&registry, Some(root.as_str()))?
         .ok_or("lsp: workspace root is required")?;
 
     let id = state.next_id.fetch_add(1, Ordering::Relaxed);

@@ -1,6 +1,6 @@
 import { quoteShellArg } from '@/lib/shellQuote';
 import type { EditorFormatter } from '@/modules/settings/store';
-import { currentWorkspaceEnv } from '@/modules/workspace';
+import { hostToLinuxPath, runtimeFor, type ToolRuntime } from '@/modules/workspace';
 import type { EditorView } from '@codemirror/view';
 import { invoke } from '@tauri-apps/api/core';
 
@@ -79,12 +79,19 @@ function dirname(path: string): string {
   return segs.join('/') || '/';
 }
 
+/**
+ * The command line for `path`. Inside WSL it runs in `sh`, so the file is named as the distro sees it, quoted for a
+ * POSIX shell.
+ */
 function buildCommand(
   formatter: ExternalFormatter,
   path: string,
   customTemplate: string,
+  runtime: ToolRuntime,
 ): string | null {
-  const quoted = quoteShellArg(path);
+  const file = runtime.kind === 'wsl' ? hostToLinuxPath(runtime.distro, path) : path;
+  if (file === null) return null;
+  const quoted = runtime.kind === 'wsl' ? quoteShellArg(file, false) : quoteShellArg(file);
   if (formatter === 'custom') {
     const template = customTemplate.trim();
     if (!template) return null;
@@ -101,16 +108,19 @@ export async function runExternalFormatter(
   path: string,
   customTemplate = '',
 ): Promise<string | null> {
-  const command = buildCommand(formatter, path, customTemplate);
-  if (!command) {
+  const runtime = runtimeFor(path);
+  if (formatter === 'custom' && !customTemplate.trim()) {
     return 'No custom format command configured in Settings.';
   }
+  const command = buildCommand(formatter, path, customTemplate, runtime);
+  if (!command)
+    return `${path} is not reachable from ${runtime.kind === 'wsl' ? runtime.distro : 'the host'}`;
   try {
     const out = await invoke<CommandOutput>('shell_run_command', {
       command,
       cwd: dirname(path),
       timeoutSecs: 20,
-      workspace: currentWorkspaceEnv(),
+      runtime,
     });
     if (out.timed_out) return `${formatter} timed out`;
     if (out.exit_code !== 0) {
@@ -123,10 +133,7 @@ export async function runExternalFormatter(
 }
 
 export async function readFileText(path: string): Promise<{ text: string; mtime: number } | null> {
-  const res = await invoke<ReadResult>('fs_read_file', {
-    path,
-    workspace: currentWorkspaceEnv(),
-  }).catch(() => null);
+  const res = await invoke<ReadResult>('fs_read_file', { path }).catch(() => null);
   if (res?.kind !== 'text' || res.content == null) return null;
   return { text: res.content, mtime: res.mtime ?? 0 };
 }

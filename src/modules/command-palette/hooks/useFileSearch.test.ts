@@ -5,9 +5,6 @@ const harness = vi.hoisted(() => ({
   invoke: vi.fn(),
 }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: harness.invoke }));
-vi.mock('@/modules/workspace', () => ({
-  currentWorkspaceEnv: () => ({ kind: 'local' }),
-}));
 vi.mock('react', () => ({
   useState: () => [{ hits: [], loading: false, error: null }, vi.fn()],
   useRef: () => ({ current: 0 }),

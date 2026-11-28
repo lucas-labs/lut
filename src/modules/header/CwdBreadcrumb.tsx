@@ -7,7 +7,6 @@ import {
 import { useHoldTitleBar } from '@/lib/titleBarHold';
 import { cn } from '@/lib/utils';
 import { usePreferencesStore } from '@/modules/settings/preferences';
-import { currentWorkspaceEnv } from '@/modules/workspace';
 import { ChevronIcon, FolderIcon, HomeIcon, MoreIcon } from '@lut/lut-icons';
 import { invoke } from '@tauri-apps/api/core';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -165,7 +164,7 @@ function CurrentSegmentDropdown({ segment, onCd }: { segment: Segment; onCd: (p:
   useEffect(() => {
     if (!open) return;
     let current = true;
-    invoke<string[]>('list_subdirs', { path, showHidden, workspace: currentWorkspaceEnv() }).then(
+    invoke<string[]>('list_subdirs', { path, showHidden }).then(
       (dirs) => {
         if (current) setListing({ path, dirs, error: null });
       },

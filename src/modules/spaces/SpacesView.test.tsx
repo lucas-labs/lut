@@ -19,7 +19,6 @@ vi.mock('./lib/store', async (importOriginal) => ({
   deleteSpaceData: vi.fn(async () => {}),
 }));
 
-const env = { kind: 'local' as const };
 let root: Root;
 let host: HTMLElement;
 let undoPresenter: () => void = () => {};
@@ -44,9 +43,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   useSpaces.getState().hydrate(
     [
-      { id: 'a', name: 'Alpha', root: null, env, color: 2, createdAt: 0, updatedAt: 0 },
-      { id: 'b', name: 'Beta', root: null, env, createdAt: 0, updatedAt: 0 },
-      { id: EPHEMERAL_SPACE_ID, name: 'Ephemeral', root: null, env, createdAt: 0, updatedAt: 0 },
+      { id: 'a', name: 'Alpha', root: null, color: 2, createdAt: 0, updatedAt: 0 },
+      { id: 'b', name: 'Beta', root: null, createdAt: 0, updatedAt: 0 },
+      { id: EPHEMERAL_SPACE_ID, name: 'Ephemeral', root: null, createdAt: 0, updatedAt: 0 },
     ],
     'a',
   );
@@ -346,7 +345,6 @@ describe('SpacesView on the compact sidebar with many spaces (E27-12)', () => {
         id: `s${i}`,
         name: `Space ${i}`,
         root: null,
-        env,
         createdAt: 0,
         updatedAt: 0,
       })),

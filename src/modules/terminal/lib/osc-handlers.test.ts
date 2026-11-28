@@ -18,7 +18,23 @@ describe('terminal semantic boundaries', () => {
     // while the encoded form every other shell sends still decodes
     ['file:///C:/Users/a%20b', 'C:/Users/a b'],
     ['https://example.com/path', null],
+    // one spelling for a WSL share, whichever prefix a host shell reports
+    ['file://BOX/\\\\wsl$\\Ubuntu\\home\\me', '//wsl.localhost/Ubuntu/home/me'],
+    ['file://BOX//wsl.localhost/Ubuntu/home/me/', '//wsl.localhost/Ubuntu/home/me'],
   ])('normalizes cwd %s', (uri, expected) => expect(parseOsc7(uri)).toBe(expected));
+
+  it.each([
+    // a WSL shell's paths are the distro's: no git-bash drive mapping for a one-letter folder
+    ['file://box/a/b', '//wsl.localhost/Ubuntu/a/b'],
+    ['file://box/c/Users', '//wsl.localhost/Ubuntu/c/Users'],
+    ['file://box/mnt/c/dev/x', 'C:/dev/x'],
+    ['file://box/mnt/c', 'C:/'],
+    ['file://box/mnt/cc/x', '//wsl.localhost/Ubuntu/mnt/cc/x'],
+    ['file://box/home/me/a%20b', '//wsl.localhost/Ubuntu/home/me/a b'],
+    ['file://box/', '//wsl.localhost/Ubuntu'],
+  ])('reads a WSL shell cwd %s as a host path', (uri, expected) =>
+    expect(parseOsc7(uri, { kind: 'wsl', distro: 'Ubuntu' })).toBe(expected),
+  );
 
   it('rejects cwd during command input and output, then accepts the local prompt', () => {
     const onCwd = vi.fn();

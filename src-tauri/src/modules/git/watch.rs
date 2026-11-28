@@ -21,7 +21,8 @@ use crate::modules::fs::to_canon;
 use crate::modules::fs::watch::FsWatchState;
 use crate::modules::git::errors::{GitError, Result};
 use crate::modules::git::plumbing::{common_dir, git_dir, open_worktree};
-use crate::modules::workspace::{WorkspaceEnv, WorkspaceRegistry};
+use crate::modules::host_paths::ToolRuntime;
+use crate::modules::workspace::WorkspaceRegistry;
 
 pub const EVENT: &str = "lut:git-changed";
 const MAX_WORKTREE_DIRS: usize = 2048;
@@ -790,11 +791,11 @@ impl GitWatchState {
         app: &AppHandle,
         registry: &WorkspaceRegistry,
         repo_root: &str,
-        workspace: &WorkspaceEnv,
+        runtime: &ToolRuntime,
     ) -> Result<GitWatchInfo> {
-        let repo = open_worktree(registry, repo_root, workspace)?;
-        let key = repo.git_path.clone();
-        if workspace.is_wsl() {
+        let repo = open_worktree(registry, repo_root, runtime)?;
+        let key = repo.host_path.clone();
+        if runtime.is_wsl() {
             return Ok(GitWatchInfo {
                 watching: false,
                 repo: key,
@@ -1014,7 +1015,7 @@ mod tests {
         let resolved = open_worktree(&repo.registry, &linked.to_string_lossy(), &repo.ws).unwrap();
         let layout = layout_for(&resolved).unwrap();
         assert_ne!(layout.git_dir, layout.common_dir);
-        engine.subscribe(resolved.git_path.clone(), layout.clone());
+        engine.subscribe(resolved.host_path.clone(), layout.clone());
         let watched = host.watched.lock().unwrap().clone();
         assert!(watched.contains(&PathBuf::from(&layout.git_dir)));
         assert!(watched.contains(&PathBuf::from(&layout.common_dir)));
@@ -1294,7 +1295,7 @@ mod tests {
         };
         let resolved = open_worktree(&repo.registry, &linked.to_string_lossy(), &repo.ws).unwrap();
         let layout = layout_for(&resolved).unwrap();
-        let key = resolved.git_path.clone();
+        let key = resolved.host_path.clone();
         engine.subscribe(key.clone(), layout);
         assert!(!host.watched.lock().unwrap().is_empty());
 

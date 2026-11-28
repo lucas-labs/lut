@@ -8,7 +8,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { currentWorkspaceEnv } from '@/modules/workspace';
 import { FileIcon } from '@lut/lut-icons';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
@@ -71,7 +70,6 @@ export function NewEditorDialog({ open, onOpenChange, rootPath, onCreated }: Pro
     try {
       await invoke('fs_create_file', {
         path,
-        workspace: currentWorkspaceEnv(),
       });
       onCreated(path);
       onOpenChange(false);

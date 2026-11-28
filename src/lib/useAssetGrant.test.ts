@@ -8,15 +8,10 @@ const harness = vi.hoisted(() => ({
   cleanup: undefined as (() => void) | undefined,
   effect: undefined as (() => void | (() => void)) | undefined,
   invoke: vi.fn(),
-  workspace: { kind: 'local' },
 }));
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: harness.invoke,
   convertFileSrc: (path: string) => `http://asset.localhost/${path}`,
-}));
-vi.mock('@/modules/workspace', () => ({
-  useWorkspaceEnvStore: () => harness.workspace,
-  workspaceScopeKey: () => 'local',
 }));
 vi.mock('react', () => ({
   useState: (initial: unknown) => {

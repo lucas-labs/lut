@@ -7,14 +7,13 @@ use std::sync::Mutex;
 use tauri::http::{Request, Response};
 use tauri::{Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 
-use crate::modules::workspace::{resolve_path, WorkspaceEnv};
+use crate::modules::host_paths::host_path;
 
 #[derive(Clone)]
 struct Grant {
     owner: String,
     root: PathBuf,
     directory: bool,
-    workspace: WorkspaceEnv,
 }
 
 #[derive(Default)]
@@ -37,15 +36,8 @@ impl AssetGrants {
         *self.0.lock().unwrap().generations.get(owner).unwrap_or(&0)
     }
 
-    fn grant(
-        &self,
-        owner: String,
-        path: &str,
-        workspace: WorkspaceEnv,
-        generation: u64,
-    ) -> Result<String, String> {
-        let root =
-            std::fs::canonicalize(resolve_path(path, &workspace)).map_err(|e| e.to_string())?;
+    fn grant(&self, owner: String, path: &str, generation: u64) -> Result<String, String> {
+        let root = std::fs::canonicalize(host_path(path)).map_err(|e| e.to_string())?;
         let directory = root.is_dir();
         if directory {
             super::read_policy::readable(&root)?;
@@ -73,7 +65,6 @@ impl AssetGrants {
                 owner,
                 root,
                 directory,
-                workspace,
             },
         );
         Ok(token)
@@ -85,19 +76,10 @@ pub async fn asset_grant(
     app: tauri::AppHandle,
     webview: tauri::Webview,
     path: String,
-    workspace: Option<WorkspaceEnv>,
 ) -> Result<String, String> {
     let owner = webview.label().to_owned();
     let generation = app.state::<AssetGrants>().generation(&owner);
-    super::blocking(move || {
-        app.state::<AssetGrants>().grant(
-            owner,
-            &path,
-            WorkspaceEnv::from_option(workspace),
-            generation,
-        )
-    })
-    .await
+    super::blocking(move || app.state::<AssetGrants>().grant(owner, &path, generation)).await
 }
 
 #[tauri::command]
@@ -172,8 +154,7 @@ fn respond(
     )
     .decode_utf8()
     .map_err(|e| e.to_string())?;
-    let path =
-        std::fs::canonicalize(resolve_path(&path, &grant.workspace)).map_err(|e| e.to_string())?;
+    let path = std::fs::canonicalize(host_path(&path)).map_err(|e| e.to_string())?;
     if grant.directory {
         super::read_policy::readable(&path)?;
     }
@@ -331,17 +312,10 @@ mod tests {
         let path = super::super::to_canon(dir.path());
         let queued = grants.generation("main");
         grants.revoke_owner("main");
-        assert!(grants
-            .grant("main".into(), &path, WorkspaceEnv::Local, queued)
-            .is_err());
+        assert!(grants.grant("main".into(), &path, queued).is_err());
         assert!(grants.0.lock().unwrap().grants.is_empty());
         assert!(grants
-            .grant(
-                "main".into(),
-                &path,
-                WorkspaceEnv::Local,
-                grants.generation("main")
-            )
+            .grant("main".into(), &path, grants.generation("main"))
             .is_ok());
     }
 
@@ -353,7 +327,6 @@ mod tests {
             owner: "main".into(),
             root: PathBuf::from("/repo�"),
             directory: true,
-            workspace: WorkspaceEnv::Local,
         };
         assert!(!within(
             Path::new(std::ffi::OsStr::from_bytes(b"/repo\xff/private.png")),
@@ -371,12 +344,7 @@ mod tests {
         std::fs::write(&image, "SYNTHETIC_PRIVATE_MEDIA").unwrap();
         let grants = AssetGrants::default();
         let token = grants
-            .grant(
-                "main".into(),
-                &super::super::to_canon(dir.path()),
-                WorkspaceEnv::Local,
-                0,
-            )
+            .grant("main".into(), &super::super::to_canon(dir.path()), 0)
             .unwrap();
         assert!(respond(&grants, "main", &request(&image, &token)).is_err());
         #[cfg(unix)]
@@ -387,12 +355,7 @@ mod tests {
         }
         // Explicitly selected media retains the user's direct file grant.
         let direct = grants
-            .grant(
-                "main".into(),
-                &super::super::to_canon(&image),
-                WorkspaceEnv::Local,
-                0,
-            )
+            .grant("main".into(), &super::super::to_canon(&image), 0)
             .unwrap();
         assert!(respond(&grants, "main", &request(&image, &direct)).is_ok());
     }
@@ -409,12 +372,7 @@ mod tests {
         }
         let grants = AssetGrants::default();
         let token = grants
-            .grant(
-                "main".into(),
-                &super::super::to_canon(dir.path()),
-                WorkspaceEnv::Local,
-                0,
-            )
+            .grant("main".into(), &super::super::to_canon(dir.path()), 0)
             .unwrap();
         assert!(respond(&grants, "main", &request(&html, &token)).is_err());
         assert!(respond(&grants, "main", &request(&secret, &token)).is_err());
@@ -438,12 +396,7 @@ mod tests {
         std::fs::write(&path, "<svg><script>test()</script></svg>").unwrap();
         let grants = AssetGrants::default();
         let token = grants
-            .grant(
-                "main".into(),
-                &super::super::to_canon(&path),
-                WorkspaceEnv::Local,
-                0,
-            )
+            .grant("main".into(), &super::super::to_canon(&path), 0)
             .unwrap();
         let mut request = request(&path, &token);
         request
