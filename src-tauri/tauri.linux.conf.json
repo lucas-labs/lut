@@ -4,8 +4,15 @@
     "windows": [
       {
         "label": "main",
+        "title": "lut",
+        "width": 800,
+        "height": 600,
+        "minWidth": 470,
+        "minHeight": 280,
         "decorations": false,
-        "transparent": true
+        "transparent": true,
+        "visible": false,
+        "dragDropEnabled": true
       }
     ]
   }
