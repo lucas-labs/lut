@@ -4774,22 +4774,22 @@ away; a terminal's environment comes from its profile (E14-10).
 
 **Acceptance criteria:**
 
-- [ ] The tools' folder is derived from the active tab every time, never stored: the Space **of the active tab**
+- [x] The tools' folder is derived from the active tab every time, never stored: the Space **of the active tab**
       decides. In `space` mode with a root, its root; in `pane` mode, the focused pane's cwd in its own filesystem (e.g.
       `\\wsl$\Ubuntu\...` for a WSL pane). A tab without a terminal (editor, preview, Git) uses the last focused
       terminal pane **of the same Space**, else the Space's root; a Space with no tab, or in `space` mode without a
       root, uses its root, else home. Activating a tab of another Space recomputes it from that Space's setting, so
       nothing stays pinned from the previous Space.
-- [ ] The last-terminal fallback is kept per Space: today it is window-wide (`useWorkspaceCwd`), so an editor of
+- [x] The last-terminal fallback is kept per Space: today it is window-wide (`useWorkspaceCwd`), so an editor of
       one Space can show a folder of another.
-- [ ] A new tab (Ctrl+T, the + button, the Space's "new tab") opens in the Space's root, else the default profile's
+- [x] A new tab (Ctrl+T, the + button, the Space's "new tab") opens in the Space's root, else the default profile's
       starting directory. A split keeps opening in the split pane's cwd, with its profile.
-- [ ] `SpaceMeta` gets `toolsFollow: "pane" | "space"` (default `pane`), validated by the store parser; `root` is the
+- [x] `SpaceMeta` gets `toolsFollow: "pane" | "space"` (default `pane`), validated by the store parser; `root` is the
       Space's root. The ephemeral Space has both too: its Root setting (formerly Folder) is its root.
-- [ ] The Spaces' stored `env`, the `defaultWorkspaceEnv` preference (and its Settings control), the window-wide env
+- [x] The Spaces' stored `env`, the `defaultWorkspaceEnv` preference (and its Settings control), the window-wide env
       store and `adoptWorkspaceEnv` are removed, with nothing migrated: lut has no releases.
-- [ ] ADR-009 records the root, the tools rule and the removed env.
-- [ ] Tests: tools folder for a focused pwsh pane, a focused WSL pane, an editor tab, `space` mode, a jump to a tab of
+- [x] ADR-009 records the root, the tools rule and the removed env.
+- [x] Tests: tools folder for a focused pwsh pane, a focused WSL pane, an editor tab, `space` mode, a jump to a tab of
       a Space in the other mode, and the per-Space fallback; a new tab opens in the root, a split in the pane's cwd.
 
 **Verification:** `pnpm test`; manual on Windows with WSL: a Space with a pwsh pane and an Ubuntu pane, focus each and
@@ -5216,12 +5216,12 @@ listed: its settings live with the startup settings (E18-07). An icon of its own
 
 **Acceptance criteria:**
 
-- [ ] Settings has a Spaces page listing the saved Spaces in their sidebar order, built with the existing settings
+- [x] Settings has a Spaces page listing the saved Spaces in their sidebar order, built with the existing settings
       controls (`src/components/ui`) and the patterns of the other pages.
-- [ ] Each Space edits its name, colour, root (a folder picker; empty is allowed) and Tools follow (`pane` / `space`);
+- [x] Each Space edits its name, colour, root (a folder picker; empty is allowed) and Tools follow (`pane` / `space`);
       changes apply at once in the running app and are saved.
-- [ ] The Space menu in the sidebar opens its entry in this page.
-- [ ] Component tests: edit each field, a Space renamed in the sidebar shows the new name here.
+- [x] The Space menu in the sidebar opens its entry in this page.
+- [x] Component tests: edit each field, a Space renamed in the sidebar shows the new name here.
 
 **Verification:** `pnpm test`; manual: change a Space's root and Tools follow, check Ctrl+T and Files; restart.
 
