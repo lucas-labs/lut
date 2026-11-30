@@ -181,6 +181,8 @@ export const useUpdateStore = create<State>((set, get) => {
       if (!update || phase !== 'ready') return;
       try {
         if (!(await confirmRestart())) return;
+        // Dismissed while the question was open: no restart.
+        if (get().phase !== 'ready') return;
         await installAndRestart(update);
       } catch (error) {
         set({ phase: 'failed', installError: String(error) });

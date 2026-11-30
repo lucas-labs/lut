@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const harness = vi.hoisted(() => ({
   actionFirst: true,
   optOut: vi.fn(() => Promise.resolve()),
-  saveSpace: vi.fn(async (_id: string) => {}),
+  saveSpace: vi.fn(async (_id: string) => true),
 }));
 
 vi.mock('@/modules/settings/store', async (original) => ({
@@ -123,6 +123,21 @@ describe('the renamed ephemeral Space question (E16-16)', () => {
     return asked;
   }
 
+  it('gives a second request made while it asks the same answer', async () => {
+    hydrate('App');
+    render({});
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+    await act(async () => {
+      first = confirmEphemeralSpace();
+      second = confirmEphemeralSpace();
+    });
+    expect(document.querySelectorAll('[role="alertdialog"]')).toHaveLength(1);
+    await act(async () => button("Don't save").click());
+    await expect(first).resolves.toBe(true);
+    await expect(second).resolves.toBe(true);
+  });
+
   it('asks nothing while the ephemeral Space keeps its name', async () => {
     hydrate('Scratch');
     render({});
@@ -154,7 +169,7 @@ describe('the renamed ephemeral Space question (E16-16)', () => {
 
   it('keeps lut open when saving fails', async () => {
     hydrate('App');
-    harness.saveSpace.mockRejectedValueOnce(new Error('disk full'));
+    harness.saveSpace.mockResolvedValueOnce(false);
     await expect(ask(() => button('Save').click())).resolves.toBe(false);
   });
 

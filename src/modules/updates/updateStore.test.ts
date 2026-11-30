@@ -199,6 +199,18 @@ describe('the update dialog flow', () => {
     expect(fake.install).toHaveBeenCalledTimes(1);
   });
 
+  it('does not restart when the dialog was dismissed while the question was open', async () => {
+    await offer();
+    await useUpdateStore.getState().install(noBlocker, async () => false);
+    const late = async () => {
+      useUpdateStore.getState().dismiss();
+      return true;
+    };
+    await useUpdateStore.getState().restartNow(late);
+    expect(useUpdateStore.getState().phase).toBe('closed');
+    expect(fake.install).not.toHaveBeenCalled();
+  });
+
   it('installs nothing when the download or its signature fails', async () => {
     await offer();
     fake.download.mockRejectedValueOnce('signature verification failed');

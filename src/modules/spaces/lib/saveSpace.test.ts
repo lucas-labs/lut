@@ -14,6 +14,7 @@ const store = vi.hoisted(() => ({
     order.push(`tabs:${id}`);
   }),
   deleteSpaceData: vi.fn(async () => {}),
+  canSaveSpaces: vi.fn(() => true),
   flushSpacesStore: vi.fn(async () => {
     order.push('flush');
   }),
@@ -49,16 +50,34 @@ beforeEach(() => {
   });
 });
 
+const mark = () => useSpaces.getState().spaces[0].ephemeral;
+
 it('saves the list, the active id and its tabs now, then writes the file (E16-16)', async () => {
-  await saveEphemeralSpace('eph');
-  expect(useSpaces.getState().spaces[0].ephemeral).toBeUndefined();
-  expect(order).toEqual(['list', 'active', 'tabs:eph', 'flush']);
+  await expect(saveEphemeralSpace('eph')).resolves.toBe(true);
+  expect(mark()).toBeUndefined();
+  expect(order.slice(0, 4)).toEqual(['list', 'active', 'tabs:eph', 'flush']);
+  // The saved list leaves no Space marked.
+  const [list] = store.saveSpacesList.mock.calls[0] as unknown as [{ ephemeral?: unknown }[]];
+  expect(list.every((s) => s.ephemeral === undefined)).toBe(true);
   const [, state] = store.saveState.mock.calls[0] as unknown as [
     string,
     { tabs: unknown[]; activeTabIndex: number },
   ];
   expect(state.tabs).toHaveLength(2);
   expect(state.activeTabIndex).toBe(1);
+});
+
+it('keeps the mark when writing fails, so it can be saved again', async () => {
+  store.flushSpacesStore.mockRejectedValueOnce(new Error('disk full'));
+  await expect(saveEphemeralSpace('eph')).resolves.toBe(false);
+  expect(mark()).toEqual({ name: 'Scratch' });
+});
+
+it('keeps the mark and writes nothing when lut saves no Spaces this session', async () => {
+  store.canSaveSpaces.mockReturnValueOnce(false);
+  await expect(saveEphemeralSpace('eph')).resolves.toBe(false);
+  expect(mark()).toEqual({ name: 'Scratch' });
+  expect(order).toEqual([]);
 });
 
 it('does nothing for a Space that is already saved', async () => {

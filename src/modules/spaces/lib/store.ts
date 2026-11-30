@@ -121,6 +121,11 @@ export async function deleteSpaceData(id: string): Promise<void> {
   if (!writesBlocked) await store.delete(stateKey(id));
 }
 
+/** False when lut saves nothing this session: the saved file is broken and could not be set aside. */
+export function canSaveSpaces(): boolean {
+  return !writesBlocked;
+}
+
 /** Writes the file now rather than at the next autosave, so quitting right after keeps what was just saved. */
 export async function flushSpacesStore(): Promise<void> {
   if (!writesBlocked) await store.save();

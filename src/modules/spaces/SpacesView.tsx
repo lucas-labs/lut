@@ -17,16 +17,7 @@ import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import { useShortcutLabel } from '@/modules/shortcuts';
 import { SidebarViewHeader } from '@/modules/sidebar';
 import { ColorMenu, colorTint } from '@/modules/theme';
-import {
-  ChevronIcon,
-  DeleteIcon,
-  GhostIcon,
-  OptionsIcon,
-  PencilIcon,
-  PlusIcon,
-  SaveIcon,
-  XIcon,
-} from '@lut/lut-icons';
+import { ChevronIcon, DeleteIcon, GhostIcon, OptionsIcon, PencilIcon, PlusIcon, SaveIcon, XIcon } from '@lut/lut-icons';
 import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { InlineRename } from './components/InlineRename';

@@ -1,23 +1,42 @@
 import { useNavigationStore } from '@/modules/navigation';
-import { flushSpacesStore, saveState } from './store';
+import { toast } from 'sonner';
+import { canSaveSpaces, flushSpacesStore, saveActiveId, saveSpacesList, saveState } from './store';
 import { spaceWrites } from './useSpacePersistence';
 import { useSpaces } from './useSpaces';
 
 /**
- * Saves the ephemeral Space as a common Space (E16-16), with its name, colour, root, Tools follow and tabs. Its tabs
- * are written now, not at the next debounced save, so quitting or restarting right after keeps them.
+ * Saves the ephemeral Space as a common Space (E16-16), with its name, colour, root, Tools follow and tabs. Everything
+ * is written now, not at the next debounced save, so quitting or restarting right after keeps it; the mark goes only
+ * once it is written, so a failed save can be tried again. False, with an error shown, when it could not be saved.
  */
-export async function saveEphemeralSpace(id: string): Promise<void> {
-  const space = useSpaces.getState().spaces.find((s) => s.id === id);
-  if (!space?.ephemeral) return;
-  useSpaces.getState().save(id);
+export async function saveEphemeralSpace(id: string): Promise<boolean> {
+  const { spaces, activeId: activeSpaceId } = useSpaces.getState();
+  const space = spaces.find((s) => s.id === id);
+  if (!space?.ephemeral) return true;
+  if (!canSaveSpaces()) {
+    toast.error('Could not save the Space', {
+      description: "lut won't save your Spaces this session, so this one stays ephemeral.",
+    });
+    return false;
+  }
+  const { ephemeral: _ephemeral, ...saved } = space;
+  const list = spaces.map((s) => (s.id === id ? saved : s));
   const { tabs, activeId } = useNavigationStore.getState();
   const snap = {
     tabs: tabs.filter((t) => t.spaceId === id),
     activeId,
-    activeSpaceId: useSpaces.getState().activeId ?? id,
+    activeSpaceId: activeSpaceId ?? id,
   };
-  const [saved] = spaceWrites(snap, useSpaces.getState().spaces, new Map());
-  if (saved) await saveState(saved.spaceId, saved.state);
-  await flushSpacesStore();
+  try {
+    await saveSpacesList(list);
+    if (activeSpaceId === id) await saveActiveId(id);
+    for (const write of spaceWrites(snap, list, new Map()))
+      await saveState(write.spaceId, write.state);
+    await flushSpacesStore();
+  } catch (error) {
+    toast.error('Could not save the Space', { description: String(error) });
+    return false;
+  }
+  useSpaces.getState().save(id);
+  return true;
 }
