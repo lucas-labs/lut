@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findActiveSpace, freshTabCwd } from './activeSpace';
+import { findActiveSpace } from './activeSpace';
 import type { SpaceMeta } from './store';
 
 function space(over: Partial<SpaceMeta>): SpaceMeta {
@@ -28,13 +28,5 @@ describe('findActiveSpace', () => {
 
   it('returns null when there are no spaces', () => {
     expect(findActiveSpace([], 'a')).toBeNull();
-  });
-});
-
-describe('freshTabCwd', () => {
-  it('falls back to the launch cwd, then home', () => {
-    expect(freshTabCwd('C:/work', 'C:/Users/me')).toBe('C:/work');
-    expect(freshTabCwd(null, 'C:/Users/me')).toBe('C:/Users/me');
-    expect(freshTabCwd(null, null)).toBeNull();
   });
 });

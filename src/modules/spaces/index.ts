@@ -1,3 +1,4 @@
+export { readRoot } from './lib/root';
 export { useSpacePersistence } from './lib/useSpacePersistence';
 export { useSpaces } from './lib/useSpaces';
 export { useSpacesBoot } from './lib/useSpacesBoot';

@@ -33,7 +33,6 @@ const editorTab = { id: 2, kind: 'editor', spaceId: 's', title: 'a.ts' } as unkn
 
 function args(over: Partial<AppShortcutArgs> = {}): AppShortcutArgs {
   return {
-    activeId: 1,
     activeSpaceId: 'space-a',
     activeTab: terminalTab(1),
     editorRefs: { current: new Map() },
@@ -49,7 +48,7 @@ function args(over: Partial<AppShortcutArgs> = {}): AppShortcutArgs {
     cycleSpace: vi.fn(),
     openSidebarView: vi.fn(),
     splitActivePaneInActiveTab: vi.fn(),
-    focusNextPaneInTab: vi.fn(),
+    focusNextPane: vi.fn(),
     swapActivePane: vi.fn(),
     focusPaneInDirection: vi.fn(),
     resizeActivePane: vi.fn(),
@@ -109,7 +108,7 @@ describe('createAppShortcutHandlers', () => {
   });
 
   it('maps the pane shortcuts to the pane actions on the active tab', () => {
-    const a = args({ activeId: 7 });
+    const a = args();
     const h = createAppShortcutHandlers(a);
     const e = key({});
     for (const id of [
@@ -136,10 +135,7 @@ describe('createAppShortcutHandlers', () => {
       h[id]?.(e);
     }
     expect(vi.mocked(a.splitActivePaneInActiveTab).mock.calls).toEqual([['row'], ['col']]);
-    expect(vi.mocked(a.focusNextPaneInTab).mock.calls).toEqual([
-      [7, 1],
-      [7, -1],
-    ]);
+    expect(vi.mocked(a.focusNextPane).mock.calls).toEqual([[1], [-1]]);
     expect(vi.mocked(a.swapActivePane).mock.calls).toEqual([['left'], ['right'], ['up'], ['down']]);
     expect(vi.mocked(a.focusPaneInDirection).mock.calls).toEqual([
       ['left'],

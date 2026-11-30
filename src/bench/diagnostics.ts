@@ -4,7 +4,7 @@ import { drainEventLog, listenerCensus } from './eventLog';
 import { gpuCounters } from './gpuCounters';
 
 /** Layout of the open tabs, so a report says which tab each sample was taken on. */
-function tabSummary(tabs: Tab[], activeId: number) {
+function tabSummary(tabs: Tab[], activeId: number | null) {
   return tabs.map((tab) => ({
     id: tab.id,
     kind: tab.kind,
@@ -28,7 +28,7 @@ function countLeaves(node: { kind: string; children?: unknown[] }): number {
  * WebKit, so the JS heap cannot be read from the page; the orchestrator attributes WebKit malloc
  * with footprint/vmmap instead.
  */
-export function collectDiagnostics(tabs: Tab[], activeId: number) {
+export function collectDiagnostics(tabs: Tab[], activeId: number | null) {
   const stats = terminalDebugStats();
   return {
     ...stats,

@@ -49,7 +49,8 @@ import {
 type NavigationData = {
   /** Every tab of every space, in strip order. */
   tabs: Tab[];
-  activeId: number;
+  /** The active space's active tab; null while that space has no tabs. */
+  activeId: number | null;
   /** Gates warming until boot resolves the restore, so no shell spawns before it. */
   booted: boolean;
   /** One counter for tab, split and leaf ids. */
@@ -65,16 +66,16 @@ type NavigationData = {
 type NavigationActions = {
   /** Gives the first tab the launch directory, once, before anything else touched the store. */
   seedLaunchTab: (initial?: Partial<TerminalTab>) => void;
-  setActiveId: (action: number | ((prev: number) => number)) => void;
+  setActiveId: (id: number | null) => void;
   allocId: () => number;
   markBooted: () => void;
   setActiveSpaceForNewTabs: (spaceId: string) => void;
-  replaceTabs: (next: Tab[], nextActiveId: number) => void;
+  replaceTabs: (next: Tab[], nextActiveId: number | null) => void;
   newTabInSpace: (spaceId: string, cwd?: string) => number;
-  moveTabToSpace: (tabId: number, targetSpaceId: string) => boolean;
-  reorderTab: (tabId: number, targetTabId: number, edge: 'top' | 'bottom') => boolean;
+  moveTabToSpace: (tabId: number, targetSpaceId: string) => void;
+  reorderTab: (tabId: number, targetTabId: number, edge: 'top' | 'bottom') => void;
   reorderTabByGap: (fromId: number, toGapIndex: number) => void;
-  removeTabsForSpace: (spaceId: string, fallbackSpaceId: string, fallbackCwd?: string) => void;
+  removeTabsForSpace: (spaceId: string, fallbackSpaceId: string) => void;
   /** A terminal tab; without `profileId` it opens the default profile. */
   newTab: (cwd?: string, profileId?: string) => number;
   newAgentGroupTab: (
@@ -162,7 +163,7 @@ export function initialNavigationData(): NavigationData {
 }
 
 /** Activating a cold tab warms it: one choke point for every activation path. */
-function warmActive(tabs: Tab[], activeId: number, booted: boolean): Tab[] {
+function warmActive(tabs: Tab[], activeId: number | null, booted: boolean): Tab[] {
   if (!booted) return tabs;
   const active = tabs.find((t) => t.id === activeId);
   if (!active?.cold) return tabs;
@@ -249,17 +250,16 @@ function switchMarkdownView(tab: Tab, mode: 'rendered' | 'raw'): Tab {
 
 /**
  * Removes one leaf from a terminal tab. Its last leaf closes the tab, handing activation to
- * `fallback`; null when that tab is the last of its space, which refuses the close.
+ * `fallback`: its neighbour in its space, or none when it was the space's last tab.
  */
 function planPaneClose(
   tabs: Tab[],
   tab: TerminalTab,
   leafId: number,
-): { tabs: Tab[]; closedTab: boolean; fallback: number | null } | null {
+): { tabs: Tab[]; closedTab: boolean; fallback: number | null } {
   const newTree = removeLeaf(tab.paneTree, leafId);
   if (newTree === null) {
     const fallback = nextActiveInSpace(tabs, tab.id);
-    if (fallback === null) return null;
     return { tabs: tabs.filter((t) => t.id !== tab.id), closedTab: true, fallback };
   }
   const remaining = leafIds(newTree);
@@ -283,19 +283,28 @@ function planPaneClose(
  * tab holds the leaf.
  */
 export const useNavigationStore = create<NavigationState>()((set, get) => {
-  /** Writes tabs/active/booted, warms the active tab when it is cold and keeps `mru` current. */
+  /**
+   * Writes tabs/active/booted, warms the active tab when it is cold and keeps `mru` current. The active space has an
+   * active tab whenever it has tabs: with none, its last tab becomes active (one opened or moved into it, say).
+   */
   const commit = (patch: Partial<Pick<NavigationData, 'tabs' | 'activeId' | 'booted'>>) =>
     set((s) => {
       const tabs = patch.tabs ?? s.tabs;
-      const activeId = patch.activeId ?? s.activeId;
+      let activeId = patch.activeId === undefined ? s.activeId : patch.activeId;
+      if (activeId === null) {
+        const inSpace = tabs.filter((t) => t.spaceId === s.activeSpaceId);
+        activeId = inSpace[inSpace.length - 1]?.id ?? null;
+      }
       const booted = patch.booted ?? s.booted;
       let mru = s.mru;
-      if (activeId !== s.activeId) mru = [activeId, ...mru.filter((id) => id !== activeId)];
+      if (activeId !== null && activeId !== s.activeId) {
+        mru = [activeId, ...mru.filter((id) => id !== activeId)];
+      }
       if (tabs !== s.tabs) {
         const live = new Set(tabs.map((t) => t.id));
         if (mru.some((id) => !live.has(id))) mru = mru.filter((id) => live.has(id));
       }
-      return { ...patch, tabs: warmActive(tabs, activeId, booted), mru };
+      return { ...patch, tabs: warmActive(tabs, activeId, booted), activeId, mru };
     });
   const setTabs = (update: (tabs: Tab[]) => Tab[]) => {
     const curr = get().tabs;
@@ -349,10 +358,7 @@ export const useNavigationStore = create<NavigationState>()((set, get) => {
       });
     },
 
-    setActiveId: (action) => {
-      const next = typeof action === 'function' ? action(get().activeId) : action;
-      commit({ activeId: next });
-    },
+    setActiveId: (id) => commit({ activeId: id }),
 
     allocId: alloc,
 
@@ -360,10 +366,7 @@ export const useNavigationStore = create<NavigationState>()((set, get) => {
 
     setActiveSpaceForNewTabs: (spaceId) => set({ activeSpaceId: spaceId }),
 
-    replaceTabs: (next, nextActiveId) => {
-      if (next.length === 0) return;
-      commit({ tabs: next, activeId: nextActiveId });
-    },
+    replaceTabs: (next, nextActiveId) => commit({ tabs: next, activeId: nextActiveId }),
 
     // Appends a cold terminal tab to a space without stealing focus, so the
     // overview can populate a space in place; it spawns when first opened.
@@ -386,58 +389,42 @@ export const useNavigationStore = create<NavigationState>()((set, get) => {
       return tabId;
     },
 
-    // Reassigns a tab to another space. Returns true when the moved tab was active
-    // and emptied its source space, so the caller should follow it into the target.
+    // Reassigns a tab to another space. The active space stays: when the moved tab
+    // was active, its neighbour takes over, or none when it emptied the space.
     moveTabToSpace: (tabId, targetSpaceId) => {
       const { tabs: curr, activeId } = get();
       const tab = curr.find((t) => t.id === tabId);
-      if (!tab || tab.spaceId === targetSpaceId) return false;
-      setTabs((prev) =>
-        prev.map((t) => (t.id === tabId ? ({ ...t, spaceId: targetSpaceId } as Tab) : t)),
-      );
-      if (activeId !== tabId) return false;
-      const fallback = nextActiveInSpace(curr, tabId);
-      if (fallback !== null) {
-        commit({ activeId: fallback });
-        return false;
-      }
-      return true;
+      if (!tab || tab.spaceId === targetSpaceId) return;
+      commit({
+        tabs: curr.map((t) => (t.id === tabId ? ({ ...t, spaceId: targetSpaceId } as Tab) : t)),
+        activeId: activeId === tabId ? nextActiveInSpace(curr, tabId) : activeId,
+      });
     },
 
-    // Positions a tab next to a target tab, inheriting the target's space. Returns
-    // true when the active tab crossed into the target space and emptied its
-    // source, so the caller should follow it.
+    // Positions a tab next to a target tab, inheriting the target's space. As with
+    // `moveTabToSpace`, an active tab that crosses spaces leaves its neighbour active.
     reorderTab: (tabId, targetTabId, edge) => {
-      if (tabId === targetTabId) return false;
+      if (tabId === targetTabId) return;
       const { tabs: curr, activeId } = get();
       const moved = curr.find((t) => t.id === tabId);
       const target = curr.find((t) => t.id === targetTabId);
-      if (!moved || !target) return false;
+      if (!moved || !target) return;
       const crossSpace = moved.spaceId !== target.spaceId;
-      setTabs((prev) => {
-        const without = prev.filter((t) => t.id !== tabId);
-        let idx = without.findIndex((t) => t.id === targetTabId);
-        if (idx < 0) return prev;
-        if (edge === 'bottom') idx += 1;
-        const next: Tab = crossSpace ? ({ ...moved, spaceId: target.spaceId } as Tab) : moved;
-        without.splice(idx, 0, next);
-        return without;
+      const next = curr.filter((t) => t.id !== tabId);
+      const idx = next.findIndex((t) => t.id === targetTabId) + (edge === 'bottom' ? 1 : 0);
+      next.splice(idx, 0, crossSpace ? ({ ...moved, spaceId: target.spaceId } as Tab) : moved);
+      commit({
+        tabs: next,
+        activeId: crossSpace && activeId === tabId ? nextActiveInSpace(curr, tabId) : activeId,
       });
-      if (!crossSpace || activeId !== tabId) return false;
-      const fallback = nextActiveInSpace(curr, tabId);
-      if (fallback !== null) {
-        commit({ activeId: fallback });
-        return false;
-      }
-      return true;
     },
 
     reorderTabByGap: (fromId, toGapIndex) =>
       setTabs((prev) => reorderTabsByGap(prev, fromId, toGapIndex)),
 
-    removeTabsForSpace: (spaceId, fallbackSpaceId, fallbackCwd) => {
+    removeTabsForSpace: (spaceId, fallbackSpaceId) => {
       const { tabs, activeId } = get();
-      const plan = planSpaceRemoval(tabs, activeId, spaceId, fallbackSpaceId, fallbackCwd, alloc);
+      const plan = planSpaceRemoval(tabs, activeId, spaceId, fallbackSpaceId);
       if (!plan) return;
       commit({ tabs: plan.tabs, activeId: plan.activeId });
     },
@@ -807,10 +794,9 @@ export const useNavigationStore = create<NavigationState>()((set, get) => {
       const tab = tabs.find((t) => t.kind === 'terminal' && hasLeaf(t.paneTree, leafId));
       if (tab?.kind !== 'terminal') return;
       const plan = planPaneClose(tabs, tab, leafId);
-      if (!plan) return;
       commit({
         tabs: plan.tabs,
-        activeId: plan.fallback !== null && activeId === tab.id ? plan.fallback : activeId,
+        activeId: plan.closedTab && activeId === tab.id ? plan.fallback : activeId,
       });
     },
 
@@ -820,10 +806,9 @@ export const useNavigationStore = create<NavigationState>()((set, get) => {
       if (tab?.kind !== 'terminal') return false;
       const leafId = tab.activeLeafId;
       const plan = planPaneClose(tabs, tab, leafId);
-      if (!plan) return false;
       commit({
         tabs: plan.tabs,
-        activeId: plan.fallback !== null && activeId === tabId ? plan.fallback : activeId,
+        activeId: plan.closedTab && activeId === tabId ? plan.fallback : activeId,
       });
       return plan.closedTab;
     },

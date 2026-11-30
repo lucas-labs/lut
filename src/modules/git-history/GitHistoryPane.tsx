@@ -1,18 +1,10 @@
 import { Button } from '@/components/ui/button';
+import { CenterPlaceholder } from '@/components/ui/center-placeholder';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { Spinner } from '@/components/ui/spinner';
 import { git, type GitBranchEntry, type GitCommitFileChange, type GitLogEntry, type GitLogScope } from '@/modules/git';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import {
-  type MouseEvent,
-  type ReactNode,
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type MouseEvent, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { CommitDetail, type FilesEntry } from './CommitDetail';
@@ -434,8 +426,4 @@ export function GitHistoryPane({ repoRoot, onOpenCommitFile, onSearchHandle }: P
       </Popover>
     </div>
   );
-}
-
-function CenterPlaceholder({ children }: { children: ReactNode }) {
-  return <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">{children}</div>;
 }

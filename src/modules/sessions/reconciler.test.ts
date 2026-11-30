@@ -61,13 +61,9 @@ describe('sessions of leaves that tab actions remove, several actions in a row',
   it('removes a space together with its newer terminal tabs', () => {
     const space = store().tabs[0].spaceId;
     store().newTab();
-    store().removeTabsForSpace(space, 'replacement', '/next');
+    store().removeTabsForSpace(space, 'replacement');
     expect(dispose.mock.calls.map(([id]) => id)).toEqual([2, 4]);
-    expect(store().tabs).toHaveLength(1);
-    expect(store().tabs[0]).toMatchObject({
-      spaceId: 'replacement',
-      cwd: '/next',
-    });
+    expect(store().tabs).toEqual([]);
   });
 });
 

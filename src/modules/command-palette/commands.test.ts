@@ -135,12 +135,12 @@ describe('createCommandItems', () => {
     expect(reasonById({ tabs, activeId: 1 }, 'pane.moveToPrevTab')).toBe('No terminal tab there');
   });
 
-  it('disables close on the last tab with a single pane', () => {
-    expect(reasonById({}, 'tab.close')).toBe('Last tab');
+  it("closes a space's last tab too (E16-14)", () => {
+    expect(reasonById({}, 'tab.close')).toBeUndefined();
   });
 
-  it('enables close when more than one tab is open', () => {
-    expect(reasonById({ tabs: [terminalTab(1), terminalTab(2)] }, 'tab.close')).toBeUndefined();
+  it('disables close in an empty space', () => {
+    expect(reasonById({ tabs: [], activeId: null }, 'tab.close')).toBe('No tab');
   });
 
   it('disables content search when there is no searchable view', () => {

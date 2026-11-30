@@ -67,4 +67,12 @@ describe('spaceWrites', () => {
     expect(spaceWrites(snap, ['a', 'b'], last).map((w) => w.spaceId)).toEqual(['a']);
     expect(spaceWrites(snap, ['a', 'b'], last)).toEqual([]);
   });
+
+  it('writes the active Space empty once its last tab closed (E16-14)', () => {
+    const last = new Map<string, LastWrite>();
+    const only = tab('a', 'C:/a');
+    spaceWrites({ tabs: [only], activeId: only.id, activeSpaceId: 'a' }, ['a'], last);
+    const writes = spaceWrites({ tabs: [], activeId: null, activeSpaceId: 'a' }, ['a'], last);
+    expect(writes).toEqual([{ spaceId: 'a', state: { tabs: [], activeTabIndex: 0 } }]);
+  });
 });

@@ -1,7 +1,8 @@
 import { Button } from '@/components/ui/button';
+import { CenterPlaceholder } from '@/components/ui/center-placeholder';
 import { AlertIcon, InfoIcon, LinkIcon, XIcon } from '@lut/lut-icons';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { forwardRef, type ReactNode, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { isAllowedPreviewUrl, loopbackPreviewOrigin } from './lib/previewUrl';
 import { PreviewAddressBar, type PreviewAddressBarHandle } from './PreviewAddressBar';
 
@@ -140,13 +141,6 @@ export const PreviewPane = forwardRef<PreviewPaneHandle, Props>(function Preview
     </div>
   );
 });
-
-/** A message centred in the pane, as the other tools show their empty and error states. */
-function CenterPlaceholder({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-6 text-center">{children}</div>
-  );
-}
 
 function SuspendedState({ onReload }: { onReload: () => void }) {
   return (

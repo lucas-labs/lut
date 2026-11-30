@@ -20,7 +20,7 @@ type ControlOpen = { path: string; line?: number; focus: boolean; spaceId: strin
  * sync, and opening a file at a line, for the palette, the control bridge and LSP navigation. A line asked for
  * before the editor loaded is applied when it registers.
  */
-export function useEditorPanes({ tabs, activeId }: { tabs: Tab[]; activeId: number }) {
+export function useEditorPanes({ tabs, activeId }: { tabs: Tab[]; activeId: number | null }) {
   const editorRefs = useRef<Map<number, EditorPaneHandle>>(new Map());
   const pendingEditorNavigation = useRef<Map<number, PendingNavigation>>(new Map());
   const [activeEditorHandle, setActiveEditorHandle] = useState<EditorPaneHandle | null>(null);
@@ -28,7 +28,7 @@ export function useEditorPanes({ tabs, activeId }: { tabs: Tab[]; activeId: numb
   useEditorFileSync({ tabs, editorRefs });
 
   useEffect(() => {
-    setActiveEditorHandle(editorRefs.current.get(activeId) ?? null);
+    setActiveEditorHandle(activeId === null ? null : (editorRefs.current.get(activeId) ?? null));
   }, [activeId]);
 
   // Stable, so an editor's ref callback is not swapped (detached and attached again) when the active tab changes.

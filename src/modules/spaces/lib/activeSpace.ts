@@ -7,8 +7,3 @@ export function findActiveSpace(spaces: SpaceMeta[], activeId: string | null): S
   }
   return spaces[0] ?? null;
 }
-
-/** Where the first tab of a Space restored without tabs opens. */
-export function freshTabCwd(launchCwd: string | null, home: string | null): string | null {
-  return launchCwd ?? home;
-}

@@ -11,7 +11,7 @@ export type ControlContext = {
 
 export function resolveControlContext(
   tabs: Tab[],
-  activeTabId: number,
+  activeTabId: number | null,
   activeSpaceId: string,
   callerPaneId?: number,
 ): ControlContext {

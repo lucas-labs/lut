@@ -14,14 +14,14 @@ export function pickTabBySpaceIndex(tabs: Tab[], idx: number, spaceId: string): 
 export function switcherOrder(
   tabs: Tab[],
   mru: readonly number[],
-  activeId: number,
+  activeId: number | null,
   spaceId: string,
 ): number[] {
   const inSpace = tabs.filter((t) => t.spaceId === spaceId).map((t) => t.id);
   const present = new Set(inSpace);
   const ordered = mru.filter((id) => present.has(id));
   for (const id of inSpace) if (!ordered.includes(id)) ordered.push(id);
-  return [activeId, ...ordered.filter((id) => id !== activeId)];
+  return activeId === null ? ordered : [activeId, ...ordered.filter((id) => id !== activeId)];
 }
 
 /** The closest terminal tab after (`1`) or before (`-1`) a tab in its space's strip, if any. */

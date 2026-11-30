@@ -56,7 +56,7 @@ export const COMMAND_GROUPS = [
 
 export type CommandPaletteActionContext = {
   tabs: Tab[];
-  activeId: number;
+  activeId: number | null;
   searchTarget: SearchTarget;
   explorerRoot: string | null;
   home: string | null;
@@ -110,14 +110,13 @@ export function createCommandItems(ctx: CommandPaletteActionContext): PaletteIte
   const activeTab = ctx.tabs.find((tab) => tab.id === ctx.activeId);
   const activeTerminalTab = activeTab?.kind === 'terminal' ? activeTab : null;
   const activePaneCount = activeTerminalTab ? leafIds(activeTerminalTab.paneTree).length : 0;
-  const onlyOneTab = ctx.tabs.length < 2;
   const noWorkspaceRoot = !ctx.explorerRoot && !ctx.home;
   const splitDisabled = !activeTerminalTab
     ? 'No terminal tab'
     : activePaneCount >= MAX_PANES_PER_TAB
       ? 'Pane limit'
       : undefined;
-  const closeDisabled = onlyOneTab && activePaneCount < 2 ? 'Last tab' : undefined;
+  const closeDisabled = activeTab ? undefined : 'No tab';
   // Moving a pane out, or focusing or resizing one by direction, needs a split terminal tab.
   const multiPaneDisabled = !activeTerminalTab
     ? 'No terminal tab'

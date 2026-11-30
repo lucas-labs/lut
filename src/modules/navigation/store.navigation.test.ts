@@ -60,10 +60,27 @@ describe('closing tabs', () => {
     expect(dispose).toHaveBeenCalledTimes(3);
   });
 
-  it('refuses to close the last tab of a space', () => {
+  it('closes the last tab of a space, leaving it empty with no active tab', () => {
     store().closeTab(1);
-    expect(ids()).toEqual([1]);
-    expect(dispose).not.toHaveBeenCalled();
+    expect(ids()).toEqual([]);
+    expect(store().activeId).toBeNull();
+    expect(dispose).toHaveBeenCalledExactlyOnceWith(2);
+  });
+
+  it("closes the space's last tab when its last pane's shell exits", () => {
+    store().closePaneByLeaf(leafOf(1));
+    expect(ids()).toEqual([]);
+    expect(store().activeId).toBeNull();
+  });
+
+  it('keeps the recency order through an empty space', () => {
+    const b = store().newTab();
+    store().closeTab(1);
+    store().closeTab(b);
+    expect(store().mru).toEqual([]);
+    const c = store().newTab();
+    expect(store().activeId).toBe(c);
+    expect(store().mru).toEqual([c]);
   });
 });
 

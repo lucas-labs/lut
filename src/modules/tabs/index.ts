@@ -16,7 +16,6 @@ export {
   type GitHistoryTab,
   type MarkdownTab,
   MAX_PANES_PER_TAB,
-  nextActiveInSpace,
   planCloseOtherTabs,
   planCloseTabsToRight,
   type PreviewTab,

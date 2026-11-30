@@ -9,7 +9,7 @@ export type TerminalStackEntry = { id: number; paneTree: PaneNode; activeLeafId:
 type Props = {
   /** Mounted terminals; the caller decides which (e.g. cold restored tabs stay out). */
   terminals: TerminalStackEntry[];
-  activeId: number;
+  activeId: number | null;
   /** Register/unregister handle by leaf id (not tab id). */
   registerHandle: (leafId: number, handle: TerminalPaneHandle | null) => void;
   onSearchReady: (leafId: number, addon: TerminalSearchController) => void;
