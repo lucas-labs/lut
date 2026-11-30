@@ -4,9 +4,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const folders = vi.hoisted(() => new Set<string>());
+// While set, the folder check waits for it: a check still running.
+const gate = vi.hoisted(() => ({ wait: null as Promise<void> | null }));
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(async (command: string, args: { path: string }) => {
     if (command !== 'fs_stat') throw new Error(command);
+    if (gate.wait) await gate.wait;
     if (!folders.has(args.path)) throw new Error('not found');
     return { kind: 'dir' };
   }),
@@ -44,6 +47,7 @@ beforeEach(() => {
   onCommit.mockClear();
   folders.clear();
   picked.path = null;
+  gate.wait = null;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -108,4 +112,19 @@ it('saves the folder picked with Browse', async () => {
   act(() => button('No root')?.click());
   await act(async () => button('Browse')?.click());
   expect(onCommit).toHaveBeenCalledWith('C:/code/picked');
+});
+
+it('drops a check still running when the field is cancelled (Enter, then Escape)', async () => {
+  let release = () => {};
+  gate.wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  folders.add('C:/code/app');
+  render(null);
+  act(() => button('No root')?.click());
+  await press('Enter', 'C:/code/app');
+  await press('Escape');
+  await act(async () => release());
+  expect(onCommit).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('No root');
 });

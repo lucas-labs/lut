@@ -87,10 +87,9 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     nav().removeTabsForSpace(id, nextSpaceId);
   }, []);
 
-  /** Sets the active Space's root; the ephemeral Space keeps it for the session, as it does a rename. */
-  const setActiveSpaceRoot = useCallback((root: string | null) => {
-    const { activeId, setRoot } = spaces();
-    if (activeId) setRoot(activeId, root);
+  /** Sets a Space's root; the ephemeral Space keeps it for the session, as it does a rename. */
+  const setSpaceRoot = useCallback((spaceId: string, root: string | null) => {
+    spaces().setRoot(spaceId, root);
   }, []);
 
   /** Where a new tab of the active Space opens: its root, else the profile's starting directory. */
@@ -126,7 +125,7 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     activeSpaceId,
     activeSpaceName,
     activeSpaceRoot,
-    setActiveSpaceRoot,
+    setSpaceRoot,
     spacesHydrated,
     switchSpace,
     cycleSpace,

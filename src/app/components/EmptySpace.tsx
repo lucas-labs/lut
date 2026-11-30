@@ -83,8 +83,9 @@ export function EmptySpace({
         aria-hidden={short || undefined}
         inert={short}
         className={cn(
-          'flex w-full max-w-110 flex-col items-start',
-          short ? 'invisible absolute inset-x-8 top-0 mx-auto' : 'relative m-auto',
+          // Hidden, `inset-x-8` alone sets its width (a `w-full` would add the padding), so it lays out as when shown.
+          'flex max-w-110 flex-col items-start',
+          short ? 'invisible absolute inset-x-8 top-0 mx-auto' : 'relative m-auto w-full',
         )}
       >
         <div className="flex size-10 items-center justify-center rounded-lg border border-dashed border-muted-foreground/75 text-muted-foreground">

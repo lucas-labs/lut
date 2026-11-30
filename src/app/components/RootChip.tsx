@@ -20,18 +20,30 @@ export function RootChip({ root, onCommit }: Props) {
   const [missing, setMissing] = useState(false);
   const browsing = useRef(false);
   const field = useRef<HTMLInputElement>(null);
+  // Bumped when the field closes or the chip goes: a check still running then is dropped, not saved.
+  const edit = useRef(0);
+
+  useEffect(
+    () => () => {
+      edit.current += 1;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (editing) field.current?.focus();
   }, [editing]);
 
   const close = () => {
+    edit.current += 1;
     setEditing(false);
     setMissing(false);
   };
 
   const save = async (typed: string) => {
+    const current = edit.current;
     const next = await readRoot(typed);
+    if (current !== edit.current) return;
     if (next === 'missing') {
       setMissing(true);
       return;

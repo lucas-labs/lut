@@ -307,7 +307,10 @@ export default function App() {
                     key={activeSpaceId}
                     spaceName={workspace.activeSpaceName}
                     root={workspace.activeSpaceRoot}
-                    onRootChange={workspace.setActiveSpaceRoot}
+                    onRootChange={(root) => {
+                      // The Space this empty state belongs to, even if another is active by the time it saves.
+                      if (activeSpaceId) workspace.setSpaceRoot(activeSpaceId, root);
+                    }}
                     onNewTab={commands.openNewTab}
                     onNewWithProfile={commands.openNewTabWithProfile}
                     onLaunchAgent={commands.launchAgentGroup}
