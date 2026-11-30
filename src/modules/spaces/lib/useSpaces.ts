@@ -28,7 +28,14 @@ type State = {
   reorder: (orderedIds: string[]) => void;
   remove: (id: string) => string | null;
   setActive: (id: string) => void;
+  /** Saves the ephemeral Space (E16-16): it becomes a common Space, saved from then on. */
+  save: (id: string) => void;
 };
+
+/** The ephemeral Space is not saved as active: the last saved Space that was stays. */
+function saveActive(spaces: SpaceMeta[], id: string | null): void {
+  if (spaces.find((s) => s.id === id)?.ephemeral === undefined) void saveActiveId(id);
+}
 
 export const useSpaces = create<State>((set, get) => {
   /** Changes one Space's settings and saves the list. */
@@ -93,15 +100,26 @@ export const useSpaces = create<State>((set, get) => {
       if (activeId === id) activeId = spaces[0]?.id ?? null;
       set({ spaces, activeId });
       void saveSpacesList(spaces);
-      void deleteSpaceData(id);
-      if (activeId !== prev.activeId) void saveActiveId(activeId);
+      if (prev.spaces.find((s) => s.id === id)?.ephemeral === undefined) void deleteSpaceData(id);
+      if (activeId !== prev.activeId) saveActive(spaces, activeId);
       return activeId;
     },
 
     setActive: (id) => {
       if (get().activeId === id) return;
       set({ activeId: id });
-      void saveActiveId(id);
+      saveActive(get().spaces, id);
+    },
+
+    save: (id) => {
+      const spaces = get().spaces.map((s) => {
+        if (s.id !== id) return s;
+        const { ephemeral: _ephemeral, ...saved } = s;
+        return { ...saved, updatedAt: Date.now() };
+      });
+      set({ spaces });
+      void saveSpacesList(spaces);
+      if (get().activeId === id) void saveActiveId(id);
     },
   };
 });

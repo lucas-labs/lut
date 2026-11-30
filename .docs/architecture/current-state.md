@@ -116,8 +116,10 @@ map keyed by leaf id (`modules/terminal/ghostty/useGhosttyTerminalSession.ts`).
   `lut-spaces.json` is validated at load (`modules/spaces/lib/parse.ts`); an unusable one is moved aside as
   `lut-spaces.corrupt-<ms>.json` by native `modules/spaces.rs`, before the plugin opens it, and a file with tabs lut
   could not restore is copied there before it is saved again. The ephemeral Space (`modules/spaces/lib/ephemeral.ts`)
-  is never written: `store.ts` leaves it out of every save, and each start creates it again from the `ephemeralSpace`
-  preference in `lut-settings.json`.
+  is a Space marked `ephemeral` and never written: `store.ts` leaves it out of the list, and `useSpaces` and
+  persistence skip its active id and tabs. Each start creates it again from the `ephemeralSpace` preference in
+  `lut-settings.json`. Its menu's Save (`lib/saveSpace.ts`) drops the mark and writes it at once; quitting or an update
+  restart with it renamed asks first (`app/hooks/ephemeralSpacePrompt.ts`).
 - **localStorage:** `lut-ui-theme-shadow` (read by `index.html` and `settings.html` before first paint, written by
   `modules/theme/ThemeProvider.tsx`), `lut-ui-theme-id-shadow` (`ThemeProvider.tsx`), `lut-ui-bg-kind-shadow`,
   `lut-ui-bg-image-shadow`

@@ -17,11 +17,21 @@ import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import { useShortcutLabel } from '@/modules/shortcuts';
 import { SidebarViewHeader } from '@/modules/sidebar';
 import { ColorMenu, colorTint } from '@/modules/theme';
-import { ChevronIcon, DeleteIcon, GhostIcon, OptionsIcon, PencilIcon, PlusIcon, XIcon } from '@lut/lut-icons';
+import {
+  ChevronIcon,
+  DeleteIcon,
+  GhostIcon,
+  OptionsIcon,
+  PencilIcon,
+  PlusIcon,
+  SaveIcon,
+  XIcon,
+} from '@lut/lut-icons';
 import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { InlineRename } from './components/InlineRename';
 import { isEphemeralSpace } from './lib/ephemeral';
+import { saveEphemeralSpace } from './lib/saveSpace';
 import { accentFor } from './lib/spaceColor';
 import type { SpaceMeta } from './lib/store';
 import { useSpaces } from './lib/useSpaces';
@@ -284,7 +294,8 @@ export function SpacesView({
       onCancelRename={() => setEditingId(null)}
       onDelete={() => onDeleteSpace(sp.id)}
       onNewTab={() => onNewTabInSpace(sp.id)}
-      onOpenSettings={() => openSpaceSettings(sp.id)}
+      onSave={() => void saveEphemeralSpace(sp.id)}
+      onOpenSettings={() => openSpaceSettings(sp)}
       onSetColor={(color) => setColor(sp.id, color ?? undefined)}
       onJumpTab={onJumpTab}
       onCloseTab={onCloseTab}
@@ -379,8 +390,8 @@ export function SpacesView({
 }
 
 /** A saved Space opens on its own page in Settings › Spaces; the ephemeral one is set up in General. */
-function openSpaceSettings(id: string): void {
-  const opening = isEphemeralSpace(id) ? openSettingsWindow('general') : openSettingsWindow('spaces', id);
+function openSpaceSettings(space: SpaceMeta): void {
+  const opening = isEphemeralSpace(space) ? openSettingsWindow('general') : openSettingsWindow('spaces', space.id);
   opening.catch((error: unknown) => console.error('[lut] failed to open the Space settings:', error));
 }
 
@@ -409,6 +420,8 @@ type SpaceRowProps = {
   onCommitRename: (name: string) => void;
   onCancelRename: () => void;
   onDelete: () => void;
+  /** Saves the ephemeral Space (E16-16); only it offers this. */
+  onSave: () => void;
   onNewTab: () => void;
   onOpenSettings: () => void;
   onSetColor: (color: string | null) => void;
@@ -439,6 +452,7 @@ function SpaceRow({
   onCommitRename,
   onCancelRename,
   onDelete,
+  onSave,
   onNewTab,
   onOpenSettings,
   onSetColor,
@@ -454,7 +468,7 @@ function SpaceRow({
   const tint = moveTarget ? {} : colorTint(space.color, compact ? 'compact' : 'vertical');
   // The menu is held open while a custom colour is picked, and closed once it is applied.
   const [menuOpen, setMenuOpen] = useState(false);
-  const ephemeral = isEphemeralSpace(space.id);
+  const ephemeral = isEphemeralSpace(space);
 
   const row = (
     // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- drag row hosts nested buttons, cannot be a <button>
@@ -558,6 +572,12 @@ function SpaceRow({
           <PencilIcon size="sm" />
           <span className="flex-1">Rename space</span>
         </ContextMenuItem>
+        {ephemeral && (
+          <ContextMenuItem onSelect={onSave}>
+            <SaveIcon size="sm" />
+            <span className="flex-1">Save space</span>
+          </ContextMenuItem>
+        )}
         <ContextMenuItem onSelect={onNewTab}>
           <PlusIcon size="sm" />
           <span className="flex-1">New tab</span>

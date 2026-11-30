@@ -4,7 +4,6 @@ import { initialNavigationData, registerTabPresenter, type Tab, useNavigationSto
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EPHEMERAL_SPACE_ID } from './lib/ephemeral';
 import { useSpaces } from './lib/useSpaces';
 import { spaceInitial, SpacesView } from './SpacesView';
 
@@ -16,7 +15,10 @@ vi.mock('./lib/store', async (importOriginal) => ({
   saveActiveId: vi.fn(async () => {}),
   saveState: vi.fn(async () => {}),
   deleteSpaceData: vi.fn(async () => {}),
+  flushSpacesStore: vi.fn(async () => {}),
 }));
+
+const EPHEMERAL_SPACE_ID = 'ephemeral';
 const openSettingsWindow = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('@/modules/settings/openSettingsWindow', () => ({ openSettingsWindow }));
 
@@ -46,7 +48,15 @@ beforeEach(() => {
     [
       { id: 'a', name: 'Alpha', root: null, color: 'cyan', toolsFollow: 'pane', createdAt: 0, updatedAt: 0 },
       { id: 'b', name: 'Beta', root: null, toolsFollow: 'pane', createdAt: 0, updatedAt: 0 },
-      { id: EPHEMERAL_SPACE_ID, name: 'Ephemeral', root: null, toolsFollow: 'pane', createdAt: 0, updatedAt: 0 },
+      {
+        id: EPHEMERAL_SPACE_ID,
+        name: 'Ephemeral',
+        ephemeral: { name: 'Ephemeral' },
+        root: null,
+        toolsFollow: 'pane',
+        createdAt: 0,
+        updatedAt: 0,
+      },
     ],
     'a',
   );
@@ -86,6 +96,10 @@ async function openMenu(id: string) {
   await act(async () => {
     row(id)?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, button: 2, clientX: 5, clientY: 5 }));
   });
+}
+
+function menuItem(label: string) {
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((el) => el.textContent === label);
 }
 
 async function chooseItem(label: string) {
@@ -240,6 +254,20 @@ describe('SpacesView', () => {
     await render();
     expect(row(EPHEMERAL_SPACE_ID)?.textContent).toContain("This Space isn't saved");
     expect(row('b')?.textContent).toBe('Beta');
+  });
+
+  it('saves the ephemeral Space from its menu, which then shows it as any other (E16-16)', async () => {
+    await render();
+    await openMenu('b');
+    expect(menuItem('Save space')).toBeUndefined();
+    await chooseItem('Expand');
+    await openMenu(EPHEMERAL_SPACE_ID);
+    await chooseItem('Save space');
+    const saved = useSpaces.getState().spaces.find((s) => s.id === EPHEMERAL_SPACE_ID);
+    expect(saved?.ephemeral).toBeUndefined();
+    expect(row(EPHEMERAL_SPACE_ID)?.textContent).toBe('Ephemeral');
+    await openMenu(EPHEMERAL_SPACE_ID);
+    expect(menuItem('Save space')).toBeUndefined();
   });
 });
 

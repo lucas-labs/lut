@@ -150,6 +150,7 @@ describe('the update dialog flow', () => {
     fake.invoke.mockReset().mockResolvedValue(undefined);
   };
   const noBlocker = async () => null;
+  const confirm = async () => true;
 
   it('opens on a found release; Later closes it until the next check', async () => {
     await offer();
@@ -166,7 +167,7 @@ describe('the update dialog flow', () => {
       onEvent({ event: 'Progress', data: { chunkLength: 60 } });
       onEvent({ event: 'Finished' });
     });
-    await useUpdateStore.getState().install(noBlocker);
+    await useUpdateStore.getState().install(noBlocker, confirm);
     expect(useUpdateStore.getState().progress).toEqual({ downloaded: 100, total: 100 });
     expect(fake.install).toHaveBeenCalledTimes(1);
     expect(fake.invoke).toHaveBeenCalledWith('updates_restart');
@@ -174,21 +175,34 @@ describe('the update dialog flow', () => {
 
   it('waits for Restart now when restarting would lose work', async () => {
     await offer();
-    await useUpdateStore.getState().install(async () => '1 file has unsaved changes.');
+    await useUpdateStore.getState().install(async () => '1 file has unsaved changes.', confirm);
     expect(useUpdateStore.getState()).toMatchObject({
       phase: 'ready',
       blocker: '1 file has unsaved changes.',
     });
     expect(fake.install).not.toHaveBeenCalled();
-    await useUpdateStore.getState().restartNow();
+    await useUpdateStore.getState().restartNow(confirm);
     expect(fake.install).toHaveBeenCalledTimes(1);
     expect(fake.invoke).toHaveBeenCalledWith('updates_restart');
+  });
+
+  it('stays ready when the renamed ephemeral Space question is cancelled, and asks again (E16-16)', async () => {
+    await offer();
+    const cancel = vi.fn(async () => false);
+    await useUpdateStore.getState().install(noBlocker, cancel);
+    expect(useUpdateStore.getState()).toMatchObject({ phase: 'ready', blocker: null });
+    expect(fake.install).not.toHaveBeenCalled();
+    await useUpdateStore.getState().restartNow(cancel);
+    expect(cancel).toHaveBeenCalledTimes(2);
+    expect(fake.install).not.toHaveBeenCalled();
+    await useUpdateStore.getState().restartNow(confirm);
+    expect(fake.install).toHaveBeenCalledTimes(1);
   });
 
   it('installs nothing when the download or its signature fails', async () => {
     await offer();
     fake.download.mockRejectedValueOnce('signature verification failed');
-    await useUpdateStore.getState().install(noBlocker);
+    await useUpdateStore.getState().install(noBlocker, confirm);
     expect(useUpdateStore.getState()).toMatchObject({
       phase: 'failed',
       installError: 'signature verification failed',
@@ -200,7 +214,7 @@ describe('the update dialog flow', () => {
   it('does not install while a check is under way', async () => {
     await offer();
     useUpdateStore.setState({ status: 'checking' });
-    await useUpdateStore.getState().install(noBlocker);
+    await useUpdateStore.getState().install(noBlocker, confirm);
     expect(fake.download).not.toHaveBeenCalled();
     expect(useUpdateStore.getState().phase).toBe('offer');
   });
@@ -208,7 +222,7 @@ describe('the update dialog flow', () => {
   it('says the update is installed when only the restart fails', async () => {
     await offer();
     fake.invoke.mockRejectedValueOnce('restart failed');
-    await useUpdateStore.getState().install(noBlocker);
+    await useUpdateStore.getState().install(noBlocker, confirm);
     expect(fake.install).toHaveBeenCalledTimes(1);
     expect(useUpdateStore.getState()).toMatchObject({
       phase: 'installed',

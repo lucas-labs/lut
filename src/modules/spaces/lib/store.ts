@@ -1,7 +1,6 @@
 import { ShapeError } from '@/lib/shape';
 import { invoke } from '@tauri-apps/api/core';
 import { LazyStore } from '@tauri-apps/plugin-store';
-import { isEphemeralSpace } from './ephemeral';
 import { ACTIVE_KEY, type BrokenTab, parseSpacesStore, SPACES_KEY, stateKey } from './parse';
 import type { SerializedTab } from './serialize';
 import type { ToolsFollow } from './toolsFollow';
@@ -16,6 +15,8 @@ export type SpaceMeta = {
   color?: string;
   createdAt: number;
   updatedAt: number;
+  /** Set on the ephemeral Space (E16-15), which is never saved; holds the name it started with. Save drops it. */
+  ephemeral?: { name: string };
 };
 
 export type SpaceState = {
@@ -98,27 +99,31 @@ async function copyBrokenTabs(brokenTabs: BrokenTab[]): Promise<RecoveredFile | 
   return copy;
 }
 
-// The ephemeral Space is never written (E16-15): every save below leaves it out, so no caller needs to.
+// The ephemeral Space is never written (E16-15): the list leaves it out, and no caller saves its active id or tabs.
 
 export async function saveSpacesList(spaces: SpaceMeta[]): Promise<void> {
   if (!writesBlocked)
     await store.set(
       SPACES_KEY,
-      spaces.filter((s) => !isEphemeralSpace(s.id)),
+      spaces.filter((s) => s.ephemeral === undefined),
     );
 }
 
-/** The ephemeral Space is not saved as active: the last saved Space that was stays. */
 export async function saveActiveId(id: string | null): Promise<void> {
-  if (!writesBlocked && !isEphemeralSpace(id)) await store.set(ACTIVE_KEY, id);
+  if (!writesBlocked) await store.set(ACTIVE_KEY, id);
 }
 
 export async function saveState(id: string, state: SpaceState): Promise<void> {
-  if (!writesBlocked && !isEphemeralSpace(id)) await store.set(stateKey(id), state);
+  if (!writesBlocked) await store.set(stateKey(id), state);
 }
 
 export async function deleteSpaceData(id: string): Promise<void> {
-  if (!writesBlocked && !isEphemeralSpace(id)) await store.delete(stateKey(id));
+  if (!writesBlocked) await store.delete(stateKey(id));
+}
+
+/** Writes the file now rather than at the next autosave, so quitting right after keeps what was just saved. */
+export async function flushSpacesStore(): Promise<void> {
+  if (!writesBlocked) await store.save();
 }
 
 export function newSpaceId(): string {

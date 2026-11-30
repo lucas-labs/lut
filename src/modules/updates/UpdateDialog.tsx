@@ -10,11 +10,13 @@ import {
 import { Progress } from '@/components/ui/progress';
 import { AlertFilledIcon, DownloadIcon } from '@lut/lut-icons';
 import { useEffect, useState } from 'react';
-import { type DownloadProgress, type RestartBlocker, useUpdateStore } from './updateStore';
+import { type ConfirmRestart, type DownloadProgress, type RestartBlocker, useUpdateStore } from './updateStore';
 
 type Props = {
   /** What restarting would lose (the app's close guard); asked when the dialog opens and after the download. */
   restartBlocker: RestartBlocker;
+  /** Asked before restarting: a renamed ephemeral Space would be lost (E16-16). */
+  confirmRestart: ConfirmRestart;
 };
 
 function formatBytes(bytes: number): string {
@@ -28,7 +30,7 @@ function progressLabel({ downloaded, total }: DownloadProgress): string {
 }
 
 /** The update dialog of the main window (E25-06): offer, download, restart. */
-export function UpdateDialog({ restartBlocker }: Props) {
+export function UpdateDialog({ restartBlocker, confirmRestart }: Props) {
   const update = useUpdateStore((s) => s.update);
   const phase = useUpdateStore((s) => s.phase);
   const progress = useUpdateStore((s) => s.progress);
@@ -127,7 +129,7 @@ export function UpdateDialog({ restartBlocker }: Props) {
             <Button variant="ghost" size="lg" onClick={dismiss}>
               Later
             </Button>
-            <Button size="lg" onClick={() => void install(restartBlocker)}>
+            <Button size="lg" onClick={() => void install(restartBlocker, confirmRestart)}>
               Install and restart
             </Button>
           </DialogFooter>
@@ -136,7 +138,7 @@ export function UpdateDialog({ restartBlocker }: Props) {
             <Button variant="ghost" size="lg" onClick={dismiss}>
               Cancel
             </Button>
-            <Button size="lg" onClick={() => void restartNow()}>
+            <Button size="lg" onClick={() => void restartNow(confirmRestart)}>
               Restart now
             </Button>
           </DialogFooter>

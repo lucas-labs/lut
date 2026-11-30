@@ -28,13 +28,14 @@ type SpaceEdit = { id: string; patch: SpacePatch };
 
 /** The saved Spaces, in their sidebar order: the ephemeral one is configured in General. */
 function savedSpaces(): SpaceMeta[] {
-  return useSpaces.getState().spaces.filter((s) => !isEphemeralSpace(s.id));
+  return useSpaces.getState().spaces.filter((s) => !isEphemeralSpace(s));
 }
 
 /** Main window: applies an edit from Settings, checking each field as the sidebar's own actions would. */
 export function applySpaceEdit({ id, patch }: SpaceEdit): void {
   const state = useSpaces.getState();
-  if (isEphemeralSpace(id) || !state.spaces.some((s) => s.id === id)) return;
+  const space = state.spaces.find((s) => s.id === id);
+  if (!space || isEphemeralSpace(space)) return;
   const name = typeof patch.name === 'string' ? patch.name.trim() : '';
   if (name) state.rename(id, name);
   // A colour is kept as a tab's: a theme colour's name or a hex; null removes it.

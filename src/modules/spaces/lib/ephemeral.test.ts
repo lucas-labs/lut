@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  EPHEMERAL_SPACE_ID,
   ephemeralRoot,
   ephemeralSpaceMeta,
   isEphemeralSpace,
+  renamedEphemeralSpace,
 } from './ephemeral';
 
 const prefs = {
@@ -25,8 +25,9 @@ describe('the ephemeral Space (E16-15)', () => {
   it('is built from its settings, with the colour only when one is set', () => {
     const meta = ephemeralSpaceMeta(prefs, 'C:/work', 5);
     expect(meta).toEqual({
-      id: EPHEMERAL_SPACE_ID,
+      id: expect.stringMatching(/^sp-/),
       name: 'Scratch',
+      ephemeral: { name: 'Scratch' },
       root: 'C:/work',
       toolsFollow: 'space',
       createdAt: 5,
@@ -35,9 +36,25 @@ describe('the ephemeral Space (E16-15)', () => {
     expect(ephemeralSpaceMeta({ ...prefs, color: 'blue' }, null).color).toBe('blue');
   });
 
-  it('is told apart by its id', () => {
-    expect(isEphemeralSpace(EPHEMERAL_SPACE_ID)).toBe(true);
-    expect(isEphemeralSpace('default')).toBe(false);
-    expect(isEphemeralSpace(null)).toBe(false);
+  it('gets a new id each time, so a saved one never clashes with the next (E16-16)', () => {
+    expect(ephemeralSpaceMeta(prefs, null).id).not.toBe(ephemeralSpaceMeta(prefs, null).id);
+  });
+
+  it('is told apart by its mark', () => {
+    const meta = ephemeralSpaceMeta(prefs, null);
+    const { ephemeral: _ephemeral, ...saved } = meta;
+    expect(isEphemeralSpace(meta)).toBe(true);
+    expect(isEphemeralSpace(saved)).toBe(false);
+    expect(isEphemeralSpace(undefined)).toBe(false);
+  });
+
+  it('counts as renamed only while its name differs from the one it started with (E16-16)', () => {
+    const meta = ephemeralSpaceMeta(prefs, null);
+    const other = { ...meta, id: 'a', ephemeral: undefined, name: 'Other' };
+    expect(renamedEphemeralSpace([meta, other])).toBeNull();
+    const renamed = { ...meta, name: 'App' };
+    expect(renamedEphemeralSpace([other, renamed])).toBe(renamed);
+    expect(renamedEphemeralSpace([{ ...renamed, name: 'Scratch' }])).toBeNull();
+    expect(renamedEphemeralSpace([other])).toBeNull();
   });
 });
