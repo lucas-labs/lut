@@ -28,8 +28,8 @@ type State = {
   reorder: (orderedIds: string[]) => void;
   remove: (id: string) => string | null;
   setActive: (id: string) => void;
-  /** Saves the ephemeral Space (E16-16): it becomes a common Space, saved from then on. */
-  save: (id: string) => void;
+  /** Saves the ephemeral Space (E16-16): it becomes a common Space, saved from then on. Done once its writes are. */
+  save: (id: string) => Promise<void>;
 };
 
 /** The ephemeral Space is not saved as active: the last saved Space that was stays. */
@@ -111,15 +111,16 @@ export const useSpaces = create<State>((set, get) => {
       saveActive(get().spaces, id);
     },
 
-    save: (id) => {
+    save: async (id) => {
       const spaces = get().spaces.map((s) => {
         if (s.id !== id) return s;
         const { ephemeral: _ephemeral, ...saved } = s;
         return { ...saved, updatedAt: Date.now() };
       });
+      const active = get().activeId === id;
       set({ spaces });
-      void saveSpacesList(spaces);
-      if (get().activeId === id) void saveActiveId(id);
+      await saveSpacesList(spaces);
+      if (active) await saveActiveId(id);
     },
   };
 });

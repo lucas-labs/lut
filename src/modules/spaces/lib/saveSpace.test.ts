@@ -52,10 +52,10 @@ beforeEach(() => {
 
 const mark = () => useSpaces.getState().spaces[0].ephemeral;
 
-it('saves the list, the active id and its tabs now, then writes the file (E16-16)', async () => {
+it('saves its tabs, then the list and the active id, now, then writes the file (E16-16)', async () => {
   await expect(saveEphemeralSpace('eph')).resolves.toBe(true);
   expect(mark()).toBeUndefined();
-  expect(order.slice(0, 4)).toEqual(['list', 'active', 'tabs:eph', 'flush']);
+  expect(order.slice(0, 4)).toEqual(['tabs:eph', 'list', 'active', 'flush']);
   // The saved list leaves no Space marked.
   const [list] = store.saveSpacesList.mock.calls[0] as unknown as [{ ephemeral?: unknown }[]];
   expect(list.every((s) => s.ephemeral === undefined)).toBe(true);
@@ -71,6 +71,26 @@ it('keeps the mark when writing fails, so it can be saved again', async () => {
   store.flushSpacesStore.mockRejectedValueOnce(new Error('disk full'));
   await expect(saveEphemeralSpace('eph')).resolves.toBe(false);
   expect(mark()).toEqual({ name: 'Scratch' });
+});
+
+it('writes no list naming the Space when its tabs could not be written', async () => {
+  store.saveState.mockRejectedValueOnce(new Error('disk full'));
+  await expect(saveEphemeralSpace('eph')).resolves.toBe(false);
+  expect(mark()).toEqual({ name: 'Scratch' });
+  expect(store.saveSpacesList).not.toHaveBeenCalled();
+});
+
+it('writes the list with the Space last when the list changes while saving', async () => {
+  store.saveState.mockImplementationOnce(async () => {
+    useSpaces.getState().rename('eph', 'Web');
+  });
+  await expect(saveEphemeralSpace('eph')).resolves.toBe(true);
+  const [list] = store.saveSpacesList.mock.lastCall as unknown as [
+    { id: string; name: string; ephemeral?: unknown }[],
+  ];
+  expect(list[0]).toMatchObject({ id: 'eph', name: 'Web' });
+  expect(list[0].ephemeral).toBeUndefined();
+  expect(order[order.length - 1]).toBe('flush');
 });
 
 it('keeps the mark and writes nothing when lut saves no Spaces this session', async () => {

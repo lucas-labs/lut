@@ -41,8 +41,8 @@ describe('the ephemeral Space in the Spaces store (E16-15)', () => {
 });
 
 describe('saving the ephemeral Space (E16-16)', () => {
-  it('drops the mark and saves it in the list, keeping its settings', () => {
-    useSpaces.getState().save('eph');
+  it('drops the mark and saves it in the list, keeping its settings', async () => {
+    await useSpaces.getState().save('eph');
     const saved = useSpaces.getState().spaces[0];
     expect(saved).toMatchObject({ id: 'eph', name: 'App' });
     expect(saved.ephemeral).toBeUndefined();
@@ -50,9 +50,9 @@ describe('saving the ephemeral Space (E16-16)', () => {
     expect(store.saveActiveId).not.toHaveBeenCalled();
   });
 
-  it('saves it as the active Space when it is', () => {
+  it('saves it as the active Space when it is', async () => {
     useSpaces.getState().setActive('eph');
-    useSpaces.getState().save('eph');
+    await useSpaces.getState().save('eph');
     expect(store.saveActiveId).toHaveBeenCalledWith('eph');
   });
 });
