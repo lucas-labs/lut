@@ -1,5 +1,12 @@
 import { create } from 'zustand';
-import { deleteSpaceData, newSpaceId, saveActiveId, saveSpacesList, type SpaceMeta } from './store';
+import {
+  deleteSpaceData,
+  flushSpacesStore,
+  newSpaceId,
+  saveActiveId,
+  saveSpacesList,
+  type SpaceMeta,
+} from './store';
 import { TOOLS_FOLLOW_DEFAULT, type ToolsFollow } from './toolsFollow';
 
 type CreateInput = {
@@ -28,7 +35,10 @@ type State = {
   reorder: (orderedIds: string[]) => void;
   remove: (id: string) => string | null;
   setActive: (id: string) => void;
-  /** Saves the ephemeral Space (E16-16): it becomes a common Space, saved from then on. Done once its writes are. */
+  /**
+   * Saves the ephemeral Space (E16-16): it becomes a common Space, saved from then on, written to the file now. When a
+   * write fails it is marked again, so it can be saved again and quitting still asks, and the error is thrown.
+   */
   save: (id: string) => Promise<void>;
 };
 
@@ -112,6 +122,8 @@ export const useSpaces = create<State>((set, get) => {
     },
 
     save: async (id) => {
+      const mark = get().spaces.find((s) => s.id === id)?.ephemeral;
+      if (!mark) return;
       const spaces = get().spaces.map((s) => {
         if (s.id !== id) return s;
         const { ephemeral: _ephemeral, ...saved } = s;
@@ -119,8 +131,14 @@ export const useSpaces = create<State>((set, get) => {
       });
       const active = get().activeId === id;
       set({ spaces });
-      await saveSpacesList(spaces);
-      if (active) await saveActiveId(id);
+      try {
+        await saveSpacesList(spaces);
+        if (active) await saveActiveId(id);
+        await flushSpacesStore();
+      } catch (error) {
+        set({ spaces: get().spaces.map((s) => (s.id === id ? { ...s, ephemeral: mark } : s)) });
+        throw error;
+      }
     },
   };
 });

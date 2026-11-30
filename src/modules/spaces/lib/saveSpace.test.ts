@@ -52,10 +52,10 @@ beforeEach(() => {
 
 const mark = () => useSpaces.getState().spaces[0].ephemeral;
 
-it('saves its tabs, then the list and the active id, now, then writes the file (E16-16)', async () => {
+it('saves its tabs, then the list and the active id, then writes the file (E16-16)', async () => {
   await expect(saveEphemeralSpace('eph')).resolves.toBe(true);
   expect(mark()).toBeUndefined();
-  expect(order.slice(0, 4)).toEqual(['tabs:eph', 'list', 'active', 'flush']);
+  expect(order).toEqual(['tabs:eph', 'list', 'active', 'flush']);
   // The saved list leaves no Space marked.
   const [list] = store.saveSpacesList.mock.calls[0] as unknown as [{ ephemeral?: unknown }[]];
   expect(list.every((s) => s.ephemeral === undefined)).toBe(true);
@@ -67,11 +67,18 @@ it('saves its tabs, then the list and the active id, now, then writes the file (
   expect(state.activeTabIndex).toBe(1);
 });
 
-it('keeps the mark when writing fails, so it can be saved again', async () => {
-  store.flushSpacesStore.mockRejectedValueOnce(new Error('disk full'));
-  await expect(saveEphemeralSpace('eph')).resolves.toBe(false);
-  expect(mark()).toEqual({ name: 'Scratch' });
-});
+it.each(['saveSpacesList', 'flushSpacesStore'] as const)(
+  'keeps the mark when %s fails, and saving again writes it again',
+  async (write) => {
+    store[write].mockRejectedValueOnce(new Error('disk full'));
+    await expect(saveEphemeralSpace('eph')).resolves.toBe(false);
+    expect(mark()).toEqual({ name: 'Scratch' });
+    order.length = 0;
+    await expect(saveEphemeralSpace('eph')).resolves.toBe(true);
+    expect(order).toEqual(['tabs:eph', 'list', 'active', 'flush']);
+    expect(mark()).toBeUndefined();
+  },
+);
 
 it('writes no list naming the Space when its tabs could not be written', async () => {
   store.saveState.mockRejectedValueOnce(new Error('disk full'));

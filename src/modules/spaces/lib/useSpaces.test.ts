@@ -4,6 +4,7 @@ const store = vi.hoisted(() => ({
   saveSpacesList: vi.fn(async () => {}),
   saveActiveId: vi.fn(async () => {}),
   deleteSpaceData: vi.fn(async () => {}),
+  flushSpacesStore: vi.fn(async () => {}),
 }));
 vi.mock('./store', () => ({ ...store, newSpaceId: () => 'sp-new' }));
 
