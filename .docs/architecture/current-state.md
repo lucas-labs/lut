@@ -50,7 +50,7 @@ To re-check after a change: `git grep -n "generate_handler" src-tauri/src` gives
 | `app/bootstrap.ts` | The boot sequence, in order: window frame flag, optional react-scan, early bench driver (`__LUT_BENCH__`), `invoke('pty_close_all')` to reap orphaned PTYs, launch dir seed, session reconciler, render, show the window, terminal diagnostics.                                                                                                                                       |
 | `app/App.tsx`      | The coordinator (about 250 lines): composes the hooks below and lays out `AppShell` with the title bar, tab navigator, sidebar, workspace surface and overlays.                                                                                                                                                                                                                       |
 | `app/AppShell.tsx` | The window layout: title bar, sidebar, vertical tab column and workspace in one panel group; keeps the side panels at their width (`lib/sidePanelRestore.ts`).                                                                                                                                                                                                                        |
-| `app/components/`  | `WorkspaceSurface` (the central area), `AppSidebar` (Spaces, Files and Git views with the rail), `AppOverlays` (bridges, switcher, palette, dialogs), `CloseDialogs`.                                                                                                                                                                                                                 |
+| `app/components/`  | `WorkspaceSurface` (the central area, with `EmptySpace` for a Space with no tabs: a random `SpacePattern` behind, its `RootChip` and what to open), `AppSidebar` (Spaces, Files and Git views with the rail), `AppOverlays` (bridges, switcher, palette, dialogs), `CloseDialogs`.                                                                                                    |
 | `app/hooks/`       | The window's wiring, one concern each: `useAppShortcuts`, `useLaunchFiles`, `useAgentLaunch`, `useWorkspaceCoordinator` (with `useHostDirs`), `useTerminalPanes`, `useEditorPanes`, `usePreviewPanes`, `useSidePanels`, `useFocusMode`, `useAppSourceControl`, `useTabCommands`, `useTabClosing` (with the close guards), `useSearchTarget`, `useCommandPalette`, `useAppCloseGuard`. |
 | `app/lib/`         | Pure helpers of the shell: `activeFilePath`, `sidePanelRestore`.                                                                                                                                                                                                                                                                                                                      |
 | `settings/`        | The settings window app (`SettingsApp.tsx`, `sections/`, `components/`).                                                                                                                                                                                                                                                                                                              |
@@ -104,10 +104,10 @@ Sizes count non-test `.ts`/`.tsx` files; tests are the `*.test.*` files in the m
 | `useDiagnosticsStore`   | `modules/editor/lib/diagnosticsStore.ts` | LSP diagnostics per file                           |
 | `useLspRuntimeStore`    | `modules/lsp/lib/runtimeStore.ts`        | LSP server status                                  |
 
-The tab model lives in `useNavigationStore` (`modules/navigation/store.ts`): tabs, the active tab, the active space, the
-MRU order and every tab and pane action. `useTabs` (`modules/tabs/lib/useTabs.ts`) reads it for `App` and owns no tab
-state. The terminal sessions live in a module-level map keyed by leaf id
-(`modules/terminal/ghostty/useGhosttyTerminalSession.ts`).
+The tab model lives in `useNavigationStore` (`modules/navigation/store.ts`): tabs, the active tab (none while the
+active space has no tabs), the active space, the MRU order and every tab and pane action. `useTabs`
+(`modules/tabs/lib/useTabs.ts`) reads it for `App` and owns no tab state. The terminal sessions live in a module-level
+map keyed by leaf id (`modules/terminal/ghostty/useGhosttyTerminalSession.ts`).
 
 ### Persisted state
 

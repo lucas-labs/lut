@@ -24,7 +24,7 @@ import {
 import { useDragRegion } from '@/modules/platform';
 import { ShortcutKeys, useShortcutLabel } from '@/modules/shortcuts';
 import { ColorMenu, colorTint } from '@/modules/theme';
-import { CancelCircleIcon, ChevronIcon, PencilIcon, XIcon } from '@lut/lut-icons';
+import { CancelCircleIcon, ChevronIcon, PencilIcon, PlusIcon, XIcon } from '@lut/lut-icons';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { TAB_AREA_MIN_WIDTH, TAB_GAP, tabMinWidth, useVisibleTabs } from './lib/useVisibleTabs';
 import { NewTabMenu, type NewTabMenuActions } from './NewTabMenu';
@@ -292,7 +292,7 @@ export function TabNavigator({
         }}
         onDoubleClick={() => t.preview && actions.pin(t.id)}
         onAuxClick={(e) => {
-          if (e.button === 1 && items.length > 1) {
+          if (e.button === 1) {
             e.preventDefault();
             e.stopPropagation();
             actions.close(t.id);
@@ -379,7 +379,7 @@ export function TabNavigator({
             <span className="flex-1">Close other tabs</span>
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem disabled={items.length <= 1} onSelect={() => actions.close(t.id)}>
+          <ContextMenuItem onSelect={() => actions.close(t.id)}>
             <XIcon size="sm" />
             <span className="flex-1">Close tab</span>
             {t.active && closeHint ? (
@@ -448,6 +448,7 @@ export function TabNavigator({
   });
 
   const newTabButton = <NewTabMenu size={rail ? 'compact' : vertical ? 'rail' : 'strip'} {...newTabMenu} />;
+  const empty = items.length === 0;
 
   // The compact sidebar's tabs: the buttons scroll on their own above the +.
   if (rail) {
@@ -489,6 +490,11 @@ export function TabNavigator({
           )}
           {newTabButton}
         </div>
+        {empty ? (
+          <div className="shrink-0 px-2 pt-1">
+            <NewTabPlaceholder onNew={newTabMenu.onNew} />
+          </div>
+        ) : null}
         <div
           ref={scrollRef}
           role="tablist"
@@ -536,7 +542,8 @@ export function TabNavigator({
         data-tauri-drag-region={dragRegion}
         onWheel={shown.onWheel}
         style={{ columnGap: TAB_GAP }}
-        className="relative flex h-full min-w-16 items-end overflow-hidden"
+        // Its floor keeps the active tab whole; with no tabs it takes no room, so the + leads the strip.
+        className={cn('relative flex h-full items-end overflow-hidden', empty ? 'min-w-0' : 'min-w-16')}
       >
         {cells}
       </div>
@@ -546,6 +553,30 @@ export function TabNavigator({
       </span>
       <span data-tauri-drag-region={dragRegion} className="h-full min-w-0 flex-1" />
     </div>
+  );
+}
+
+/**
+ * Where the column's tabs would be while the Space has none (E16-14 design): opens a terminal. Its parts sit on one
+ * wrapping line one key high, so whatever does not fit wraps out of sight: the shortcut first, then the words, keeping
+ * the +. The words grow to fill their line, so the + alone is the only time the line has room to centre.
+ */
+function NewTabPlaceholder({ onNew }: { onNew: () => void }) {
+  const shortcut = useShortcutLabel('tab.new');
+  return (
+    <Button variant="dashed" size="lg" aria-label="New tab" className="w-full min-w-0 justify-start" onClick={onNew}>
+      <span className="flex h-5.5 min-w-0 flex-1 flex-wrap content-start items-center justify-center gap-x-1.5 overflow-hidden">
+        <span className="flex h-5.5 items-center">
+          <PlusIcon size="sm" />
+        </span>
+        <span className="flex-1 shrink-0 text-left">New tab</span>
+        {shortcut ? (
+          <Kbd>
+            <ShortcutKeys label={shortcut} />
+          </Kbd>
+        ) : null}
+      </span>
+    </Button>
   );
 }
 

@@ -10,7 +10,8 @@ export type SettingRowA11y = {
 /**
  * `card` stands alone; `listed` is a row of a `SettingRowList`, which draws the border around all of them; `expander`
  * is the switch row of a `SettingExpander` and `nested` one of the rows it opens, indented under a line.
- * `stacked` puts the row's `details` under its title and control.
+ * `stacked` puts the row's `details` under its title and control. The control wraps under the title when the title
+ * would get narrower than its floor, instead of squeezing the description into a column.
  */
 const settingRowVariants = cva('group/row flex gap-4 px-4', {
   variants: {
@@ -22,7 +23,7 @@ const settingRowVariants = cva('group/row flex gap-4 px-4', {
     },
     stacked: {
       true: 'flex-col items-stretch gap-2.5',
-      false: 'items-center',
+      false: 'flex-wrap items-center gap-y-2.5',
     },
   },
   defaultVariants: { variant: 'card', stacked: false },
@@ -50,7 +51,7 @@ export function SettingRow({ title, description, children, details }: Props) {
   const descriptionId = description ? `${id}-description` : undefined;
   const line = (
     <>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex min-w-48 flex-1 basis-0 flex-col gap-0.5">
         <span id={titleId} className="font-medium">
           {title}
         </span>
@@ -60,7 +61,7 @@ export function SettingRow({ title, description, children, details }: Props) {
           </span>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center">
+      <div className="flex max-w-full min-w-0 shrink-0 items-center">
         {typeof children === 'function'
           ? children({ 'aria-labelledby': titleId, 'aria-describedby': descriptionId })
           : children}
@@ -72,7 +73,7 @@ export function SettingRow({ title, description, children, details }: Props) {
     <div data-slot="setting-row" data-variant={variant} className={settingRowVariants({ variant, stacked })}>
       {stacked ? (
         <>
-          <div className="flex items-center gap-4">{line}</div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">{line}</div>
           {details}
         </>
       ) : (

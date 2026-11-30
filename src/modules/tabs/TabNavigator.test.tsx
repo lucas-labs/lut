@@ -63,7 +63,7 @@ function items(): TabNavigatorItem[] {
 async function render(
   orientation: TabNavigatorLayout = 'horizontal',
   list: TabNavigatorItem[] = items(),
-  extra: { headingMark?: string } = {},
+  { onNew, ...extra }: { headingMark?: string; onNew?: () => void } = {},
 ) {
   const noop = () => {};
   await act(async () =>
@@ -78,7 +78,7 @@ async function render(
           heading: 'Space',
           ...extra,
           newTabMenu: {
-            onNew: noop,
+            onNew: onNew ?? noop,
             onNewWithProfile: noop,
             onSplit: noop,
             canSplit: true,
@@ -175,6 +175,31 @@ describe('TabNavigator', () => {
       second.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 1 }));
     });
     expect(actions.close).toHaveBeenCalledWith(items()[1].id);
+  });
+
+  it("closes a space's only tab on a middle click too (E16-14)", async () => {
+    const [only] = items();
+    await render('horizontal', [only]);
+    await act(async () => {
+      tabs()[0].dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+    });
+    expect(actions.close).toHaveBeenCalledWith(only.id);
+  });
+
+  it("offers a new tab where the column's tabs would be while the space has none (E16-14)", async () => {
+    const onNew = vi.fn();
+    const placeholder = () => host.querySelector<HTMLButtonElement>('[data-variant="dashed"]');
+    await render('vertical', items(), { onNew });
+    expect(placeholder()).toBeNull();
+    await render('vertical', [], { onNew });
+    act(() => placeholder()?.click());
+    expect(onNew).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the strip to its + while the space has no tabs', async () => {
+    await render('horizontal', []);
+    expect(host.querySelector('[data-variant="dashed"]')).toBeNull();
+    expect(host.querySelector('[role="tablist"]')?.classList.contains('min-w-16')).toBe(false);
   });
 
   it('renames a tab from its context menu', async () => {

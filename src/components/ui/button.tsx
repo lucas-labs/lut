@@ -5,8 +5,9 @@ import { Slot } from "radix-ui"
 import { cn } from "@/lib/utils"
 
 /**
- * lut's buttons (E13-07 design). Sizes: `lg` 30 px for dialogs, `default` 28 px for forms and settings, `sm` 26 px
- * for toolbars, `xs` 20 px for small text actions; `icon` 28, `icon-sm` 24, `icon-xs` 20 and `icon-2xs` 14 px squares
+ * lut's buttons (E13-07 design). Sizes: `xl` 44 px for an empty state's main action, `lg` 30 px for dialogs,
+ * `default` 28 px for forms and settings, `sm` 26 px for toolbars, `xs` 20 px for small text actions; `icon` 28,
+ * `icon-sm` 24, `icon-xs` 20 and `icon-2xs` 14 px squares
  * (`icon-2xs` fits inside a 16 px status-line pill). An icon square is 1 px smaller on a side where its lut icon is
  * an odd number of px (`data-odd`), so the icon stays centred on whole pixels;
  * `inline` takes the size of the text around it, for a link inside a sentence.
@@ -14,7 +15,8 @@ import { cn } from "@/lib/utils"
  * with the faint border; its borderless icon button is `ghost`. `outline-hover` shows its border only on hover, and the
  * accent border while pressed: the shortcut buttons of Settings, at size `keys` (28 px, tight around their keys).
  * `rail` is `ghost` that stays filled while it is the current item (`aria-current`) or its view is open
- * (`aria-pressed`): the compact sidebar's rail.
+ * (`aria-pressed`): the compact sidebar's rail. `dashed` is a placeholder action, standing where items would be (a
+ * Space with no tabs).
  */
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-xs whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40 aria-disabled:cursor-default aria-disabled:opacity-40 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
@@ -36,8 +38,11 @@ const buttonVariants = cva(
         "outline-hover":
           "text-muted-foreground hover:border-muted-foreground/75 aria-pressed:border-primary aria-pressed:text-foreground",
         link: "text-primary underline underline-offset-2 hover:text-foreground",
+        dashed:
+          "border-dashed border-muted-foreground/30 text-muted-foreground hover:bg-accent hover:text-foreground",
       },
       size: {
+        xl: "h-11 gap-2.5 rounded-lg px-3 text-[13px] [&_svg:not([class*='size-'])]:size-4",
         lg: "h-7.5 gap-1.5 px-3.5 text-[13px]",
         default: "h-7 gap-1.5 px-2.5",
         sm: "h-6.5 gap-1.5 px-2",

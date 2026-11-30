@@ -5,7 +5,7 @@ import { MarkdownStack } from '@/modules/markdown';
 import { PreviewStack } from '@/modules/preview';
 import { selectLiveTerminals, type Tab } from '@/modules/tabs';
 import { TerminalStack } from '@/modules/terminal';
-import { type ComponentProps, useMemo } from 'react';
+import { type ComponentProps, type ReactNode, useMemo } from 'react';
 
 type TerminalStackProps = ComponentProps<typeof TerminalStack>;
 type EditorStackProps = ComponentProps<typeof EditorStack>;
@@ -14,7 +14,7 @@ type GitHistoryStackProps = ComponentProps<typeof GitHistoryStack>;
 
 type Props = {
   tabs: Tab[];
-  activeId: number;
+  activeId: number | null;
   activeTab: Tab | undefined;
   registerTerminalHandle: TerminalStackProps['registerHandle'];
   onSearchReady: TerminalStackProps['onSearchReady'];
@@ -34,6 +34,8 @@ type Props = {
   onSetMarkdownView: EditorStackProps['onSetMarkdownView'];
   /** Opens a file a markdown document links to, as the explorer does. */
   onOpenFile?: (path: string) => void;
+  /** Shown while the active Space has no tabs. */
+  emptySpace: ReactNode;
 };
 
 const LAYER = 'absolute inset-0';
@@ -67,6 +69,7 @@ export function WorkspaceSurface({
   onGitHistorySearchHandle,
   onSetMarkdownView,
   onOpenFile,
+  emptySpace,
 }: Props) {
   const terminals = useMemo(() => selectLiveTerminals(tabs), [tabs]);
   const kind = activeTab?.kind;
@@ -125,6 +128,7 @@ export function WorkspaceSurface({
           onSearchHandle={onGitHistorySearchHandle}
         />
       </div>
+      {activeTab ? null : <div className={LAYER}>{emptySpace}</div>}
     </div>
   );
 }

@@ -60,7 +60,7 @@ function detailFor(tab: Tab): string | null {
 
 function toNavigatorItem(
   tab: Tab,
-  activeId: number,
+  activeId: number | null,
   allowsShellTitle?: ShellTitlePolicy,
 ): TabNavigatorItem {
   return {

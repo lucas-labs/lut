@@ -38,7 +38,9 @@ describe('applyCloseTabsPlan', () => {
     expect(first?.nextActiveId).toBe(1);
     expect(first?.tabs.map((tab) => tab.id)).toEqual([1, 3]);
     expect(planSingleTabClose(first.tabs, 2, 1)).toBeNull();
-    expect(planSingleTabClose(first.tabs, 1, 1)).toBeNull();
+    const last = planSingleTabClose(first.tabs, 1, 1);
+    expect(last?.tabs.map((tab) => tab.id)).toEqual([3]);
+    expect(last?.nextActiveId).toBeNull();
     expect(tabs).toHaveLength(3);
   });
 

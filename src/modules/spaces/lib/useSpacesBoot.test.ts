@@ -140,4 +140,15 @@ describe('booting with the ephemeral Space off', () => {
     expect(spaces.spaces.map((s) => s.id)).toEqual(['a']);
     expect(activeTab?.spaceId).toBe('a');
   });
+  it('restores an active Space saved empty as empty (E16-14)', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    fake.saved = [savedSpace('a'), savedSpace('b')];
+    fake.states.set('a', { tabs: [], activeTabIndex: 0 });
+    fake.states.set('b', { tabs: [savedTerminal('C:/b')], activeTabIndex: 0 });
+    const { spaces, tabs, activeTab } = await boot();
+    expect(spaces.activeId).toBe('a');
+    expect(tabs.map((t) => t.spaceId)).toEqual(['b']);
+    expect(activeTab).toBeUndefined();
+    expect(useNavigationStore.getState().activeId).toBeNull();
+  });
 });

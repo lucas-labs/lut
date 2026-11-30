@@ -159,7 +159,7 @@ describe('useWorkspaceCoordinator', () => {
     expect(activeSpace()).toBe('a');
   });
 
-  it('follows a moved tab only when it was active and emptied its space', () => {
+  it('stays in the active space when a moved tab leaves it, even empty', () => {
     render();
     act(() => coordinator().moveTabToSpace(3, 'a'));
     expect(activeSpace()).toBe('a');
@@ -167,15 +167,47 @@ describe('useWorkspaceCoordinator', () => {
     expect(activeSpace()).toBe('a');
     expect(nav().activeId).toBe(3);
     act(() => coordinator().moveTabToSpace(3, 'b'));
-    expect(activeSpace()).toBe('b');
+    expect(activeSpace()).toBe('a');
+    expect(tabsIn('a')).toEqual([]);
+    expect(nav().activeId).toBeNull();
   });
 
-  it('follows a reordered tab into the target space when it emptied its own', () => {
+  it('stays in the active space when a reordered tab crosses into another', () => {
     render();
     act(() => coordinator().reorderTab(1, 3, 'bottom'));
-    expect(activeSpace()).toBe('b');
+    expect(activeSpace()).toBe('a');
     expect(tabsIn('b').map((t) => t.id)).toEqual([3, 1, 5]);
-    expect(nav().activeId).toBe(1);
+    expect(nav().activeId).toBeNull();
+  });
+
+  it("shows an empty space empty, never with another space's tab", () => {
+    render();
+    act(() => coordinator().moveTabToSpace(1, 'b'));
+    act(() => coordinator().switchSpace('b'));
+    expect(nav().activeId).toBe(5);
+    act(() => coordinator().switchSpace('a'));
+    expect(nav().activeId).toBeNull();
+  });
+
+  it('activates a tab opened in the empty active space', () => {
+    render();
+    act(() => coordinator().moveTabToSpace(1, 'b'));
+    let opened = 0;
+    act(() => {
+      opened = nav().newTab();
+    });
+    expect(nav().activeId).toBe(opened);
+    expect(tabsIn('a').map((t) => t.id)).toEqual([opened]);
+  });
+
+  it('deletes a space into an empty one without opening a tab there', () => {
+    render();
+    act(() => coordinator().moveTabToSpace(1, 'b'));
+    act(() => coordinator().switchSpace('b'));
+    act(() => coordinator().deleteSpace('b'));
+    expect(activeSpace()).toBe('a');
+    expect(nav().tabs).toEqual([]);
+    expect(nav().activeId).toBeNull();
   });
 
   it('cycles spaces in order and wraps around', () => {

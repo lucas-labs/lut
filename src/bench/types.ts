@@ -3,7 +3,7 @@ import type { Tab } from '@/modules/tabs';
 /** What the scenario driver may do to the running application: the app's own tab actions. */
 export type BenchAppApi = {
   tabs: Tab[];
-  activeId: number;
+  activeId: number | null;
   /** The restore/boot flow finished; the first terminal tab exists. */
   booted: boolean;
   setActiveId: (id: number) => void;

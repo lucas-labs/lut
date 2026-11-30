@@ -25,7 +25,7 @@ const BenchBridge = __LUT_BENCH__ ? lazy(() => import('@/bench/BenchBridge')) : 
 
 type Props = {
   tabs: Tab[];
-  activeId: number;
+  activeId: number | null;
   booted: boolean;
   /** A terminal pane's last lines, for the benchmark driver. */
   readBuffer: (leafId: number, maxLines?: number) => string | null;

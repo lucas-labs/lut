@@ -9,7 +9,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 type CommandPaletteArgs = {
   tabs: Tab[];
-  activeId: number;
+  activeId: number | null;
   activeSpaceId: string | null;
   searchTarget: SearchTarget;
   explorerRoot: string | null;

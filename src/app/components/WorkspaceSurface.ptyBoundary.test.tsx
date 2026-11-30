@@ -310,6 +310,7 @@ function surface(tabs: Tab[], activeId: number) {
     onOpenCommitFile: noop,
     onGitHistorySearchHandle: noop,
     onSetMarkdownView: noop,
+    emptySpace: null,
   });
 }
 

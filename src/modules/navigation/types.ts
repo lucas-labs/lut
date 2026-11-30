@@ -119,7 +119,7 @@ export type OpenFileTabOptions = {
 
 export type CloseTabsPlan = {
   closeIds: number[];
-  nextActiveId: number;
+  nextActiveId: number | null;
 };
 
 export const DEFAULT_SPACE_ID = 'default';

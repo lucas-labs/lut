@@ -5,7 +5,6 @@ import type { Tab } from '@/modules/tabs';
 import { isLeaf, type PaneNode } from '@/modules/terminal/lib/panes';
 import { workspaceNative } from '@/modules/workspace';
 import { useEffect, useRef } from 'react';
-import { freshTabCwd } from './activeSpace';
 import { EPHEMERAL_SPACE_ID, ephemeralRoot, ephemeralSpaceMeta } from './ephemeral';
 import { reportSpacesLoad } from './loadNotice';
 import { freshTerminalTab, hydrateTabs } from './serialize';
@@ -111,19 +110,13 @@ export async function bootSpaces({ launchCwd, home }: Omit<Params, 'ready'>): Pr
     const active = activeId && spaces.some((s) => s.id === activeId) ? activeId : spaces[0].id;
     setActiveSpaceForNewTabs(active);
 
-    // Active space must never be empty, else its tab list shows nothing.
-    if (!restored.some((t) => t.spaceId === active)) {
-      const cwd = freshTabCwd(launchCwd, home);
-      restored.push(freshTerminalTab(active, cwd, allocId));
-    }
-
     await authorizeDirs(restored, spaces);
     useSpaces.getState().hydrate(spaces, active, activeIndexes(states));
 
+    // A Space saved empty restores empty: no active tab.
     const inActive = restored.filter((t) => t.spaceId === active);
     const idx = states.get(active)?.activeTabIndex ?? 0;
-    const activeTab = inActive[idx] ?? inActive[0] ?? restored[0];
-    replaceTabs(restored, activeTab.id);
+    replaceTabs(restored, (inActive[idx] ?? inActive[0])?.id ?? null);
   } catch (e) {
     console.error('[lut] spaces boot failed:', e);
   }

@@ -4,6 +4,7 @@ import {
   neighborTerminalTab,
   switcherOrder,
   type TabNavigatorActions,
+  type TerminalTab,
   useNavigationStore,
 } from '@/modules/navigation';
 import { useSpaces } from '@/modules/spaces';
@@ -14,6 +15,13 @@ import { useAgentLaunch } from './useAgentLaunch';
 
 /** The navigation store's current state, for callbacks that must not close over a render's. */
 const nav = () => useNavigationStore.getState();
+
+/** The active tab when it is a terminal: what the pane commands act on. None in an empty space. */
+function activeTerminal(): TerminalTab | null {
+  const { tabs, activeId } = nav();
+  const tab = tabs.find((t) => t.id === activeId);
+  return tab?.kind === 'terminal' ? tab : null;
+}
 
 /** The panes of a terminal tab as laid out on screen, for moving the focus or a pane by direction. */
 function livePaneBounds(tabId: number): PaneBounds[] {
@@ -28,7 +36,6 @@ function livePaneBounds(tabId: number): PaneBounds[] {
 }
 
 type TabCommandsArgs = {
-  activeId: number;
   activeSpaceId: string | null;
   /** The directory a new terminal tab starts in: the active Space's root, else the profile's starting directory. */
   newTabCwd: () => string | undefined;
@@ -44,7 +51,6 @@ type TabCommandsArgs = {
  * navigators' tab actions.
  */
 export function useTabCommands({
-  activeId,
   activeSpaceId,
   newTabCwd,
   handleClose,
@@ -79,59 +85,52 @@ export function useTabCommands({
     else nav().openFileTab(path, pin ?? false);
   }, []);
 
-  const splitActivePaneInActiveTab = useCallback(
-    (dir: 'row' | 'col', profileId?: string) => {
-      const t = nav().tabs.find((x) => x.id === activeId);
-      if (!t || t.kind !== 'terminal') return;
-      nav().splitActivePane(activeId, dir, profileId);
-    },
-    [activeId],
-  );
+  const splitActivePaneInActiveTab = useCallback((dir: 'row' | 'col', profileId?: string) => {
+    const tab = activeTerminal();
+    if (tab) nav().splitActivePane(tab.id, dir, profileId);
+  }, []);
 
   // Moves the active tab's focused pane, session and all (E08-07).
-  const moveActivePane = useCallback(
-    (target: 'new' | 1 | -1) => {
-      const tab = nav().tabs.find((t) => t.id === activeId);
-      if (tab?.kind !== 'terminal') return;
-      if (target === 'new') {
-        nav().movePane(tab.activeLeafId, 'new');
-        return;
-      }
-      const neighbor = neighborTerminalTab(nav().tabs, tab.id, target);
-      if (neighbor) nav().movePane(tab.activeLeafId, neighbor.id);
-    },
-    [activeId],
-  );
-
-  const swapActivePane = useCallback(
-    (direction: PaneDirection) => {
-      nav().swapActivePaneInDirection(activeId, direction, livePaneBounds(activeId));
-    },
-    [activeId],
-  );
-
-  const focusPaneInDirection = useCallback(
-    (direction: PaneDirection) => {
-      nav().focusPaneInDirection(activeId, direction, livePaneBounds(activeId));
-    },
-    [activeId],
-  );
-
-  const resizeActivePane = useCallback(
-    (direction: PaneDirection) => {
-      nav().resizeActivePaneInDirection(activeId, direction);
-    },
-    [activeId],
-  );
-
-  const handleCloseTabOrPane = useCallback(() => {
-    const t = nav().tabs.find((x) => x.id === activeId);
-    if (t?.kind === 'terminal' && leafIds(t.paneTree).length > 1) {
-      nav().closeActivePane(activeId);
+  const moveActivePane = useCallback((target: 'new' | 1 | -1) => {
+    const tab = activeTerminal();
+    if (!tab) return;
+    if (target === 'new') {
+      nav().movePane(tab.activeLeafId, 'new');
       return;
     }
-    void handleClose(activeId);
-  }, [activeId, handleClose]);
+    const neighbor = neighborTerminalTab(nav().tabs, tab.id, target);
+    if (neighbor) nav().movePane(tab.activeLeafId, neighbor.id);
+  }, []);
+
+  const focusNextPane = useCallback((delta: 1 | -1) => {
+    const tab = activeTerminal();
+    if (tab) nav().focusNextPaneInTab(tab.id, delta);
+  }, []);
+
+  const swapActivePane = useCallback((direction: PaneDirection) => {
+    const tab = activeTerminal();
+    if (tab) nav().swapActivePaneInDirection(tab.id, direction, livePaneBounds(tab.id));
+  }, []);
+
+  const focusPaneInDirection = useCallback((direction: PaneDirection) => {
+    const tab = activeTerminal();
+    if (tab) nav().focusPaneInDirection(tab.id, direction, livePaneBounds(tab.id));
+  }, []);
+
+  const resizeActivePane = useCallback((direction: PaneDirection) => {
+    const tab = activeTerminal();
+    if (tab) nav().resizeActivePaneInDirection(tab.id, direction);
+  }, []);
+
+  const handleCloseTabOrPane = useCallback(() => {
+    const tab = activeTerminal();
+    if (tab && leafIds(tab.paneTree).length > 1) {
+      nav().closeActivePane(tab.id);
+      return;
+    }
+    const { activeId } = nav();
+    if (activeId !== null) void handleClose(activeId);
+  }, [handleClose]);
 
   // Focus an agent's tab, switching to its space first so the header and tab
   // strip don't end up showing a different space than the focused pane.
@@ -146,9 +145,9 @@ export function useTabCommands({
 
   // The Ctrl+Tab quick switcher cycles by recency, not strip order.
   const getSwitcherOrder = useCallback(() => {
-    const { tabs, mru } = nav();
+    const { tabs, mru, activeId } = nav();
     return switcherOrder(tabs, mru, activeId, activeSpaceId ?? DEFAULT_SPACE_ID);
-  }, [activeId, activeSpaceId]);
+  }, [activeSpaceId]);
 
   const { state: switcherState, step: stepSwitcher } = useTabSwitcher({
     getOrder: getSwitcherOrder,
@@ -179,6 +178,7 @@ export function useTabCommands({
     openFile,
     splitActivePaneInActiveTab,
     moveActivePane,
+    focusNextPane,
     swapActivePane,
     focusPaneInDirection,
     resizeActivePane,

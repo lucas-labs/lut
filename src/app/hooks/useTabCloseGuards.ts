@@ -11,7 +11,6 @@ import { hasUnsavedChanges } from '@/modules/navigation';
 import { usePreferencesStore } from '@/modules/settings/preferences';
 import {
   type CloseTabsPlan,
-  nextActiveInSpace,
   planCloseOtherTabs,
   planCloseTabsToRight,
   type Tab,
@@ -25,7 +24,7 @@ function confirmRunningTerminal(): boolean {
 
 type Params = {
   tabs: Tab[];
-  activeId: number;
+  activeId: number | null;
   disposeTab: (id: number) => void;
   disposeDeletedTabs: (ids: number[]) => void;
   disposeTabs: (anchorId: number, plan: CloseTabsPlan) => void;
@@ -58,9 +57,6 @@ export function useTabCloseGuards({
 
   const handleClose = useCallback(
     async (id: number) => {
-      // Last tab in its space can't be closed (closeTab refuses). Skip the
-      // dialog entirely so confirming it doesn't appear to silently fail.
-      if (nextActiveInSpace(tabs, id) === null) return;
       const t = tabs.find((x) => x.id === id);
       if (t && hasUnsavedChanges(t)) {
         setPendingCloseTab(id);

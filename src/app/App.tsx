@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell } from './AppShell';
 import { AppOverlays } from './components/AppOverlays';
 import { AppSidebar } from './components/AppSidebar';
+import { EmptySpace } from './components/EmptySpace';
 import { WorkspaceSurface } from './components/WorkspaceSurface';
 import { useAppCloseGuard } from './hooks/useAppCloseGuard';
 import { useAppShortcuts } from './hooks/useAppShortcuts';
@@ -43,17 +44,8 @@ registerTabPresenters();
  * (`./hooks`) and in the sidebar and overlay components.
  */
 export default function App() {
-  const {
-    tabs,
-    activeId,
-    booted,
-    openFileTab,
-    setSplitRatios,
-    setMarkdownView,
-    openCommitFileDiffTab,
-    selectByIndex,
-    focusNextPaneInTab,
-  } = useTabs(getLaunchDir() ? { cwd: getLaunchDir() } : undefined);
+  const { tabs, activeId, booted, openFileTab, setSplitRatios, setMarkdownView, openCommitFileDiffTab, selectByIndex } =
+    useTabs(getLaunchDir() ? { cwd: getLaunchDir() } : undefined);
 
   // Load the saved preferences into this window and follow changes made in
   // Settings. Spaces boot only does it on a first launch with no saved spaces.
@@ -90,12 +82,11 @@ export default function App() {
     activeId,
     forgetEditor: editors.forgetEditor,
     forgetPreview: previews.forgetPreview,
-    newTabInSpace: workspace.newTabInSpace,
   });
   const appClose = useAppCloseGuard();
   useProfilesLoadNotice();
   useUpdateChecks();
-  const commands = useTabCommands({ ...closeGuards, activeId, activeSpaceId, newTabCwd });
+  const commands = useTabCommands({ ...closeGuards, activeSpaceId, newTabCwd });
   const git = useAppSourceControl({
     ...workspace,
     ...panels,
@@ -137,12 +128,10 @@ export default function App() {
     ...commands,
     ...git,
     ...zoom,
-    activeId,
     activeTab,
     editorRefs: editors.editorRefs,
     focusSearchInline,
     selectByIndex,
-    focusNextPaneInTab,
     openCommandPalette: palette.openCommandPalette,
     openPreviewTab: previews.openPreviewTab,
     setNewEditorOpen,
@@ -313,6 +302,20 @@ export default function App() {
                 onGitHistorySearchHandle={onGitHistorySearchHandle}
                 onSetMarkdownView={setMarkdownView}
                 onOpenFile={commands.openFile}
+                emptySpace={
+                  <EmptySpace
+                    key={activeSpaceId}
+                    spaceName={workspace.activeSpaceName}
+                    root={workspace.activeSpaceRoot}
+                    onRootChange={(root) => {
+                      // The Space this empty state belongs to, even if another is active by the time it saves.
+                      if (activeSpaceId) workspace.setSpaceRoot(activeSpaceId, root);
+                    }}
+                    onNewTab={commands.openNewTab}
+                    onNewWithProfile={commands.openNewTabWithProfile}
+                    onLaunchAgent={commands.launchAgentGroup}
+                  />
+                }
               />
             }
           >

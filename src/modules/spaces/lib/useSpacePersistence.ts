@@ -9,7 +9,7 @@ import { useSpaces } from './useSpaces';
 
 const DEBOUNCE_MS = 3000;
 
-export type Snapshot = { tabs: Tab[]; activeId: number; activeSpaceId: string };
+export type Snapshot = { tabs: Tab[]; activeId: number | null; activeSpaceId: string };
 
 type Params = {
   activeSpaceId: string;

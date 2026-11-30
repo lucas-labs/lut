@@ -24,7 +24,6 @@ type Step = 1 | -1;
 
 /** What the app's global shortcuts act on: the active tab and space, and the app's actions. */
 export type AppShortcutArgs = {
-  activeId: number;
   activeSpaceId: string | null;
   activeTab: Tab | undefined;
   editorRefs: RefObject<Map<number, EditorPaneHandle>>;
@@ -41,7 +40,7 @@ export type AppShortcutArgs = {
   cycleSpace: (delta: Step) => void;
   openSidebarView: (view: SidebarViewId) => void;
   splitActivePaneInActiveTab: (dir: 'row' | 'col') => void;
-  focusNextPaneInTab: (tabId: number, delta: Step) => void;
+  focusNextPane: (delta: Step) => void;
   swapActivePane: (direction: PaneDirection) => void;
   focusPaneInDirection: (direction: PaneDirection) => void;
   resizeActivePane: (direction: PaneDirection) => void;
@@ -63,8 +62,8 @@ export type AppShortcutArgs = {
 
 /** The app's handler for each global shortcut. */
 export function createAppShortcutHandlers({
-  activeId,
   activeSpaceId,
+  activeTab,
   editorRefs,
   focusSearchInline,
   openCommandPalette,
@@ -78,7 +77,7 @@ export function createAppShortcutHandlers({
   cycleSpace,
   openSidebarView,
   splitActivePaneInActiveTab,
-  focusNextPaneInTab,
+  focusNextPane,
   swapActivePane,
   focusPaneInDirection,
   resizeActivePane,
@@ -97,6 +96,7 @@ export function createAppShortcutHandlers({
   toggleTabsColumn,
   toggleCompactSidebar,
 }: AppShortcutArgs): ShortcutHandlers {
+  const activeEditor = () => (activeTab ? editorRefs.current.get(activeTab.id) : undefined);
   return {
     'commandPalette.open': () => openCommandPalette('commands'),
     'commandPalette.files': () => openCommandPalette('files'),
@@ -116,8 +116,8 @@ export function createAppShortcutHandlers({
     'space.overview': () => openSidebarView('spaces'),
     'pane.splitRight': () => splitActivePaneInActiveTab('row'),
     'pane.splitDown': () => splitActivePaneInActiveTab('col'),
-    'pane.focusNext': () => focusNextPaneInTab(activeId, 1),
-    'pane.focusPrev': () => focusNextPaneInTab(activeId, -1),
+    'pane.focusNext': () => focusNextPane(1),
+    'pane.focusPrev': () => focusNextPane(-1),
     'pane.swapLeft': () => swapActivePane('left'),
     'pane.swapRight': () => swapActivePane('right'),
     'pane.swapUp': () => swapActivePane('up'),
@@ -138,7 +138,7 @@ export function createAppShortcutHandlers({
       clearFocusedTerminal();
     },
     'search.focus': () => {
-      const editor = editorRefs.current.get(activeId);
+      const editor = activeEditor();
       if (editor) editor.openSearch();
       else focusSearchInline();
     },
@@ -158,12 +158,12 @@ export function createAppShortcutHandlers({
     'view.tabOrientation': toggleTabOrientation,
     'view.tabsColumn': toggleTabsColumn,
     'view.compactSidebar': toggleCompactSidebar,
-    'editor.undo': () => editorRefs.current.get(activeId)?.undo(),
-    'editor.redo': () => editorRefs.current.get(activeId)?.redo(),
+    'editor.undo': () => activeEditor()?.undo(),
+    'editor.redo': () => activeEditor()?.redo(),
     'editor.save': () => {
-      void editorRefs.current.get(activeId)?.save();
+      void activeEditor()?.save();
     },
-    'editor.codeComplete': () => editorRefs.current.get(activeId)?.triggerCodeComplete(),
+    'editor.codeComplete': () => activeEditor()?.triggerCodeComplete(),
   };
 }
 

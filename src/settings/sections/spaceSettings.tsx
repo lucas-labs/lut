@@ -1,9 +1,8 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { readRoot } from '@/modules/spaces/lib/root';
 import type { ToolsFollow } from '@/modules/spaces/lib/toolsFollow';
-import { normalizeHostPath } from '@/modules/workspace/paths';
-import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useState } from 'react';
 import { SettingRow } from '../components/SettingRow';
@@ -11,12 +10,6 @@ import { useDraft } from './profiles/fields';
 
 const ROOT_DESCRIPTION =
   "The Space's folder: new tabs open there, and its tools look there when they follow the Space. Empty: the default profile's starting directory.";
-
-/** Whether `path` names a folder lut can open. */
-async function isFolder(path: string): Promise<boolean> {
-  const stat = await invoke<{ kind: string }>('fs_stat', { path }).catch(() => null);
-  return stat?.kind === 'dir';
-}
 
 /**
  * A Space's root, the same for a saved Space and the ephemeral one (E16-13): typed, or picked with Browse. A path
@@ -34,13 +27,13 @@ export function RootSetting({
 }) {
   const [missing, setMissing] = useState(false);
   const save = async (typed: string): Promise<boolean> => {
-    const root = typed.trim();
-    if (root && !(await isFolder(root))) {
+    const root = await readRoot(typed);
+    if (root === 'missing') {
       setMissing(true);
       return false;
     }
     setMissing(false);
-    onCommit(root && normalizeHostPath(root));
+    onCommit(root ?? '');
     return true;
   };
   const draft = useDraft(value, save);
@@ -61,7 +54,7 @@ export function RootSetting({
       }
     >
       {(a11y) => (
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           <Input
             {...a11y}
             {...draft}

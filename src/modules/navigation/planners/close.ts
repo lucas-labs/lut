@@ -5,11 +5,10 @@ type CloseTabsPlanResult = {
   tabs: Tab[];
   closeIds: number[];
   disposeLeafIds: number[];
-  nextActiveId: number;
+  nextActiveId: number | null;
 };
 
-// Next active after close, scoped to the closing tab's space. null = last tab of
-// its space, which callers treat as "refuse to close".
+/** The tab that becomes active when `closingId` closes: its neighbour in its space; null when it is the space's last. */
 export function nextActiveInSpace(tabs: Tab[], closingId: number): number | null {
   const closing = tabs.find((t) => t.id === closingId);
   if (!closing) return null;
@@ -27,7 +26,7 @@ export function nextActiveInSpace(tabs: Tab[], closingId: number): number | null
 export function planCloseTabsToRight(
   tabs: Tab[],
   anchorId: number,
-  activeId: number,
+  activeId: number | null,
 ): CloseTabsPlan {
   const anchor = tabs.find((t) => t.id === anchorId);
   if (!anchor) return { closeIds: [], nextActiveId: activeId };
@@ -37,7 +36,7 @@ export function planCloseTabsToRight(
   if (closeIds.length === 0) return { closeIds, nextActiveId: activeId };
   return {
     closeIds,
-    nextActiveId: closeIds.includes(activeId) ? anchorId : activeId,
+    nextActiveId: activeId !== null && closeIds.includes(activeId) ? anchorId : activeId,
   };
 }
 
@@ -46,7 +45,11 @@ export function planCloseTabsToRight(
  * Returns every other tab's id in the anchor's space plus the id to keep
  * active: the anchor when the active tab is being closed, unchanged otherwise.
  */
-export function planCloseOtherTabs(tabs: Tab[], anchorId: number, activeId: number): CloseTabsPlan {
+export function planCloseOtherTabs(
+  tabs: Tab[],
+  anchorId: number,
+  activeId: number | null,
+): CloseTabsPlan {
   const anchor = tabs.find((t) => t.id === anchorId);
   if (!anchor) return { closeIds: [], nextActiveId: activeId };
   const sameSpace = tabs.filter((t) => t.spaceId === anchor.spaceId);
@@ -54,21 +57,24 @@ export function planCloseOtherTabs(tabs: Tab[], anchorId: number, activeId: numb
   if (closeIds.length === 0) return { closeIds, nextActiveId: activeId };
   return {
     closeIds,
-    nextActiveId: closeIds.includes(activeId) ? anchorId : activeId,
+    nextActiveId: activeId !== null && closeIds.includes(activeId) ? anchorId : activeId,
   };
 }
 
+/** Closes one tab; the last tab of its space closes too, leaving the space empty. Null for an unknown tab. */
 export function planSingleTabClose(
   tabs: Tab[],
   closingId: number,
-  activeId: number,
+  activeId: number | null,
 ): CloseTabsPlanResult | null {
-  const fallback = nextActiveInSpace(tabs, closingId);
-  if (fallback === null) return null;
-  return applyCloseTabsPlan(tabs, fallback, {
+  const closing = tabs.find((t) => t.id === closingId);
+  if (!closing) return null;
+  return {
+    tabs: tabs.filter((t) => t.id !== closingId),
     closeIds: [closingId],
-    nextActiveId: activeId === closingId ? fallback : activeId,
-  });
+    disposeLeafIds: closing.kind === 'terminal' ? leafIds(closing.paneTree) : [],
+    nextActiveId: activeId === closingId ? nextActiveInSpace(tabs, closingId) : activeId,
+  };
 }
 
 export function applyCloseTabsPlan(
@@ -88,9 +94,11 @@ export function applyCloseTabsPlan(
   const closeIds = closing.map((tab) => tab.id);
   const close = new Set(closeIds);
   const next = tabs.filter((tab) => !close.has(tab.id));
-  const nextActiveId = next.some((tab) => tab.id === plan.nextActiveId)
-    ? plan.nextActiveId
-    : anchorId;
+  // The active tab stays unless it closed; none (an empty active space) stays none.
+  const nextActiveId =
+    plan.nextActiveId === null || next.some((tab) => tab.id === plan.nextActiveId)
+      ? plan.nextActiveId
+      : anchorId;
   const disposeLeafIds = closing
     .filter((tab) => tab.kind === 'terminal')
     .flatMap((tab) => leafIds(tab.paneTree));

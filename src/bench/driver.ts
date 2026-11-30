@@ -926,7 +926,7 @@ async function inputScenario(run: ScenarioRun): Promise<void> {
     await pause(500);
     run.select(second.tabId);
     await pause(500);
-    run.select(first);
+    if (first !== null) run.select(first);
     await pause(800);
     await key(A);
   });

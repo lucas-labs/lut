@@ -21,7 +21,7 @@ const nav = () => useNavigationStore.getState();
 
 type TerminalPanesArgs = {
   tabs: Tab[];
-  activeId: number;
+  activeId: number | null;
   /** The active terminal tab's focused pane, or null when the active tab is not a terminal. */
   activeLeafId: number | null;
 };
