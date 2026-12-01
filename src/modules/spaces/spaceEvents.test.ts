@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { EPHEMERAL_SPACE_ID } from './lib/ephemeral';
 import type { SpaceMeta } from './lib/store';
 import { useSpaces } from './lib/useSpaces';
 import { applySpaceEdit, bridgeSpaceEvents } from './spaceEvents';
@@ -36,6 +35,7 @@ const space = (id: string, over: Partial<SpaceMeta> = {}): SpaceMeta => ({
   updatedAt: 0,
   ...over,
 });
+const EPHEMERAL_SPACE_ID = 'ephemeral';
 const find = (id: string) => useSpaces.getState().spaces.find((s) => s.id === id);
 
 beforeEach(() => {
@@ -44,7 +44,14 @@ beforeEach(() => {
   authorize.mockClear();
   useSpaces
     .getState()
-    .hydrate([space(EPHEMERAL_SPACE_ID), space('a', { color: 'red' }), space('b')], 'a');
+    .hydrate(
+      [
+        space(EPHEMERAL_SPACE_ID, { ephemeral: { name: 'EPHEMERAL' } }),
+        space('a', { color: 'red' }),
+        space('b'),
+      ],
+      'a',
+    );
 });
 
 describe('editing a Space from Settings (E18-02)', () => {

@@ -5,6 +5,7 @@ import type { Tab } from '@/modules/tabs';
 import { leafHasForegroundProcess, leafIds } from '@/modules/terminal';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { confirmEphemeralSpace } from './ephemeralSpacePrompt';
 
 async function anyTerminalBusy(tabs: Tab[]): Promise<boolean> {
   const leaves = tabs.flatMap((t) => (t.kind === 'terminal' ? leafIds(t.paneTree) : []));
@@ -91,6 +92,8 @@ export function useAppCloseGuard() {
     return onWindowCloseRequested(async (event) => {
       if (forceClose.current) return;
       event.preventDefault();
+      // A renamed ephemeral Space is asked about first (E16-16); the quit confirmation follows as before.
+      if (!(await confirmEphemeralSpace())) return;
       const blocker = await currentAppCloseBlocker();
       if (blocker) setPendingAppClose(blocker);
       else void finishClose();

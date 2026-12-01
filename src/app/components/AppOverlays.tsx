@@ -10,6 +10,7 @@ import { subscribeWindowPresentation } from '@/modules/terminal/ghostty/windowPr
 import { LivePageResizeBridge, WindowActivityBridge, WindowVibrancyBridge } from '@/modules/theme';
 import { UpdateDialog } from '@/modules/updates';
 import { lazy, Suspense, useCallback } from 'react';
+import { confirmEphemeralSpace } from '../hooks/ephemeralSpacePrompt';
 import { restartBlockerMessage, type useAppCloseGuard } from '../hooks/useAppCloseGuard';
 import type { useCommandPalette } from '../hooks/useCommandPalette';
 import type { useTabCloseGuards } from '../hooks/useTabCloseGuards';
@@ -143,7 +144,7 @@ export function AppOverlays({
         onConfirmAppClose={appClose.confirmAppClose}
       />
 
-      <UpdateDialog restartBlocker={restartBlockerMessage} />
+      <UpdateDialog restartBlocker={restartBlockerMessage} confirmRestart={confirmEphemeralSpace} />
     </>
   );
 }

@@ -23,6 +23,9 @@ export type DownloadProgress = { downloaded: number; total: number | null };
 /** The warning before restarting, or `null` when restarting loses nothing (the app's close guard). */
 export type RestartBlocker = () => Promise<string | null>;
 
+/** Asks what restarting would lose and the user may keep (a renamed ephemeral Space); false stays put. */
+export type ConfirmRestart = () => Promise<boolean>;
+
 interface State {
   status: UpdateStatus;
   /** The newer release, while `status` is `available`. */
@@ -38,9 +41,9 @@ interface State {
   /** Later, Cancel or Close: closes the dialog; the next check offers the release again. Not while it downloads. */
   dismiss: () => void;
   /** Downloads the release, then installs and restarts unless restarting would lose work. */
-  install: (restartBlocker: RestartBlocker) => Promise<void>;
-  /** Installs the downloaded release and restarts, whatever restarting loses. */
-  restartNow: () => Promise<void>;
+  install: (restartBlocker: RestartBlocker, confirmRestart: ConfirmRestart) => Promise<void>;
+  /** Installs the downloaded release and restarts, whatever restarting loses, once `confirmRestart` agrees. */
+  restartNow: (confirmRestart: ConfirmRestart) => Promise<void>;
 }
 
 /** When lut last checked, per identity (a dev build has its own storage). */
@@ -144,7 +147,7 @@ export const useUpdateStore = create<State>((set, get) => {
         set({ phase: 'closed', blocker: null });
     },
 
-    install: async (restartBlocker) => {
+    install: async (restartBlocker, confirmRestart) => {
       const { update, phase, status } = get();
       // A check under way would replace the release being downloaded.
       if (!update || busy(phase) || status === 'checking') return;
@@ -160,8 +163,10 @@ export const useUpdateStore = create<State>((set, get) => {
             });
           }
         });
+        // Answering Cancel leaves the release ready: "Restart now" asks again.
+        const confirmed = await confirmRestart();
         const blocker = await restartBlocker();
-        if (blocker) {
+        if (!confirmed || blocker) {
           set({ phase: 'ready', blocker });
           return;
         }
@@ -171,10 +176,13 @@ export const useUpdateStore = create<State>((set, get) => {
       }
     },
 
-    restartNow: async () => {
+    restartNow: async (confirmRestart) => {
       const { update, phase } = get();
       if (!update || phase !== 'ready') return;
       try {
+        if (!(await confirmRestart())) return;
+        // Dismissed while the question was open: no restart.
+        if (get().phase !== 'ready') return;
         await installAndRestart(update);
       } catch (error) {
         set({ phase: 'failed', installError: String(error) });

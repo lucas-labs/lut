@@ -92,10 +92,10 @@ beforeEach(() => {
 describe('booting with the ephemeral Space on (E16-15)', () => {
   it('creates only the ephemeral Space, active, with one terminal, and no "Default"', async () => {
     const { spaces, tabs, activeTab } = await boot();
-    expect(spaces.spaces.map((s) => [s.id, s.name])).toEqual([['ephemeral', 'Scratch']]);
-    expect(spaces.activeId).toBe('ephemeral');
+    expect(spaces.spaces.map((s) => [s.id, s.name])).toEqual([['sp-new', 'Scratch']]);
+    expect(spaces.activeId).toBe('sp-new');
     expect(tabs).toHaveLength(1);
-    expect(activeTab?.spaceId).toBe('ephemeral');
+    expect(activeTab?.spaceId).toBe('sp-new');
     expect(fake.savedLists).toEqual([]);
   });
 
@@ -103,10 +103,10 @@ describe('booting with the ephemeral Space on (E16-15)', () => {
     fake.saved = [savedSpace('a')];
     fake.states.set('a', { tabs: [savedTerminal('C:/a')], activeTabIndex: 0 });
     const { spaces, tabs, activeTab } = await boot();
-    expect(spaces.spaces.map((s) => s.id)).toEqual(['ephemeral', 'a']);
-    expect(spaces.activeId).toBe('ephemeral');
-    expect(tabs.map((t) => t.spaceId)).toEqual(['ephemeral', 'a']);
-    expect(activeTab?.spaceId).toBe('ephemeral');
+    expect(spaces.spaces.map((s) => s.id)).toEqual(['sp-new', 'a']);
+    expect(spaces.activeId).toBe('sp-new');
+    expect(tabs.map((t) => t.spaceId)).toEqual(['sp-new', 'a']);
+    expect(activeTab?.spaceId).toBe('sp-new');
   });
 
   it('is rooted in the launch folder, else its Root setting, else none (the profile one)', async () => {

@@ -1,3 +1,4 @@
+import { answerEphemeralSpace, useEphemeralSpacePrompt } from '@/app/hooks/ephemeralSpacePrompt';
 import type { CloseManyPending } from '@/app/hooks/tabCloseGuards';
 import { type AppCloseBlocker, appCloseMessage, canOptOutOfAppClosePrompt } from '@/app/hooks/useAppCloseGuard';
 import {
@@ -82,6 +83,29 @@ function closeManyMessage(pending: CloseManyPending, tabs: Tab[]): string {
     : `${process} running in ${busyCount === 1 ? 'another tab' : 'other tabs'}. Closing will terminate ${busyCount === 1 ? 'it' : 'them'}. Close anyway?`;
 }
 
+/** Before lut closes or restarts with a renamed ephemeral Space (E16-16): save it, lose it, or stay. */
+function EphemeralSpaceDialog() {
+  const pending = useEphemeralSpacePrompt((s) => s.pending);
+  return (
+    <AlertDialog open={pending !== null} onOpenChange={(open) => !open && answerEphemeralSpace('cancel')}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogWarning />
+          <AlertDialogTitle>Save the ephemeral Space?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {`You renamed the ephemeral Space "${pending?.name ?? ''}". It will be lost when lut closes. Save it as a Space?`}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter actionFirst={IS_WINDOWS}>
+          <AlertDialogCancel onClick={() => answerEphemeralSpace('cancel')}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel onClick={() => answerEphemeralSpace('discard')}>Don't save</AlertDialogCancel>
+          <AlertDialogAction onClick={() => answerEphemeralSpace('save')}>Save</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 /** Confirmation dialogs for closing dirty editors and terminals with live processes. */
 export function CloseDialogs({
   tabs,
@@ -132,6 +156,7 @@ export function CloseDialogs({
 
   return (
     <>
+      <EphemeralSpaceDialog />
       <AlertDialog open={pendingCloseTab !== null} onOpenChange={(open) => !open && onCancelClose()}>
         <AlertDialogContent>
           <AlertDialogHeader>

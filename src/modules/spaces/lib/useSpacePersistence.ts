@@ -2,9 +2,8 @@ import { useNavigationStore } from '@/modules/navigation';
 import type { Tab } from '@/modules/tabs';
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { EPHEMERAL_SPACE_ID } from './ephemeral';
 import { isSerializableTab, serializeTabs } from './serialize';
-import { saveState, type SpaceState } from './store';
+import { saveState, type SpaceMeta, type SpaceState } from './store';
 import { useSpaces } from './useSpaces';
 
 const DEBOUNCE_MS = 3000;
@@ -26,7 +25,7 @@ export type LastWrite = { json: string; activeTabIndex: number };
  */
 export function spaceWrites(
   snap: Snapshot,
-  spaceIds: string[],
+  spaces: SpaceMeta[],
   last: Map<string, LastWrite>,
 ): { spaceId: string; state: SpaceState }[] {
   const groups = new Map<string, Tab[]>();
@@ -35,10 +34,10 @@ export function spaceWrites(
     if (arr) arr.push(t);
     else groups.set(t.spaceId, [t]);
   }
-  for (const id of spaceIds) {
+  for (const { id } of spaces) {
     if (!groups.has(id) && last.has(id)) groups.set(id, []);
   }
-  groups.delete(EPHEMERAL_SPACE_ID);
+  for (const space of spaces) if (space.ephemeral) groups.delete(space.id);
 
   const writes: { spaceId: string; state: SpaceState }[] = [];
   for (const [spaceId, group] of groups) {
@@ -79,8 +78,7 @@ export function useSpacePersistence({ activeSpaceId, enabled }: Params) {
   }, [enabled]);
 
   const flush = useCallback((snap: Snapshot) => {
-    const spaceIds = useSpaces.getState().spaces.map((s) => s.id);
-    for (const { spaceId, state } of spaceWrites(snap, spaceIds, last.current)) {
+    for (const { spaceId, state } of spaceWrites(snap, useSpaces.getState().spaces, last.current)) {
       void saveState(spaceId, state);
     }
   }, []);

@@ -78,6 +78,7 @@ export { PlusIconData } from './icons/plus';
 export { PuzzleIconData } from './icons/puzzle';
 export { RefreshIconData } from './icons/refresh';
 export { RocketIconData } from './icons/rocket';
+export { SaveIconData } from './icons/save';
 export { SearchIconData } from './icons/search';
 export { ServerIconData } from './icons/server';
 export { ShellBashIconData } from './icons/shell-bash';

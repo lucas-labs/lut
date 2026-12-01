@@ -5,7 +5,7 @@ import type { Tab } from '@/modules/tabs';
 import { isLeaf, type PaneNode } from '@/modules/terminal/lib/panes';
 import { workspaceNative } from '@/modules/workspace';
 import { useEffect, useRef } from 'react';
-import { EPHEMERAL_SPACE_ID, ephemeralRoot, ephemeralSpaceMeta } from './ephemeral';
+import { ephemeralRoot, ephemeralSpaceMeta } from './ephemeral';
 import { reportSpacesLoad } from './loadNotice';
 import { freshTerminalTab, hydrateTabs } from './serialize';
 import { loadAll, saveActiveId, saveSpacesList, type SpaceMeta, type SpaceState } from './store';
@@ -78,11 +78,11 @@ export async function bootSpaces({ launchCwd, home }: Omit<Params, 'ready'>): Pr
       const root = ephemeralRoot(getLaunchArgDir() ?? null, prefs.ephemeralSpace.root);
       const meta = ephemeralSpaceMeta(prefs.ephemeralSpace, root);
       const spaces = [meta, ...saved];
-      setActiveSpaceForNewTabs(EPHEMERAL_SPACE_ID);
-      const tab = freshTerminalTab(EPHEMERAL_SPACE_ID, root, allocId);
+      setActiveSpaceForNewTabs(meta.id);
+      const tab = freshTerminalTab(meta.id, root, allocId);
       const restored = [tab, ...restoreTabs(saved, states, allocId)];
       await authorizeDirs(restored, saved);
-      useSpaces.getState().hydrate(spaces, EPHEMERAL_SPACE_ID, activeIndexes(states));
+      useSpaces.getState().hydrate(spaces, meta.id, activeIndexes(states));
       replaceTabs(restored, tab.id);
       return;
     }

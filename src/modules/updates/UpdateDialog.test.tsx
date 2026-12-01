@@ -25,6 +25,7 @@ const { UpdateDialog } = await import('./UpdateDialog');
 const update = { version: '0.10.1', currentVersion: '0.10.0', body: 'Faster tabs.' };
 let root: Root;
 let restartBlocker: ReturnType<typeof vi.fn<() => Promise<string | null>>>;
+const confirmRestart = vi.fn(async () => true);
 
 async function show(state: Record<string, unknown>) {
   await act(async () => {
@@ -43,7 +44,7 @@ beforeEach(() => {
   restartBlocker = vi.fn(async () => null);
   useUpdateStore.setState({ update: null, phase: 'closed', progress: null, blocker: null, installError: null });
   root = createRoot(document.createElement('div'));
-  act(() => root.render(createElement(UpdateDialog, { restartBlocker })));
+  act(() => root.render(createElement(UpdateDialog, { restartBlocker, confirmRestart })));
 });
 
 afterEach(() => {
@@ -63,7 +64,7 @@ describe('UpdateDialog', () => {
     act(() => button('Later')?.click());
     expect(fake.dismiss).toHaveBeenCalled();
     act(() => button('Install and restart')?.click());
-    expect(fake.install).toHaveBeenCalledWith(restartBlocker);
+    expect(fake.install).toHaveBeenCalledWith(restartBlocker, confirmRestart);
   });
 
   it('warns on the offer when restarting would lose work', async () => {
@@ -84,7 +85,7 @@ describe('UpdateDialog', () => {
     await show({ update, phase: 'ready', blocker: 'A process is still running in a terminal.' });
     expect(text()).toContain('A process is still running in a terminal.');
     act(() => button('Restart now')?.click());
-    expect(fake.restartNow).toHaveBeenCalled();
+    expect(fake.restartNow).toHaveBeenCalledWith(confirmRestart);
     act(() => button('Cancel')?.click());
     expect(fake.dismiss).toHaveBeenCalled();
   });

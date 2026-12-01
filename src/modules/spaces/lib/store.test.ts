@@ -166,20 +166,10 @@ describe('loadAll', () => {
 });
 
 describe('the ephemeral Space (E16-15)', () => {
-  const ephemeral = { ...space, id: 'ephemeral', name: 'Ephemeral' };
-
   it('is left out of the saved Space list', async () => {
     const store = await loadStore();
+    const ephemeral = { ...space, id: 'eph', name: 'Ephemeral', ephemeral: { name: 'Ephemeral' } };
     await store.saveSpacesList([ephemeral, space]);
     expect(disk.values.get('spaces')).toEqual([space]);
-  });
-
-  it('is never saved as the active Space, its tabs nor its deletion', async () => {
-    const store = await loadStore();
-    disk.calls = [];
-    await store.saveActiveId('ephemeral');
-    await store.saveState('ephemeral', { tabs: [], activeTabIndex: 0 });
-    await store.deleteSpaceData('ephemeral');
-    expect(disk.calls).toEqual([]);
   });
 });

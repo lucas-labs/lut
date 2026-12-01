@@ -5,6 +5,18 @@ vi.mock('./store', () => ({ saveState: vi.fn() }));
 const { freshTerminalTab } = await import('./serialize');
 const { spaceWrites } = await import('./useSpacePersistence');
 type LastWrite = import('./useSpacePersistence').LastWrite;
+type SpaceMeta = import('./store').SpaceMeta;
+
+const space = (id: string, ephemeral = false): SpaceMeta => ({
+  id,
+  name: id,
+  root: null,
+  toolsFollow: 'pane',
+  createdAt: 0,
+  updatedAt: 0,
+  ...(ephemeral && { ephemeral: { name: id } }),
+});
+const withEphemeral = [space('ephemeral', true), space('a')];
 
 let next = 0;
 const allocId = () => ++next;
@@ -15,25 +27,31 @@ describe('spaceWrites', () => {
     const tabs = [tab('ephemeral', 'C:/e'), tab('a', 'C:/a')];
     const writes = spaceWrites(
       { tabs, activeId: tabs[0].id, activeSpaceId: 'ephemeral' },
-      ['ephemeral', 'a'],
+      withEphemeral,
       new Map(),
     );
     expect(writes.map((w) => w.spaceId)).toEqual(['a']);
   });
 
+  it('writes the ephemeral Space once it is saved (E16-16)', () => {
+    const last = new Map<string, LastWrite>();
+    const only = tab('ephemeral', 'C:/e');
+    const snap = { tabs: [only], activeId: only.id, activeSpaceId: 'ephemeral' };
+    expect(spaceWrites(snap, withEphemeral, last)).toEqual([]);
+    const writes = spaceWrites(snap, [space('ephemeral'), space('a')], last);
+    expect(writes.map((w) => w.spaceId)).toEqual(['ephemeral']);
+    expect(writes[0].state.tabs).toHaveLength(1);
+  });
+
   it('drops a tab moved into the ephemeral Space from its old Space, also its last one', () => {
     const last = new Map<string, LastWrite>();
     const moved = tab('a', 'C:/a');
-    spaceWrites(
-      { tabs: [moved], activeId: moved.id, activeSpaceId: 'a' },
-      ['ephemeral', 'a'],
-      last,
-    );
+    spaceWrites({ tabs: [moved], activeId: moved.id, activeSpaceId: 'a' }, withEphemeral, last);
 
     const tabs = [{ ...moved, spaceId: 'ephemeral' }];
     const writes = spaceWrites(
       { tabs, activeId: moved.id, activeSpaceId: 'ephemeral' },
-      ['ephemeral', 'a'],
+      withEphemeral,
       last,
     );
     expect(writes).toEqual([{ spaceId: 'a', state: { tabs: [], activeTabIndex: 0 } }]);
@@ -45,14 +63,14 @@ describe('spaceWrites', () => {
     const moved = tab('ephemeral', 'C:/e');
     spaceWrites(
       { tabs: [kept, moved], activeId: kept.id, activeSpaceId: 'a' },
-      ['ephemeral', 'a'],
+      withEphemeral,
       last,
     );
 
     const tabs = [kept, { ...moved, spaceId: 'a' }];
     const writes = spaceWrites(
       { tabs, activeId: moved.id, activeSpaceId: 'a' },
-      ['ephemeral', 'a'],
+      withEphemeral,
       last,
     );
     expect(writes).toHaveLength(1);
@@ -64,15 +82,19 @@ describe('spaceWrites', () => {
     const last = new Map<string, LastWrite>();
     const only = tab('a', 'C:/a');
     const snap = { tabs: [only], activeId: only.id, activeSpaceId: 'a' };
-    expect(spaceWrites(snap, ['a', 'b'], last).map((w) => w.spaceId)).toEqual(['a']);
-    expect(spaceWrites(snap, ['a', 'b'], last)).toEqual([]);
+    expect(spaceWrites(snap, [space('a'), space('b')], last).map((w) => w.spaceId)).toEqual(['a']);
+    expect(spaceWrites(snap, [space('a'), space('b')], last)).toEqual([]);
   });
 
   it('writes the active Space empty once its last tab closed (E16-14)', () => {
     const last = new Map<string, LastWrite>();
     const only = tab('a', 'C:/a');
-    spaceWrites({ tabs: [only], activeId: only.id, activeSpaceId: 'a' }, ['a'], last);
-    const writes = spaceWrites({ tabs: [], activeId: null, activeSpaceId: 'a' }, ['a'], last);
+    spaceWrites({ tabs: [only], activeId: only.id, activeSpaceId: 'a' }, [space('a')], last);
+    const writes = spaceWrites(
+      { tabs: [], activeId: null, activeSpaceId: 'a' },
+      [space('a')],
+      last,
+    );
     expect(writes).toEqual([{ spaceId: 'a', state: { tabs: [], activeTabIndex: 0 } }]);
   });
 });

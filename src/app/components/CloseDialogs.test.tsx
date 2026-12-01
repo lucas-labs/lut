@@ -3,7 +3,12 @@ import { act, type ComponentProps, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const harness = vi.hoisted(() => ({ actionFirst: true, optOut: vi.fn(() => Promise.resolve()) }));
+const harness = vi.hoisted(() => ({
+  actionFirst: true,
+  optOut: vi.fn(() => Promise.resolve()),
+  saveSpace: vi.fn(async (_id: string) => true),
+  waitSave: vi.fn(async () => {}),
+}));
 
 vi.mock('@/modules/settings/store', async (original) => ({
   ...(await original<typeof import('@/modules/settings/store')>()),
@@ -16,7 +21,15 @@ vi.mock('@/modules/platform', async (original) => ({
   },
 }));
 
+vi.mock('@/modules/spaces', async (original) => ({
+  ...(await original<typeof import('@/modules/spaces')>()),
+  saveEphemeralSpace: harness.saveSpace,
+  waitForSpaceSave: harness.waitSave,
+}));
+
 const { CloseDialogs } = await import('./CloseDialogs');
+const { confirmEphemeralSpace } = await import('@/app/hooks/ephemeralSpacePrompt');
+const { useSpaces } = await import('@/modules/spaces');
 
 type Props = ComponentProps<typeof CloseDialogs>;
 const closed: Props = {
@@ -89,6 +102,111 @@ describe('the app close dialog', () => {
   it('offers no opt-out when unsaved changes would be discarded too', () => {
     render({ pendingAppClose: { dirtyEditors: 2, busyTerminal: true } });
     expect(dialog().querySelector('[role="checkbox"]')).toBeNull();
+  });
+});
+
+describe('the renamed ephemeral Space question (E16-16)', () => {
+  const base = { root: null, toolsFollow: 'pane' as const, createdAt: 0, updatedAt: 0 };
+  const hydrate = (name: string) =>
+    useSpaces.getState().hydrate([{ ...base, id: 'eph', name, ephemeral: { name: 'Scratch' } }], 'eph');
+
+  /** Asks, then answers with `answer` once the dialog shows; what lut may do next. */
+  async function ask(answer: () => void): Promise<boolean> {
+    render({});
+    let asked!: Promise<boolean>;
+    await act(async () => {
+      asked = confirmEphemeralSpace();
+    });
+    expect(dialog().querySelector('h2')?.textContent).toBe('Save the ephemeral Space?');
+    expect(dialog().textContent).toContain(
+      'You renamed the ephemeral Space "App". It will be lost when lut closes. Save it as a Space?',
+    );
+    await act(async () => answer());
+    return asked;
+  }
+
+  it('gives a second request made while it asks the same answer', async () => {
+    hydrate('App');
+    render({});
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+    await act(async () => {
+      first = confirmEphemeralSpace();
+      second = confirmEphemeralSpace();
+    });
+    expect(document.querySelectorAll('[role="alertdialog"]')).toHaveLength(1);
+    await act(async () => button("Don't save").click());
+    await expect(first).resolves.toBe(true);
+    await expect(second).resolves.toBe(true);
+  });
+
+  it('waits for a Save still running before it looks', async () => {
+    hydrate('App');
+    let done = () => {};
+    harness.waitSave.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        done = resolve;
+      }),
+    );
+    render({});
+    let asked!: Promise<boolean>;
+    await act(async () => {
+      asked = confirmEphemeralSpace();
+    });
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    // The Save ended with the Space saved: nothing is left to ask.
+    useSpaces.getState().hydrate([{ ...base, id: 'eph', name: 'App' }], 'eph');
+    await act(async () => done());
+    await expect(asked).resolves.toBe(true);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it('asks nothing while the ephemeral Space keeps its name', async () => {
+    hydrate('Scratch');
+    render({});
+    await expect(confirmEphemeralSpace()).resolves.toBe(true);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it('saves it, then lets lut go on', async () => {
+    hydrate('App');
+    await expect(ask(() => button('Save').click())).resolves.toBe(true);
+    expect(harness.saveSpace).toHaveBeenCalledWith('eph');
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it("lets lut go on without saving on Don't save", async () => {
+    hydrate('App');
+    await expect(ask(() => button("Don't save").click())).resolves.toBe(true);
+    expect(harness.saveSpace).not.toHaveBeenCalled();
+  });
+
+  it('keeps lut open on Cancel and on Escape', async () => {
+    hydrate('App');
+    await expect(ask(() => button('Cancel').click())).resolves.toBe(false);
+    await expect(
+      ask(() => dialog().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))),
+    ).resolves.toBe(false);
+    expect(harness.saveSpace).not.toHaveBeenCalled();
+  });
+
+  it('keeps lut open when saving fails', async () => {
+    hydrate('App');
+    harness.saveSpace.mockResolvedValueOnce(false);
+    await expect(ask(() => button('Save').click())).resolves.toBe(false);
+  });
+
+  it("lists Cancel, then Don't save, then Save", async () => {
+    hydrate('App');
+    await ask(() => {
+      const footer = dialog().querySelector('[data-slot="alert-dialog-footer"]');
+      expect([...(footer?.querySelectorAll('button') ?? [])].map((b) => b.textContent)).toEqual([
+        'Cancel',
+        "Don't save",
+        'Save',
+      ]);
+      button('Cancel').click();
+    });
   });
 });
 
