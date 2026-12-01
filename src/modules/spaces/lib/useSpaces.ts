@@ -129,11 +129,11 @@ export const useSpaces = create<State>((set, get) => {
         const { ephemeral: _ephemeral, ...saved } = s;
         return { ...saved, updatedAt: Date.now() };
       });
-      const active = get().activeId === id;
       set({ spaces });
       try {
         await saveSpacesList(spaces);
-        if (active) await saveActiveId(id);
+        // Read now: another Space chosen while the list was written is saved as active by setActive.
+        if (get().activeId === id) await saveActiveId(id);
         await flushSpacesStore();
       } catch (error) {
         set({ spaces: get().spaces.map((s) => (s.id === id ? { ...s, ephemeral: mark } : s)) });

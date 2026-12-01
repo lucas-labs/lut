@@ -56,4 +56,14 @@ describe('saving the ephemeral Space (E16-16)', () => {
     await useSpaces.getState().save('eph');
     expect(store.saveActiveId).toHaveBeenCalledWith('eph');
   });
+
+  it('keeps another Space chosen while it is being saved as the active one', async () => {
+    useSpaces.getState().setActive('eph');
+    store.saveSpacesList.mockImplementationOnce(async () => {
+      useSpaces.getState().setActive('a');
+    });
+    await useSpaces.getState().save('eph');
+    expect(store.saveActiveId).toHaveBeenCalledWith('a');
+    expect(store.saveActiveId).not.toHaveBeenCalledWith('eph');
+  });
 });
