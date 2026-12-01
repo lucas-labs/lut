@@ -665,12 +665,45 @@ fn os_token() -> Result<u64, &'static str> {
     random_token(getrandom::fill)
 }
 
+/// While the next deadline is this close, the hub asks for precise wakeups.
+const PRECISE_WAKE_HORIZON: Duration = Duration::from_millis(100);
+
+/// Windows wakes timed waits on its system tick (~15.6 ms by default), so a
+/// 4 ms deadline lands at ~6-16 ms and a 16 ms one at ~31 ms. A 1 ms timer
+/// resolution is held only while a deadline is near and released when the hub
+/// idles. Timed waits are already precise on macOS and Linux.
+#[derive(Default)]
+struct PreciseWake {
+    on: bool,
+}
+
+impl PreciseWake {
+    fn want(&mut self, on: bool) {
+        if on == self.on {
+            return;
+        }
+        self.on = on;
+        #[cfg(windows)]
+        // SAFETY: plain calls with no pointers; every begin is paired with an
+        // end because `on` only flips.
+        unsafe {
+            use windows_sys::Win32::Media::{timeBeginPeriod, timeEndPeriod};
+            if on {
+                timeBeginPeriod(1);
+            } else {
+                timeEndPeriod(1);
+            }
+        }
+    }
+}
+
 fn run(shared: Arc<Shared>) {
     let mut core = HubCore::new(
         Box::new(os_token),
         shared.tokens.clone(),
         shared.stats.clone(),
     );
+    let mut precise = PreciseWake::default();
     loop {
         let commands =
             std::mem::take(&mut *shared.inbox.lock().unwrap_or_else(PoisonError::into_inner));
@@ -680,9 +713,9 @@ fn run(shared: Arc<Shared>) {
         }
         let next = core.step(Instant::now());
         HubStats::bump(&shared.stats.wakeups, 1);
-        shared
-            .wake
-            .wait(next.map(|deadline| deadline.saturating_duration_since(Instant::now())));
+        let timeout = next.map(|deadline| deadline.saturating_duration_since(Instant::now()));
+        precise.want(timeout.is_some_and(|timeout| timeout <= PRECISE_WAKE_HORIZON));
+        shared.wake.wait(timeout);
     }
 }
 
