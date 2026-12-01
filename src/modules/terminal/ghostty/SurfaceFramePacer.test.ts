@@ -47,8 +47,8 @@ describe('per-pane frame pacing', () => {
     const dirty = new Set([surface]);
     expect(pacer.plan(dirty, true, 0)).toEqual({ kind: 'frame' });
     pacer.presented(surface, 0);
-    expect(pacer.due(surface, true, 8)).toBe(false);
-    expect(pacer.due(surface, true, 1_000 / 60)).toBe(true);
+    // The focused pane draws again on the next display refresh, whatever its rate.
+    expect(pacer.due(surface, true, 1_000 / 180)).toBe(true);
     // Unknown display phase: sleep until one refresh before the deadline.
     const plan = pacer.plan(dirty, false, 0);
     expect(plan.kind).toBe('wait');
