@@ -17,6 +17,12 @@ pub(super) const SUSTAINED_WINDOW: Duration = Duration::from_millis(40);
 pub(super) const VISIBLE_COALESCE: Duration = Duration::from_millis(16);
 pub(super) const HIDDEN_COALESCE: Duration = Duration::from_millis(100);
 pub(super) const OCCLUDED_COALESCE: Duration = Duration::from_millis(250);
+/// Output that starts this soon after the user's input answers it (an echo, a
+/// redrawn prompt line, a TUI's redraw): a visible terminal sends it at once.
+/// A shell often echoes one key in pieces (PSReadLine hides the cursor, then
+/// redraws the line ~10-20 ms later), and the later piece must not wait as if
+/// it were sustained output.
+pub(super) const INPUT_ECHO_WINDOW: Duration = Duration::from_millis(100);
 /// A queue this large is always due immediately, whatever the class. A flood
 /// otherwise runs in lockstep with the poll round trip; at 256 KiB a 16 MiB
 /// `cat` makes about 65 responses instead of about 250 at equal throughput.
@@ -52,12 +58,23 @@ impl PresentationClass {
 }
 
 /// How long the oldest pending byte may wait before the PTY is due.
+/// `answers_input`: the output started within [`INPUT_ECHO_WINDOW`] of the
+/// user's last input.
 pub(super) fn coalesce_delay(
     class: PresentationClass,
     since_last_send: Option<Duration>,
     pending_bytes: usize,
+    answers_input: bool,
 ) -> Duration {
     if pending_bytes >= IMMEDIATE_BYTES {
+        return Duration::ZERO;
+    }
+    if answers_input
+        && matches!(
+            class,
+            PresentationClass::Focused | PresentationClass::Visible
+        )
+    {
         return Duration::ZERO;
     }
     match class {
@@ -88,24 +105,27 @@ mod tests {
     #[test]
     fn focused_output_keeps_interactive_latency_and_bounds_sustained_ipc() {
         let focused = PresentationClass::Focused;
-        assert_eq!(coalesce_delay(focused, None, 1), INTERACTIVE_COALESCE);
         assert_eq!(
-            coalesce_delay(focused, Some(Duration::from_millis(100)), 1),
+            coalesce_delay(focused, None, 1, false),
             INTERACTIVE_COALESCE
         );
         assert_eq!(
-            coalesce_delay(focused, Some(Duration::from_millis(10)), 1),
+            coalesce_delay(focused, Some(Duration::from_millis(100)), 1, false),
+            INTERACTIVE_COALESCE
+        );
+        assert_eq!(
+            coalesce_delay(focused, Some(Duration::from_millis(10)), 1, false),
             SUSTAINED_COALESCE
         );
         assert_eq!(
-            coalesce_delay(focused, Some(SUSTAINED_WINDOW), 1),
+            coalesce_delay(focused, Some(SUSTAINED_WINDOW), 1, false),
             SUSTAINED_COALESCE
         );
     }
 
     #[test]
     fn each_class_has_its_documented_deadline() {
-        let at = |class| coalesce_delay(class, None, 1);
+        let at = |class| coalesce_delay(class, None, 1, false);
         assert_eq!(at(PresentationClass::Focused), Duration::from_millis(4));
         assert_eq!(at(PresentationClass::Visible), Duration::from_millis(16));
         assert_eq!(at(PresentationClass::Hidden), Duration::from_millis(100));
@@ -113,7 +133,7 @@ mod tests {
         // Recent activity does not shorten a non-focused deadline.
         let recent = Some(Duration::from_millis(1));
         assert_eq!(
-            coalesce_delay(PresentationClass::Hidden, recent, 1),
+            coalesce_delay(PresentationClass::Hidden, recent, 1, false),
             HIDDEN_COALESCE
         );
     }
@@ -122,15 +142,36 @@ mod tests {
     fn a_large_queue_is_due_immediately_in_every_class() {
         for class in ALL {
             assert_eq!(
-                coalesce_delay(class, Some(Duration::ZERO), IMMEDIATE_BYTES),
+                coalesce_delay(class, Some(Duration::ZERO), IMMEDIATE_BYTES, false),
                 Duration::ZERO,
                 "{class:?}"
             );
             assert!(
-                coalesce_delay(class, None, IMMEDIATE_BYTES - 1) > Duration::ZERO,
+                coalesce_delay(class, None, IMMEDIATE_BYTES - 1, false) > Duration::ZERO,
                 "{class:?}"
             );
         }
+    }
+
+    #[test]
+    fn output_answering_input_is_due_at_once_in_visible_terminals() {
+        // Right after a send, which would otherwise be sustained output.
+        let recent = Some(Duration::from_millis(1));
+        for class in [PresentationClass::Focused, PresentationClass::Visible] {
+            assert_eq!(
+                coalesce_delay(class, recent, 1, true),
+                Duration::ZERO,
+                "{class:?}"
+            );
+        }
+        assert_eq!(
+            coalesce_delay(PresentationClass::Hidden, recent, 1, true),
+            HIDDEN_COALESCE
+        );
+        assert_eq!(
+            coalesce_delay(PresentationClass::Occluded, recent, 1, true),
+            OCCLUDED_COALESCE
+        );
     }
 
     #[test]
