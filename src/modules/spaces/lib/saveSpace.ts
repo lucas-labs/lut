@@ -4,13 +4,27 @@ import { canSaveSpaces, saveState } from './store';
 import { spaceWrites } from './useSpacePersistence';
 import { useSpaces } from './useSpaces';
 
+let saving: Promise<boolean> | null = null;
+
 /**
  * Saves the ephemeral Space as a common Space (E16-16), with its name, colour, root, Tools follow and tabs. Everything
  * is written now, not at the next debounced save, so quitting or restarting right after keeps it. Its tabs go first:
  * until the list names the Space, they are data nothing reads. When a write fails the Space stays ephemeral, so it can
- * be saved again: false, with an error shown.
+ * be saved again: false, with an error shown. A Save asked for while one is running gets its result.
  */
-export async function saveEphemeralSpace(id: string): Promise<boolean> {
+export function saveEphemeralSpace(id: string): Promise<boolean> {
+  saving ??= save(id).finally(() => {
+    saving = null;
+  });
+  return saving;
+}
+
+/** Done once the Save running now is, at once when none is: what lut closes with is then written. */
+export async function waitForSpaceSave(): Promise<void> {
+  await saving;
+}
+
+async function save(id: string): Promise<boolean> {
   const { spaces, activeId: activeSpaceId } = useSpaces.getState();
   const space = spaces.find((s) => s.id === id);
   if (!space?.ephemeral) return true;

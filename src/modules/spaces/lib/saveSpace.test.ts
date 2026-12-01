@@ -21,7 +21,7 @@ const store = vi.hoisted(() => ({
 }));
 vi.mock('./store', () => ({ ...store, newSpaceId: () => 'sp-new' }));
 
-const { saveEphemeralSpace } = await import('./saveSpace');
+const { saveEphemeralSpace, waitForSpaceSave } = await import('./saveSpace');
 const { useSpaces } = await import('./useSpaces');
 
 let next = 100;
@@ -105,6 +105,33 @@ it('keeps the mark and writes nothing when lut saves no Spaces this session', as
   await expect(saveEphemeralSpace('eph')).resolves.toBe(false);
   expect(mark()).toEqual({ name: 'Scratch' });
   expect(order).toEqual([]);
+});
+
+it('gives a Save asked for while one runs its result, and lets a wait end with it', async () => {
+  let release = () => {};
+  store.saveSpacesList.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        release = () => {
+          order.push('list');
+          resolve();
+        };
+      }),
+  );
+  const first = saveEphemeralSpace('eph');
+  const second = saveEphemeralSpace('eph');
+  let waited = false;
+  const wait = waitForSpaceSave().then(() => {
+    waited = true;
+  });
+  await vi.waitFor(() => expect(store.saveSpacesList).toHaveBeenCalled());
+  expect(waited).toBe(false);
+  release();
+  await expect(first).resolves.toBe(true);
+  await expect(second).resolves.toBe(true);
+  await wait;
+  expect(waited).toBe(true);
+  expect(order).toEqual(['tabs:eph', 'list', 'active', 'flush']);
 });
 
 it('does nothing for a Space that is already saved', async () => {

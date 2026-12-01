@@ -1,4 +1,9 @@
-import { renamedEphemeralSpace, saveEphemeralSpace, useSpaces } from '@/modules/spaces';
+import {
+  renamedEphemeralSpace,
+  saveEphemeralSpace,
+  useSpaces,
+  waitForSpaceSave,
+} from '@/modules/spaces';
 import { create } from 'zustand';
 
 export type EphemeralSpaceAnswer = 'save' | 'discard' | 'cancel';
@@ -21,7 +26,7 @@ export function answerEphemeralSpace(choice: EphemeralSpaceAnswer): void {
 /**
  * Before lut closes or restarts (E16-16): a renamed ephemeral Space would be lost, so lut asks to save it first. True
  * when lut may go on: nothing to ask, saved, or not wanted; false to stay open. A request made while the question is
- * open gets the same answer.
+ * open gets the same answer. A Save still running is waited for: it has dropped the mark, and may fail and put it back.
  */
 export function confirmEphemeralSpace(): Promise<boolean> {
   asking ??= ask().finally(() => {
@@ -31,6 +36,7 @@ export function confirmEphemeralSpace(): Promise<boolean> {
 }
 
 async function ask(): Promise<boolean> {
+  await waitForSpaceSave();
   const space = renamedEphemeralSpace(useSpaces.getState().spaces);
   if (!space) return true;
   const choice = await new Promise<EphemeralSpaceAnswer>((resolve) => {

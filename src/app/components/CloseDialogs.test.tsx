@@ -7,6 +7,7 @@ const harness = vi.hoisted(() => ({
   actionFirst: true,
   optOut: vi.fn(() => Promise.resolve()),
   saveSpace: vi.fn(async (_id: string) => true),
+  waitSave: vi.fn(async () => {}),
 }));
 
 vi.mock('@/modules/settings/store', async (original) => ({
@@ -23,6 +24,7 @@ vi.mock('@/modules/platform', async (original) => ({
 vi.mock('@/modules/spaces', async (original) => ({
   ...(await original<typeof import('@/modules/spaces')>()),
   saveEphemeralSpace: harness.saveSpace,
+  waitForSpaceSave: harness.waitSave,
 }));
 
 const { CloseDialogs } = await import('./CloseDialogs');
@@ -136,6 +138,27 @@ describe('the renamed ephemeral Space question (E16-16)', () => {
     await act(async () => button("Don't save").click());
     await expect(first).resolves.toBe(true);
     await expect(second).resolves.toBe(true);
+  });
+
+  it('waits for a Save still running before it looks', async () => {
+    hydrate('App');
+    let done = () => {};
+    harness.waitSave.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        done = resolve;
+      }),
+    );
+    render({});
+    let asked!: Promise<boolean>;
+    await act(async () => {
+      asked = confirmEphemeralSpace();
+    });
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    // The Save ended with the Space saved: nothing is left to ask.
+    useSpaces.getState().hydrate([{ ...base, id: 'eph', name: 'App' }], 'eph');
+    await act(async () => done());
+    await expect(asked).resolves.toBe(true);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
 
   it('asks nothing while the ephemeral Space keeps its name', async () => {
