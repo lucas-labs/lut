@@ -5657,16 +5657,19 @@ scope: ui
 size: M
 ```
 
-**Goal:** Notification routing honours per-kind settings (attention, response-done, error, terminal bell) for native notification and sound, with redacted bodies by default.
+**Goal:** Notification routing honours per-kind settings (attention, response-done, error, terminal bell) for native notification and sound, each kind with its own sound, with redacted bodies by default.
 
 **Acceptance criteria:**
 
 - [ ] The settings model replaces the two booleans (`agentNotifications`, `agentNotificationSound`) with per-kind entries; old values mapped on load.
+- [ ] Each kind plays its own sound: a default shipped with lut for each kind (today's `public/notification.mp3` for attention), or an audio file the user chose for that kind (formats that play on Windows, macOS and Linux, such as mp3 and wav). A chosen file that is missing or cannot be decoded plays the kind's default.
 - [ ] No notification per tool call or token; only relevant transitions notify (9.6:7); configurable frequency limit.
 - [ ] Bodies omit prompts, paths and commands unless the privacy opt-in (E19-05) is on.
-- [ ] Route/delivery tests extended for every kind.
+- [ ] Route/delivery tests extended for every kind, including the sound each kind plays and the fallback to its default.
 
 **Verification:** `pnpm test`, `pnpm check-types`.
+
+**Notes:** the default sounds for response-done, error and terminal bell are chosen with the user before this ships.
 
 ### E20-03 — Bounded local event history with an explicit retention policy
 
@@ -5773,9 +5776,9 @@ size: S
 **Acceptance criteria:**
 
 - [ ] Every preference of E20-02 and the privacy opt-in of E19-05 is editable and persisted.
-- [ ] Sound uses `public/notification.mp3` (decision 21b).
+- [ ] Per kind, the sound setting shows the current sound (the default, or the chosen file's name), a button to play it, one to choose an audio file with the system file dialog, and one to go back to the default (E20-02, decision 21b).
 
-**Verification:** `pnpm test`; manual: toggling a kind changes delivery immediately.
+**Verification:** `pnpm test`; manual: toggling a kind changes delivery immediately; choosing a `.wav` for one kind plays it when that kind notifies.
 
 ### E20-08 — Hooks manager backend: documented events only, plan/apply as the only write path
 
@@ -5844,28 +5847,30 @@ size: M
 
 **Verification:** `pnpm test`; manual: install then uninstall on a `~/.claude/settings.json` with third-party hooks (sandboxed HOME); file returns to its original bytes.
 
-### E20-11 — Remove silent hook installs from the agent launch flow and the notification bell
+### E20-11 — The notification bell shows each agent's plugin and installs or removes it
 
 ```yaml
 id: E20-11
-depends-on: [E20-10, E09-03]
+depends-on: [E20-15, E09-03]
 refs: [AGT-007, 9.2, .docs/plan/analysis/proposal.md, .docs/plan/analysis/agents.md]
 covers: [AGT-007]
 type: task
 scope: ui
-size: S
+size: M
 ```
 
-**Goal:** No code path installs hooks without preview and consent (IR-16, AGT-007). Today launching an agent from the new-tab launcher calls `invoke("agent_enable_hooks")` silently (`App.tsx:636`, moved to `useAgentLaunch` by E09-03), and so does the notification bell (`NotificationBell.tsx:218`).
+**Goal:** No code path installs hooks without the user asking (IR-16, AGT-007). Today launching an agent from the new-tab launcher calls `invoke("agent_enable_hooks")` silently (`useAgentLaunch`), and the notification bell (`NotificationBell.tsx`) shows whether hooks are installed and installs them. With E20-15 lut no longer writes them: the bell shows each agent's plugin state, and installs or removes the plugin by running the agent's own command in a new tab.
 
 **Acceptance criteria:**
 
-- [ ] The agent launch flow and the notification bell never call `agent_enable_hooks` (or any apply command) directly.
-- [ ] When hooks for the launched agent are missing, the agent still starts, and the user is offered the E20-10 preview -> consent -> apply flow (dismissable; dismissing leaves the agent in the degraded "no hooks" state of E19-09).
-- [ ] `agent_enable_hooks` is removed if it has no remaining caller, or reduced to the E20-08 plan/apply path.
-- [ ] Test: launching an agent with missing hooks writes no file (mocked `invoke` asserts no apply call).
+- [ ] The agent launch flow and the notification bell never write agent files and never call `agent_enable_hooks`.
+- [ ] The bell lists each supported agent installed on the machine with its plugin state from E20-15: installed, outdated or not installed.
+- [ ] Install (or Update) opens a new tab in the active Space that runs the agent's install command from E20-15, so the user sees its output and answers its own trust prompts; Remove runs its remove command the same way. The state refreshes when that command ends.
+- [ ] An agent without an install command shows the snippet to paste and a link to its docs (E20-15).
+- [ ] Launching an agent without the plugin still starts it, in the degraded "no hooks" state of E19-09, and the bell offers Install.
+- [ ] Tests: launching an agent writes no file (mocked `invoke` asserts no write call); the bell's states; the command each action runs per agent.
 
-**Verification:** `pnpm test`; manual in a sandboxed HOME: launch Claude from the launcher with no hooks installed → `~/.claude/settings.json` unchanged until consent.
+**Verification:** `pnpm test`; manual on Windows: install Claude Code's plugin from the bell, run Claude in a lut pane (events arrive), then remove it from the bell.
 
 ### E20-13 — Space panel of active agent sessions
 
@@ -5888,7 +5893,7 @@ size: S
 
 **Verification:** `pnpm test`; manual with two agents in one space.
 
-### E20-15 — Ship agent hooks as plugins the user installs by hand
+### E20-15 — Ship agent hooks as plugins installed with the agent's own commands
 
 ```yaml
 id: E20-15
@@ -5901,7 +5906,7 @@ size: L
 size-exception: the plugins are declarative manifests and hook files; the rest deletes the write path
 ```
 
-**Goal:** lut never writes, edits or deletes files of other programs (`~/.claude`, `~/.codex`, `~/.gemini`, `~/.pi`). Its hooks ship as plugins (Claude Code plugin, Codex plugin, Gemini CLI extension, Pi package, or whatever each agent documents) kept in this repository; the user installs and removes them by hand with the agent's own commands.
+**Goal:** lut never writes, edits or deletes files of other programs (`~/.claude`, `~/.codex`, `~/.gemini`, `~/.pi`). Its hooks ship as plugins (Claude Code plugin, Codex plugin, Gemini CLI extension, Pi package, or whatever each agent documents) kept in this repository; they are installed and removed with the agent's own commands, typed by the user or run by lut in a new tab from the notification bell (E20-11).
 
 **Acceptance criteria:**
 
@@ -5909,7 +5914,8 @@ size-exception: the plugins are declarative manifests and hook files; the rest d
 - [ ] The hook commands keep today's contract: run `lut-cli` through `LUT_CLI` inside lut panes and print `{}` outside lut, so an installed plugin is inert outside lut and after lut is uninstalled. One hook file works on Windows, macOS and Linux.
 - [ ] Agents without a documented plugin/extension mechanism get a documented snippet the user pastes by hand.
 - [ ] lut's write path is removed: `agent_enable_hooks`, `agent_disable_hooks`, `agent_hooks_plan`, `agent_hooks_apply`, the Pi extension writer and their callers (new-tab launcher, notification bell). Nothing in lut opens agent config files for writing; a test or grep in CI guards it.
-- [ ] lut learns that a plugin is installed from the events it sends (e.g. `SessionStart` carries the plugin version), not by reading agent configs; with no events, the agent runs in the degraded "no hooks" state of E19-09 and lut shows where the install instructions are.
+- [ ] lut tells, per agent, whether its plugin is installed, outdated or missing, reading only: the agent's own plugin list (its list command, or the records it keeps of installed plugins) and the events the plugin sends (`SessionStart` carries the plugin version). Without the plugin, the agent runs in the degraded "no hooks" state of E19-09.
+- [ ] Per agent, the command that installs lut's plugin and the one that removes it, for E20-11 to run.
 - [ ] User docs per agent: install, update, remove, the agent's own trust/approval step (e.g. Codex `/hooks`), and how to remove lut groups written by earlier lut builds.
 - [ ] `proposal.md` AGT-007 and the issues built on the write path (E20-08, E20-09, E20-10, E20-11) are updated to this model.
 
