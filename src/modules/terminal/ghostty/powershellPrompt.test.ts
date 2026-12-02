@@ -12,7 +12,7 @@ const integration = fileURLToPath(
 
 const ESC = '\x1b';
 const ST = `${ESC}\\`;
-const START = `${ESC}]133;D;0${ST}${ESC}]133;A${ST}`;
+const START = `${ESC}]133;D;0${ST}${ESC}]133;A;redraw=0${ST}`;
 const END = `${ESC}]133;B${ST}`;
 
 /** Runs the integration over `userPrompt` and writes what the host would show: side output, then the returned text. */

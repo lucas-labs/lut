@@ -50,6 +50,26 @@ describe('prompt visibility while resizing (real Ghostty core)', () => {
     }
   });
 
+  it('keeps a prompt marked redraw=0 (PowerShell) when the model resizes', () => {
+    const model = new AdaptedGhosttyTerminalModel(core, {
+      backend: 'ghostty-webgpu',
+      cols: 60,
+      rows: 10,
+    });
+    const write = (text: string) => model.write(encoder.encode(text));
+    try {
+      // What lut's profile.ps1 prints: PowerShell never prints its prompt again on a resize.
+      write('build output\r\n\x1b]133;A;redraw=0\x1b\\user feat/x:\r\n$ \x1b]133;B\x1b\\');
+
+      model.resize(50, 10);
+
+      expect(model.readText(10)).toContain('user feat/x:');
+      expect(model.readText(10)).toContain('$');
+    } finally {
+      model.dispose();
+    }
+  });
+
   it("model resize, then PTY resize, then the shell's redraw restores the prompt", () => {
     const { model, write, screen } = terminalAtPrompt();
     try {
