@@ -32,6 +32,20 @@ describe('CursorHideGrace', () => {
     grace.dispose();
   });
 
+  it('still asks for the hiding frame when a read ends the grace before its timer runs', () => {
+    const expire = vi.fn();
+    let clock = 0;
+    const grace = new CursorHideGrace(expire, () => clock);
+    grace.visible(at(0, 0, true));
+    expect(grace.visible(at(0, 0, false))).toBe(true);
+    clock = CURSOR_HIDE_GRACE_MS;
+    expect(grace.visible(at(0, 0, false))).toBe(false);
+    expect(expire).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(CURSOR_HIDE_GRACE_MS);
+    expect(expire).toHaveBeenCalledTimes(1);
+    grace.dispose();
+  });
+
   it('hides at once a cursor that moved while hidden or was never shown', () => {
     const expire = vi.fn();
     const grace = new CursorHideGrace(expire, () => Date.now());

@@ -47,8 +47,11 @@ export class CursorHideGrace {
       }, CURSOR_HIDE_GRACE_MS);
     }
     if (!this.expired && now - this.hiddenSince < CURSOR_HIDE_GRACE_MS) return true;
+    // Ended by the clock before the timer ran: whoever asked may not draw, so still ask for the frame that hides it.
+    const pending = this.timer !== null;
     this.shown = null;
     this.end();
+    if (pending) this.expire();
     return false;
   }
 
