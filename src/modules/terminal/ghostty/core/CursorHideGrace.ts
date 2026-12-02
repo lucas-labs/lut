@@ -55,9 +55,17 @@ export class CursorHideGrace {
     return false;
   }
 
-  dispose(): void {
+  /**
+   * Forgets where the cursor was shown. Called when the model releases its presentation (a hidden tab): a cursor
+   * hidden meanwhile was never on screen, so it gets no grace when the tab comes back.
+   */
+  reset(): void {
     this.shown = null;
     this.end();
+  }
+
+  dispose(): void {
+    this.reset();
   }
 
   private end(): void {

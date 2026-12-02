@@ -234,6 +234,7 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
   releasePresentationResources(): void {
     this.assertLive();
     if (this.presentationResourcesReleased) return;
+    this.cursorHideGrace.reset();
     this.renderState = null;
     this.gpuState = null;
     this.directCellReader.clear();

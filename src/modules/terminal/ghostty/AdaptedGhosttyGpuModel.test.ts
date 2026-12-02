@@ -401,6 +401,19 @@ describe.each(['ghostty-vt', 'ghostty-vt-scalar'])(
       }
     });
 
+    it('gives no grace to a cursor hidden while the presentation was released', () => {
+      const { model, write } = create();
+      try {
+        write('$ ');
+        expect(model.cursor().visible).toBe(true);
+        model.releasePresentationResources();
+        write('[?25l');
+        expect(model.cursor().visible).toBe(false);
+      } finally {
+        model.dispose();
+      }
+    });
+
     it('survives WASM memory growth between update and frame', () => {
       const { model, write, reader, frame: consume } = create(40, 6);
       try {
