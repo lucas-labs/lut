@@ -91,7 +91,9 @@ function global:prompt {
     # 133;A starts a fresh line when the cursor is not at column 0, so D, A and
     # the cwd are written before the user's prompt runs: a prompt that prints
     # itself (Write-Host, e.g. pshazz) would otherwise be followed by a newline.
-    try { [Console]::Write("$esc]133;D;$lec$esc\$esc]133;A$esc\$osc7") } catch {}
+    # redraw=0: PowerShell does not print its prompt again when the window is
+    # resized, so the terminal must keep it instead of clearing it for a redraw.
+    try { [Console]::Write("$esc]133;D;$lec$esc\$esc]133;A;redraw=0$esc\$osc7") } catch {}
 
     $original = if (Test-Path Function:__lut_user_prompt) {
         try { & __lut_user_prompt } catch { "PS $((Get-Location).Path)> " }
