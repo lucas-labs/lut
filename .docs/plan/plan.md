@@ -7573,11 +7573,45 @@ working. Only a window that cannot be seen pauses them.
 **Verification:** `pnpm test`; manual: run an agent in a tab, focus a window on another monitor and watch the
 spinner; minimize lut and bring it back.
 
+### E26-20 — The taskbar and dock menu open a new tab with a profile
+
+```yaml
+id: E26-20
+depends-on: [E26-16]
+refs: [.docs/plan/analysis/decisions.md]
+covers: [backend-core/ipc-profile]
+type: task
+scope: be
+size: M
+```
+
+**Goal:** right-clicking lut in the Windows taskbar shows only the system entries. Windows Terminal lists its profiles
+there ("Tasks"), each opening a new terminal with that profile. lut lists its profiles the same way, in the Windows
+taskbar's jump list, the macOS Dock menu and the Linux launcher's actions.
+
+**Acceptance criteria:**
+
+- [ ] The menu lists the profiles shown in the new tab menu, in the same order, with their names and icons.
+- [ ] Choosing one opens a new tab with that profile in the running lut, through the same request as
+      `lut new-tab -p <profile>` (E26-16); with no lut running, it starts lut with that tab.
+- [ ] Adding, renaming, reordering, hiding or removing a profile updates the menu; the list is also written at
+      start, so it is right after an update or a profile change made while lut was closed.
+- [ ] Windows: a jump list "Tasks" category. macOS: the Dock menu. Linux: the desktop entry's actions, written as a
+      per-user desktop file that lut keeps up to date. Uninstalling removes what lut wrote.
+- [ ] Tests: the list built from the profiles (order, hidden ones left out, icons) and the command each entry runs.
+
+**Verification:** `cargo test --locked --workspace` in `src-tauri` and `pnpm test`; manual on Windows: right-click
+lut in the taskbar, open a profile with lut running and with lut closed, then rename a profile and check the menu.
+
+**Notes:**
+- A Windows jump list entry needs an icon file: profile icons are rendered to `.ico` files in lut's cache.
+- Reference: Windows Terminal's jump list ("Tasks" with each profile).
+
 ### E26-03 — Close-out: accessory improvements
 
 ```yaml
 id: E26-03
-depends-on: [E26-01, E26-02, E26-04, E26-05, E26-06, E26-07, E26-08, E26-09, E26-10, E26-11, E26-12, E26-13, E26-14, E26-15, E26-16, E26-17, E26-18, E26-19]
+depends-on: [E26-01, E26-02, E26-04, E26-05, E26-06, E26-07, E26-08, E26-09, E26-10, E26-11, E26-12, E26-13, E26-14, E26-15, E26-16, E26-17, E26-18, E26-19, E26-20]
 refs: [.docs/plan/README.md]
 covers: []
 type: closeout
