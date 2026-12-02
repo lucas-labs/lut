@@ -7465,10 +7465,9 @@ does not put anything on the PATH.
       so the same function works on all three. Uninstalling removes it; an update keeps it.
 - [ ] Outside lut, `lut` reaches the running lut (starting it when none runs) and, inside lut, keeps today's
       commands (`lut ping` and the rest): one command with one set of subcommands everywhere.
-- [ ] It opens, in the current window or a new one:
-      - a new tab;
-      - a split of the active pane, vertical or horizontal, with its size as a fraction;
-      - each with a profile, a start directory and a command line to run (everything after `--`).
+- [ ] It opens, in the current window or a new one, a new tab or a split of the active pane (vertical or horizontal,
+      with its size as a fraction), each with a profile, a start directory and a command line to run (everything
+      after `--`).
 - [ ] Several actions can be chained in one call (`wt`'s `;`), so a split can be followed by moving the new pane.
 - [ ] `lut .` keeps its meaning (decision 33: the ephemeral Space with that folder as root), from any terminal.
 - [ ] Errors (no such profile, unknown option, lut not reachable) are printed and exit non-zero.
@@ -7480,6 +7479,7 @@ Terminal and from VS Code's terminal, `lut new-tab -p <profile> -d .`, a vertica
 followed by moving the pane, and `lut .`; uninstall and check the PATH.
 
 **Notes:**
+
 - Reference: Windows Terminal's command line (`wt new-tab`, `wt split-pane`, chained with `;`), which users wrap in
   shell functions to open tabs and splits from anywhere.
 - The command names and flags are designed with the user before implementing: follow `wt`'s where they fit, without
@@ -7544,6 +7544,7 @@ opening it in VS Code.
 without `code` on the PATH.
 
 **Notes:**
+
 - The explorer's context menu already reveals items through `@tauri-apps/plugin-opener` (`revealItemInDir`).
 
 ### E26-19 — Animations keep running in a visible window without focus
@@ -7604,6 +7605,7 @@ taskbar's jump list, the macOS Dock menu and the Linux launcher's actions.
 lut in the taskbar, open a profile with lut running and with lut closed, then rename a profile and check the menu.
 
 **Notes:**
+
 - A Windows jump list entry needs an icon file: profile icons are rendered to `.ico` files in lut's cache.
 - Reference: Windows Terminal's jump list ("Tasks" with each profile).
 
