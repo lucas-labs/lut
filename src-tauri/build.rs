@@ -19,9 +19,14 @@ fn skip_conpty_outside_release() {
     let mut config = std::env::var("TAURI_CONFIG")
         .map(|value| serde_json::from_str(&value).expect("parse TAURI_CONFIG"))
         .unwrap_or_else(|_| serde_json::json!({}));
-    // A null removes the key: TAURI_CONFIG is merged into the config files as a JSON merge patch.
+    // A null removes the key: TAURI_CONFIG is merged into the config files as a JSON merge patch. A list of resources
+    // passed there replaces the config's map instead, so it is left as given.
+    let resources = &mut config["bundle"]["resources"];
+    if !(resources.is_null() || resources.is_object()) {
+        return;
+    }
     for file in ["vendor/conpty/conpty.dll", "vendor/conpty/OpenConsole.exe"] {
-        config["bundle"]["resources"][file] = serde_json::Value::Null;
+        resources[file] = serde_json::Value::Null;
     }
     std::env::set_var(
         "TAURI_CONFIG",

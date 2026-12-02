@@ -10,16 +10,31 @@ if (process.platform !== 'win32') process.exit(0);
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const vendor = join(root, 'src-tauri', 'vendor', 'conpty');
-const target = join(root, 'src-tauri', 'target', 'debug');
+const targetDir = process.env.CARGO_TARGET_DIR
+  ? resolve(root, 'src-tauri', process.env.CARGO_TARGET_DIR)
+  : join(root, 'src-tauri', 'target');
+// `tauri dev --target <triple>` builds into target/<triple>/debug; Tauri names the triple for its before-commands.
+const triple = process.env.TAURI_ENV_TARGET_TRIPLE;
+const outputs = [join(targetDir, 'debug')];
+if (triple && existsSync(join(targetDir, triple, 'debug')))
+  outputs.push(join(targetDir, triple, 'debug'));
 
-mkdirSync(target, { recursive: true });
-for (const file of ['conpty.dll', 'OpenConsole.exe']) {
-  const from = join(vendor, file);
-  const to = join(target, file);
-  if (existsSync(to) && readFileSync(to).equals(readFileSync(from))) continue;
-  try {
-    copyFileSync(from, to);
-  } catch (error) {
-    process.stderr.write(`Could not copy ${file} next to the dev executable: ${error.message}\n`);
+let failed = false;
+for (const output of outputs) {
+  mkdirSync(output, { recursive: true });
+  for (const file of ['conpty.dll', 'OpenConsole.exe']) {
+    const from = join(vendor, file);
+    const to = join(output, file);
+    if (existsSync(to) && readFileSync(to).equals(readFileSync(from))) continue;
+    try {
+      copyFileSync(from, to);
+    } catch (error) {
+      process.stderr.write(
+        `Could not copy ${file} next to the dev executable (${to}): ${error.message}\n` +
+          'Close the lut dev window (and any OpenConsole.exe it left running), then start it again.\n',
+      );
+      failed = true;
+    }
   }
 }
+if (failed) process.exit(1);
