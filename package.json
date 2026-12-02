@@ -17,6 +17,7 @@
     "icons": "node scripts/icons.mjs",
     "dev": "vite",
     "dev:inspect": "INSPECT=true vite",
+    "dev:conpty": "node scripts/dev-conpty.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
