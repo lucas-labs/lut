@@ -20,6 +20,7 @@ import type {
   KeyEvent,
 } from '@lut/ghostty-core/protocol';
 import { CellFlags } from '@lut/ghostty-core/protocol';
+import { CursorHideGrace } from './core/CursorHideGrace';
 import { CELL_STRIDE, type Rgb, type TerminalCellReader } from './core/packedCells';
 import { PromptPresentationGate } from './core/PromptPresentationGate';
 import { ResizePromptHold } from './core/ResizePromptHold';
@@ -118,6 +119,7 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
   private readonly promptPresentation: PromptPresentationGate;
   private readonly resizePromptHold: ResizePromptHold;
   private readonly synchronizedOutputPresentation: SynchronizedOutputPresentationGate;
+  private readonly cursorHideGrace: CursorHideGrace;
   private colsValue: number;
   private rowsValue: number;
   private scrollbackLines: number;
@@ -149,6 +151,11 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     this.synchronizedOutputPresentation = new SynchronizedOutputPresentationGate(() =>
       this.notifyDamage(),
     );
+    this.cursorHideGrace = new CursorHideGrace(() => {
+      if (this.disposed) return;
+      this.pendingDamage = FULL_DAMAGE;
+      this.notifyDamage();
+    });
     try {
       this.applyConfig(options.config);
     } catch (error) {
@@ -445,7 +452,11 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     return {
       x: cursor.column,
       y: cursor.row,
-      visible: cursor.visible,
+      visible: this.cursorHideGrace.visible({
+        x: cursor.column,
+        y: cursor.row,
+        visible: cursor.visible,
+      }),
       blinking: cursor.blinking,
       style: cursor.style,
     };
@@ -767,6 +778,7 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     this.promptPresentation.dispose();
     this.resizePromptHold.dispose();
     this.synchronizedOutputPresentation.dispose();
+    this.cursorHideGrace.dispose();
     const callback = this.onDispose;
     this.onDispose = null;
     try {
