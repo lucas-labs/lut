@@ -1,6 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
-export const FOCUSED_TERMINAL_FRAME_INTERVAL_MS = 1_000 / 60;
+/** The focused pane presents on the next display refresh, whatever the monitor's rate. */
+export const FOCUSED_TERMINAL_FRAME_INTERVAL_MS = 0;
 export const BACKGROUND_TERMINAL_FRAME_INTERVAL_MS = 1_000 / 30;
 export const UNFOCUSED_WINDOW_FRAME_INTERVAL_MS = 1_000 / 15;
 

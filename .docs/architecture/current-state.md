@@ -186,28 +186,28 @@ for `app/hooks/useAppCloseGuard.ts`, `onWindowResized` for `components/WindowCon
 
 ### Rust modules (`src-tauri/src/modules/`)
 
-| Module                   | Role                                                                                                                                                | Files | Lines  |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------ |
-| `git/`                   | Git CLI wrapper for the panel, history and watcher.                                                                                                 | 14    | 5 731  |
-| `pty/`                   | PTY sessions (portable-pty, ConPTY on Windows), output hub and `lut-pty` transport, shell launch and integration scripts, agent detection from OSC. | 16    | 10 905 |
-| `fs/`                    | File tree, read/write, mutations, copy, clipboard paths, watcher, search index, grep, assets, read policy.                                          | 17    | 7 964  |
-| `control.rs`             | Loopback TCP control server for the CLI: descriptor, per-pane tokens, request routing.                                                              | 1     | 1 533  |
-| `agent_events.rs`        | Server side of `lut hook`: validation, normalization, rate limit, decision broker, events to the frontend.                                          | 1     | 1 388  |
-| `agent.rs`               | Agent hook installer (Claude, Codex, Gemini, Pi): plan/apply/status.                                                                                | 1     | 1 358  |
-| `workspace.rs`           | Workspace registry (authorized roots), launch cwd, WSL distros and homes.                                                                           | 1     | 1 300  |
-| `host_paths.rs`          | Host paths (one spelling, Linux ↔ host for WSL) and tool runtimes (ADR-009).                                                                        | 1     | 297    |
-| `profiles/`              | Terminal profiles: model, validation, store, shell detection and launch specs.                                                                      | 8     | 2 097  |
-| `lsp/`                   | Language-server processes and JSON-RPC framing.                                                                                                     | 4     | 1 070  |
-| `agent_json.rs`          | Format-preserving edits of agents' JSON settings files.                                                                                             | 1     | 910    |
-| `shell/`                 | One-shot non-PTY commands (the editor's external formatters).                                                                                       | 1     | 210    |
-| `spaces.rs`              | Checks the Spaces store file before the store plugin opens it, moves an unusable one aside and keeps copies.                                        | 1     | 138    |
-| `bench.rs`               | App benchmark support (feature `bench`).                                                                                                            | 1     | 779    |
-| `proc/`                  | Child-output capture, Windows Job Objects, RSS, `hide_console`.                                                                                     | 4     | 525    |
-| `vibrancy.rs`            | Window backdrop (Mica, NSVisualEffectView).                                                                                                         | 1     | 320    |
-| `fonts.rs`               | Installed font files for the terminal's hinted glyph rasterizer.                                                                                    | 1     | 183    |
-| `window_presentation.rs` | Live-resize and occlusion state for the renderers.                                                                                                  | 1     | 287    |
-| `runtime.rs`             | The async runtime behind commands.                                                                                                                  | 1     | 124    |
-| `app_menu.rs`            | macOS menu with a guarded Quit.                                                                                                                     | 1     | 83     |
+| Module                   | Role                                                                                                                                                                     | Files | Lines  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- | ------ |
+| `git/`                   | Git CLI wrapper for the panel, history and watcher.                                                                                                                      | 14    | 5 731  |
+| `pty/`                   | PTY sessions (portable-pty; on Windows the bundled ConPTY, ADR-010), output hub and `lut-pty` transport, shell launch and integration scripts, agent detection from OSC. | 16    | 10 905 |
+| `fs/`                    | File tree, read/write, mutations, copy, clipboard paths, watcher, search index, grep, assets, read policy.                                                               | 17    | 7 964  |
+| `control.rs`             | Loopback TCP control server for the CLI: descriptor, per-pane tokens, request routing.                                                                                   | 1     | 1 533  |
+| `agent_events.rs`        | Server side of `lut hook`: validation, normalization, rate limit, decision broker, events to the frontend.                                                               | 1     | 1 388  |
+| `agent.rs`               | Agent hook installer (Claude, Codex, Gemini, Pi): plan/apply/status.                                                                                                     | 1     | 1 358  |
+| `workspace.rs`           | Workspace registry (authorized roots), launch cwd, WSL distros and homes.                                                                                                | 1     | 1 300  |
+| `host_paths.rs`          | Host paths (one spelling, Linux ↔ host for WSL) and tool runtimes (ADR-009).                                                                                             | 1     | 297    |
+| `profiles/`              | Terminal profiles: model, validation, store, shell detection and launch specs.                                                                                           | 8     | 2 097  |
+| `lsp/`                   | Language-server processes and JSON-RPC framing.                                                                                                                          | 4     | 1 070  |
+| `agent_json.rs`          | Format-preserving edits of agents' JSON settings files.                                                                                                                  | 1     | 910    |
+| `shell/`                 | One-shot non-PTY commands (the editor's external formatters).                                                                                                            | 1     | 210    |
+| `spaces.rs`              | Checks the Spaces store file before the store plugin opens it, moves an unusable one aside and keeps copies.                                                             | 1     | 138    |
+| `bench.rs`               | App benchmark support (feature `bench`).                                                                                                                                 | 1     | 779    |
+| `proc/`                  | Child-output capture, Windows Job Objects, RSS, `hide_console`.                                                                                                          | 4     | 525    |
+| `vibrancy.rs`            | Window backdrop (Mica, NSVisualEffectView).                                                                                                                              | 1     | 320    |
+| `fonts.rs`               | Installed font files for the terminal's hinted glyph rasterizer.                                                                                                         | 1     | 183    |
+| `window_presentation.rs` | Live-resize and occlusion state for the renderers.                                                                                                                       | 1     | 287    |
+| `runtime.rs`             | The async runtime behind commands.                                                                                                                                       | 1     | 124    |
+| `app_menu.rs`            | macOS menu with a guarded Quit.                                                                                                                                          | 1     | 83     |
 
 ## IPC surface
 

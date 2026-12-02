@@ -143,6 +143,7 @@ impl Session {
     /// Queues `bytes` for the writer thread and resolves with the result of
     /// the actual pipe write, so callers still see real I/O errors in order.
     pub(super) async fn write(&self, bytes: Vec<u8>) -> Result<(), String> {
+        self.output.note_input(Instant::now());
         let (done, result) = oneshot::channel();
         self.input
             .send(InputMessage {

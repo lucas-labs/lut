@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { decodeGpuCell, GPU_CELL_BYTES, LutGhostty } from '@lut/ghostty-core/adapted';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { AdaptedGhosttyTerminalModel } from './AdaptedGhosttyTerminalModel';
+import { CURSOR_HIDE_GRACE_MS } from './core/CursorHideGrace';
 import { linkUriAt } from './core/ViewportLinkResolver';
 import type { GhosttyGpuFrame } from './GhosttyTerminalModel';
 
@@ -371,6 +372,43 @@ describe.each(['ghostty-vt', 'ghostty-vt-scalar'])(
         expect(after.glyphCount).toBe(2400);
         expect(after.newGlyphs).toHaveLength(2400);
         expect(reader.rowText(after, 0).codePointAt(0)).toBe(0xf0000 + 2400);
+      } finally {
+        model.dispose();
+      }
+    });
+
+    it('keeps drawing a cursor hidden in place until the grace ends', async () => {
+      const { model, write, frame } = create();
+      try {
+        const damage = vi.fn();
+        model.subscribeDamage(damage);
+        write('$ ');
+        expect(model.cursor()).toMatchObject({ x: 2, visible: true });
+        write('[?25l');
+        expect(model.cursor().visible).toBe(true);
+        write('a[?25h');
+        expect(model.cursor()).toMatchObject({ x: 3, visible: true });
+
+        write('[?25l');
+        expect(model.cursor().visible).toBe(true);
+        frame();
+        damage.mockClear();
+        await new Promise((resolve) => setTimeout(resolve, CURSOR_HIDE_GRACE_MS + 20));
+        expect(damage).toHaveBeenCalled();
+        expect(model.cursor().visible).toBe(false);
+      } finally {
+        model.dispose();
+      }
+    });
+
+    it('gives no grace to a cursor hidden while the presentation was released', () => {
+      const { model, write } = create();
+      try {
+        write('$ ');
+        expect(model.cursor().visible).toBe(true);
+        model.releasePresentationResources();
+        write('[?25l');
+        expect(model.cursor().visible).toBe(false);
       } finally {
         model.dispose();
       }

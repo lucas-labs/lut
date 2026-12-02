@@ -26,6 +26,8 @@ struct QueueState {
     pending_since: Option<Instant>,
     credit: OutputCredit,
     last_sent_at: Option<Instant>,
+    /// When the user last wrote to this PTY (keys, pastes).
+    last_input_at: Option<Instant>,
     reader_done: bool,
     reader_failed: bool,
     exit_ack_deadline: Option<(Instant, Duration)>,
@@ -71,6 +73,7 @@ pub(super) struct Summary {
     pub pending_len: usize,
     pub pending_since: Option<Instant>,
     pub last_sent_at: Option<Instant>,
+    pub last_input_at: Option<Instant>,
     pub room: usize,
     pub in_flight_bytes: usize,
     pub in_flight_chunks: usize,
@@ -139,6 +142,7 @@ impl OutputQueue {
                 pending_since: None,
                 credit: OutputCredit::default(),
                 last_sent_at: None,
+                last_input_at: None,
                 reader_done: false,
                 reader_failed: false,
                 exit_ack_deadline: None,
@@ -179,6 +183,7 @@ impl OutputQueue {
             pending_len: state.pending_len(),
             pending_since: state.pending_since,
             last_sent_at: state.last_sent_at,
+            last_input_at: state.last_input_at,
             room: state.credit.room(),
             in_flight_bytes: state.credit.in_flight_bytes(),
             in_flight_chunks: state.credit.in_flight_chunks(),
@@ -190,6 +195,11 @@ impl OutputQueue {
             exit_code: state.exit_code,
             finished: state.finished,
         }
+    }
+
+    /// The user wrote to the PTY: output that follows answers them.
+    pub fn note_input(&self, now: Instant) {
+        self.lock().last_input_at = Some(now);
     }
 
     /// Reader side. Blocks while the 2 MiB pending plus in-flight bound (and
@@ -454,6 +464,15 @@ mod tests {
         assert_eq!(take(&queue).unwrap().len(), MAX_IN_FLIGHT_BYTES);
         assert!(queue.push(&vec![0; MAX_IN_FLIGHT_BYTES]));
         queue
+    }
+
+    #[test]
+    fn the_summary_carries_the_last_input() {
+        let queue = OutputQueue::new(None);
+        assert_eq!(queue.summary().last_input_at, None);
+        let at = Instant::now();
+        queue.note_input(at);
+        assert_eq!(queue.summary().last_input_at, Some(at));
     }
 
     #[test]

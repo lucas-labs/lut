@@ -7,7 +7,7 @@ import {
 } from './renderScheduling';
 
 describe('terminalFrameIntervalMs', () => {
-  it('paces focused terminal work at no more than 60 frames per second', () => {
+  it('presents focused terminal work on every display refresh', () => {
     expect(terminalFrameIntervalMs(true, true)).toBe(FOCUSED_TERMINAL_FRAME_INTERVAL_MS);
   });
 

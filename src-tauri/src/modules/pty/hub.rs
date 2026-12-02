@@ -22,7 +22,7 @@ use super::gate::StreamTokens;
 use super::output::MAX_IN_FLIGHT_BYTES;
 #[cfg(test)]
 use super::presentation::IMMEDIATE_BYTES;
-use super::presentation::{coalesce_delay, PresentationClass, ALIGN_WINDOW};
+use super::presentation::{coalesce_delay, PresentationClass, ALIGN_WINDOW, INPUT_ECHO_WINDOW};
 use super::queue::{Deadline, OutputQueue, Summary};
 use super::wake::Wake;
 use super::wire::{Ack, ResponseBuilder, StreamRequest, MAX_FRAME_PAYLOAD};
@@ -557,7 +557,10 @@ fn due_at(class: PresentationClass, summary: &Summary, now: Instant) -> Option<I
     let gap = summary
         .last_sent_at
         .map(|sent| since.saturating_duration_since(sent));
-    Some(since + coalesce_delay(class, gap, summary.pending_len))
+    let answers_input = summary
+        .last_input_at
+        .is_some_and(|input| since.saturating_duration_since(input) <= INPUT_ECHO_WINDOW);
+    Some(since + coalesce_delay(class, gap, summary.pending_len, answers_input))
 }
 
 fn earliest(slot: &mut Option<Instant>, candidate: Instant) {
@@ -662,12 +665,45 @@ fn os_token() -> Result<u64, &'static str> {
     random_token(getrandom::fill)
 }
 
+/// While the next deadline is this close, the hub asks for precise wakeups.
+const PRECISE_WAKE_HORIZON: Duration = Duration::from_millis(100);
+
+/// Windows wakes timed waits on its system tick (~15.6 ms by default), so a
+/// 4 ms deadline lands at ~6-16 ms and a 16 ms one at ~31 ms. A 1 ms timer
+/// resolution is held only while a deadline is near and released when the hub
+/// idles. Timed waits are already precise on macOS and Linux.
+#[derive(Default)]
+struct PreciseWake {
+    on: bool,
+}
+
+impl PreciseWake {
+    fn want(&mut self, on: bool) {
+        if on == self.on {
+            return;
+        }
+        self.on = on;
+        #[cfg(windows)]
+        // SAFETY: plain calls with no pointers; every begin is paired with an
+        // end because `on` only flips.
+        unsafe {
+            use windows_sys::Win32::Media::{timeBeginPeriod, timeEndPeriod};
+            if on {
+                timeBeginPeriod(1);
+            } else {
+                timeEndPeriod(1);
+            }
+        }
+    }
+}
+
 fn run(shared: Arc<Shared>) {
     let mut core = HubCore::new(
         Box::new(os_token),
         shared.tokens.clone(),
         shared.stats.clone(),
     );
+    let mut precise = PreciseWake::default();
     loop {
         let commands =
             std::mem::take(&mut *shared.inbox.lock().unwrap_or_else(PoisonError::into_inner));
@@ -677,9 +713,9 @@ fn run(shared: Arc<Shared>) {
         }
         let next = core.step(Instant::now());
         HubStats::bump(&shared.stats.wakeups, 1);
-        shared
-            .wake
-            .wait(next.map(|deadline| deadline.saturating_duration_since(Instant::now())));
+        let timeout = next.map(|deadline| deadline.saturating_duration_since(Instant::now()));
+        precise.want(timeout.is_some_and(|timeout| timeout <= PRECISE_WAKE_HORIZON));
+        shared.wake.wait(timeout);
     }
 }
 
@@ -1830,6 +1866,34 @@ mod tests {
             }
             assert!(worst <= SUSTAINED_COALESCE, "gap {gap} ms: {worst:?}");
         }
+    }
+
+    #[test]
+    fn every_piece_of_a_keystroke_echo_is_sent_as_soon_as_it_arrives() {
+        let mut h = Harness::new();
+        let token = h.open();
+        let queue = h.register(1, PresentationClass::Focused);
+        h.attach(token, &[1]);
+        h.advance(ms(1000));
+        queue.note_input(h.now);
+        // PSReadLine first hides the cursor, then redraws the line with the key.
+        h.advance(ms(1));
+        h.push(&queue, b"[?25l");
+        h.step();
+        assert_eq!(h.frames(), vec![(1, "data@0+6".to_string())]);
+        h.poll(token, &[ack(1, 6)]);
+        h.advance(ms(12));
+        h.push(&queue, b"[93mb[?25h");
+        h.step();
+        assert_eq!(h.frames(), vec![(1, "data@6+12".to_string())]);
+        h.poll(token, &[ack(1, 18)]);
+        // Output long after the key is coalesced as before.
+        h.advance(INPUT_ECHO_WINDOW + ms(1));
+        h.push(&queue, b"tick");
+        h.step();
+        assert!(h.frames().is_empty());
+        h.advance(INTERACTIVE_COALESCE);
+        assert_eq!(h.frames(), vec![(1, "data@18+4".to_string())]);
     }
 
     #[test]
