@@ -7440,11 +7440,144 @@ compact rail, restart.
 
 **Notes:** the picker waits for the user's design.
 
+### E26-16 — Open lut tabs and panes from any terminal, as `wt.exe` does
+
+```yaml
+id: E26-16
+depends-on: [E16-16]
+refs: [.docs/plan/analysis/decisions.md]
+covers: [agents/cli-sidecar, agents/control-protocol]
+type: task
+scope: be
+size: L
+size-exception: the PATH entry and the tab and split actions are one command and only useful together.
+```
+
+**Goal:** `lut` is a command on the PATH outside lut too, and it opens tabs and panes in a running lut the way
+`wt.exe` does for Windows Terminal. A user can then write shell functions that open lut from another terminal, an
+editor's integrated terminal or a script: a new tab in this folder, a split with an agent, a pane with an editor
+running a command. Today `lut` exists only inside lut's panes (a shell function over `LUT_CLI`), and the installer
+does not put anything on the PATH.
+
+**Acceptance criteria:**
+
+- [ ] The installer puts `lut` on the user's PATH on Windows, and the macOS and Linux bundles offer the same command,
+      so the same function works on all three. Uninstalling removes it; an update keeps it.
+- [ ] Outside lut, `lut` reaches the running lut (starting it when none runs) and, inside lut, keeps today's
+      commands (`lut ping` and the rest): one command with one set of subcommands everywhere.
+- [ ] It opens, in the current window or a new one:
+      - a new tab;
+      - a split of the active pane, vertical or horizontal, with its size as a fraction;
+      - each with a profile, a start directory and a command line to run (everything after `--`).
+- [ ] Several actions can be chained in one call (`wt`'s `;`), so a split can be followed by moving the new pane.
+- [ ] `lut .` keeps its meaning (decision 33: the ephemeral Space with that folder as root), from any terminal.
+- [ ] Errors (no such profile, unknown option, lut not reachable) are printed and exit non-zero.
+- [ ] Tests: argument parsing for each action and chain; the control requests each action sends; the PATH entry
+      written and removed by the installer hooks.
+
+**Verification:** `cargo test --locked --workspace` in `src-tauri` and `pnpm test`; manual on Windows: from Windows
+Terminal and from VS Code's terminal, `lut new-tab -p <profile> -d .`, a vertical split at .35 with a command, a split
+followed by moving the pane, and `lut .`; uninstall and check the PATH.
+
+**Notes:**
+- Reference: Windows Terminal's command line (`wt new-tab`, `wt split-pane`, chained with `;`), which users wrap in
+  shell functions to open tabs and splits from anywhere.
+- The command names and flags are designed with the user before implementing: follow `wt`'s where they fit, without
+  copying what lut does not have (for example `-w` window ids).
+
+### E26-17 — Right-click in a terminal copies or pastes, as Windows Terminal does
+
+```yaml
+id: E26-17
+depends-on: []
+refs: [.docs/plan/analysis/terminal.md]
+covers: [terminal/pane-host]
+type: task
+scope: ui
+size: S
+```
+
+**Goal:** a right-click in a terminal opens the WebView's own context menu. In Windows Terminal it copies the
+selection, or pastes when nothing is selected, and users of other terminals expect the same. lut does it on all three
+OSes, with no menu.
+
+**Acceptance criteria:**
+
+- [ ] With text selected, a right-click copies it to the clipboard and clears the selection.
+- [ ] With nothing selected, a right-click pastes, through the same path as the paste shortcut (bracketed paste and
+      any paste checks stay as they are).
+- [ ] The WebView's context menu no longer opens over a terminal.
+- [ ] A program that tracks the mouse (vim, tmux, htop) still gets the right-click; Shift+right-click copies or pastes
+      as above. On macOS, Ctrl+click counts as a right-click, as it does today.
+- [ ] Tests: copy with a selection, paste without one, mouse tracking with and without Shift, no context menu.
+
+**Verification:** `pnpm test`; manual: select and right-click, then right-click in a prompt to paste; the same in vim
+with `set mouse=a` and with Shift.
+
+### E26-18 — The title bar folder icon opens the folder in the file manager or in VS Code
+
+```yaml
+id: E26-18
+depends-on: [E26-12]
+refs: [.docs/plan/analysis/app-shell.md]
+covers: [app-shell/header]
+type: task
+scope: ui
+size: M
+```
+
+**Goal:** the folder (or house) icon that leads the title bar breadcrumb only decorates it. It becomes a button that
+opens the shown folder in the OS file manager and, when VS Code is installed, a split button whose chevron also offers
+opening it in VS Code.
+
+**Acceptance criteria:**
+
+- [ ] The leading icon is a button, built on the shared `ButtonGroup` and `Button`: a click opens the breadcrumb's
+      folder (the terminal's cwd, or the open file's folder) in Explorer, Finder or the Linux file manager.
+- [ ] When the `code` command is on the PATH, a chevron next to it opens a menu: open in the file manager (named per
+      OS) and open in VS Code. Without `code`, there is no chevron.
+- [ ] Both have tooltips; the house still leads the trail at the home folder.
+- [ ] A folder of a WSL or SSH pane: what each action does there is designed with the user before implementing.
+- [ ] Tests: the button with and without `code` on the PATH, each action opening the shown folder.
+
+**Verification:** `pnpm test`; manual on Windows: open a folder from a terminal tab and from a file tab, with and
+without `code` on the PATH.
+
+**Notes:**
+- The explorer's context menu already reveals items through `@tauri-apps/plugin-opener` (`revealItemInDir`).
+
+### E26-19 — Animations keep running in a visible window without focus
+
+```yaml
+id: E26-19
+depends-on: []
+refs: [.docs/plan/analysis/app-shell.md]
+covers: [app-shell/styles]
+type: task
+scope: ui
+size: S
+```
+
+**Goal:** lut pauses every CSS animation, and animated backgrounds, while its window is unfocused, hidden or occluded
+(`modules/theme/windowActivity.ts`, `html[data-window-inactive]` in `globals.css`). An unfocused window is often still
+on screen, for example on another monitor, and that is when an agent's spinner or pulse in a tab tells the user it is
+working. Only a window that cannot be seen pauses them.
+
+**Acceptance criteria:**
+
+- [ ] A window that is unfocused but visible keeps its animations running: the tab's agent spinner and pulse, other
+      spinners, and animated backgrounds.
+- [ ] A minimized, hidden or fully occluded window still pauses them, and they resume when it can be seen again.
+- [ ] Tests: `isWindowInactive` for focus, visibility and occlusion; the attribute follows them.
+
+**Verification:** `pnpm test`; manual: run an agent in a tab, focus a window on another monitor and watch the
+spinner; minimize lut and bring it back.
+
 ### E26-03 — Close-out: accessory improvements
 
 ```yaml
 id: E26-03
-depends-on: [E26-01, E26-02, E26-04, E26-05, E26-06, E26-07, E26-08, E26-09, E26-10, E26-11, E26-12, E26-13, E26-14, E26-15]
+depends-on: [E26-01, E26-02, E26-04, E26-05, E26-06, E26-07, E26-08, E26-09, E26-10, E26-11, E26-12, E26-13, E26-14, E26-15, E26-16, E26-17, E26-18, E26-19]
 refs: [.docs/plan/README.md]
 covers: []
 type: closeout
