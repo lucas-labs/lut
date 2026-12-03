@@ -4796,7 +4796,7 @@ away; a terminal's environment comes from its profile (E14-10).
 check Files and Git; set the other Space to `space` and jump between tabs of both; Ctrl+T opens in the root.
 
 **Notes:** the root and Tools follow are edited in Settings › Spaces (E18-02); for the ephemeral Space, in its
-startup settings (E18-07). Both issues go in one PR.
+settings in Settings › General (E16-15). Both issues go in one PR.
 
 ### E16-14 — Let a space have no tabs: close the last tab, show an empty workspace
 
@@ -4846,8 +4846,8 @@ with its own icon; the ephemeral Space's tabs have no icon.
 **Acceptance criteria:**
 
 - [ ] While its setting is on (the default), every start creates the ephemeral Space first in the Space list, from its
-      settings, with one terminal of the default profile, and makes it the active Space (E17-07 adds the other startup
-      modes). "Default" is never created while it is on, even with no saved Space.
+      settings, with one terminal of the default profile, and makes it the active Space (E17-07 lets the last saved
+      Space be the active one instead). "Default" is never created while it is on, even with no saved Space.
 - [ ] The terminal opens in the folder lut was opened with, else the ephemeral Space's folder setting, else the
       default profile's starting directory.
 - [ ] During the session it behaves like any other Space: it can be renamed, recoloured, moved in the list, emptied or
@@ -4886,7 +4886,7 @@ lut asks before a renamed ephemeral Space is lost.
       Space with what it has then (name, colour, root, Tools follow, tabs), saved from then on like any other; its
       tabs stop being ephemeral.
 - [ ] After saving, the session has no ephemeral Space: the ephemeral mark leaves the list and Save leaves the menu.
-      The next start creates a new ephemeral Space from its settings when the startup mode asks for it (E17-07).
+      The next start creates a new ephemeral Space from its settings while its setting is on (E16-15).
 - [ ] Quitting lut while the ephemeral Space exists and was renamed in the session asks: "You renamed the ephemeral
       Space "<name>". It will be lost when lut closes. Save it as a Space?" with **Save** (saves it, then quits),
       **Don't save** (quits) and cancel or Escape (lut stays open). It is an alert dialog like the existing ones,
@@ -4925,7 +4925,7 @@ switching Spaces keeps every session alive. This epic adds what lut starts with 
 archiving, which hides a Space and closes its sessions without losing it, and relaunching the commands that were still
 running, with their consent and safety rules (§8.5, §14.1; decision 26).
 
-### E17-07 — Startup setting: the last Space or the ephemeral Space
+### E17-07 — Startup setting: start in the ephemeral Space or the last Space
 
 ```yaml
 id: E17-07
@@ -4937,23 +4937,27 @@ scope: ui
 size: S
 ```
 
-**Goal:** Decision 33: lut starts with the last active Space or with the ephemeral Space (E16-15). The startup mode
-replaces the ephemeral Space's on/off switch. Either way every saved Space is restored, as today; the mode only decides
-which Space is active and whether the ephemeral one is created. The settings control is added by E18-07.
+**Goal:** Decision 33: lut starts with the last active Space or with the ephemeral Space (E16-15). The ephemeral
+Space's on/off switch stays; a "Start in" choice next to it decides which Space is active when the ephemeral one is
+created. Either way every saved Space is restored, as today.
 
 **Acceptance criteria:**
 
-- [ ] Preference `startupMode: "lastSpace" | "ephemeralSpace"` (default `ephemeralSpace`), validated; an unknown value
-      falls back to the default. It replaces `ephemeralSpace.enabled`; the ephemeral Space's name, colour, root and
-      Tools follow stay its settings. Nothing is migrated: lut has no releases.
-- [ ] `ephemeralSpace` creates the ephemeral Space first in the list and makes it active, as E16-15 does today.
-- [ ] `lastSpace` creates no ephemeral Space and makes the last active saved Space active, with its active tab; with
-      no saved Space, "Default" is created.
+- [ ] Preference `ephemeralSpace.startIn: "ephemeral" | "lastSpace"` (default `ephemeral`, today's behaviour),
+      validated; an unknown value falls back to the default. `ephemeralSpace.enabled` stays as it is.
+- [ ] Ephemeral Space off: as today, the last active saved Space is active with its active tab; with no saved Space,
+      "Default" is created.
+- [ ] On, start in `ephemeral`: as today, the ephemeral Space is first in the list and active.
+- [ ] On, start in `lastSpace`: the ephemeral Space is in the list with its terminal, but the last active saved Space
+      is active with its active tab; with no saved Space, the ephemeral Space is active.
 - [ ] Opening lut with a folder (`lut <folder>`) always opens the ephemeral Space, active, with that folder as its root
-      for the session and its terminal there, in either mode.
-- [ ] Tests: each mode with and without saved Spaces, the launch folder in each mode, an unknown value.
+      for the session and its terminal there, even when it is off or starts in `lastSpace`.
+- [ ] Settings › General, in the "Start in an ephemeral Space" block, has a "Start in" selector under the switch with
+      "Ephemeral Space" and "Last Space", with the existing settings controls. It applies at the next start.
+- [ ] Tests: the three combinations with and without saved Spaces, `lut <folder>` in each, an unknown value, and the
+      selector.
 
-**Verification:** `pnpm test`; manual: set each mode in the settings file and relaunch; run `lut .` in each mode.
+**Verification:** `pnpm test`; manual: try each combination in Settings and relaunch; run `lut .` in each.
 
 ### E17-10 — Archive and unarchive Spaces
 
@@ -5212,7 +5216,7 @@ size: M
 
 **Goal:** Decision 33: the Settings window gets a **Spaces** page, the place where Spaces are configured. It lists the
 saved Spaces and edits each one's name, colour, root and Tools follow (E16-13). The ephemeral Space is not
-listed: its settings live with the startup settings (E18-07). An icon of its own per Space comes with E26-15.
+listed: its settings live in Settings › General (E16-15). An icon of its own per Space comes with E26-15.
 
 **Acceptance criteria:**
 
@@ -5291,34 +5295,31 @@ size: S
 
 **Verification:** `pnpm test`; manual: space with a missing cwd → error shown, "Open shell without command" works.
 
-### E18-07 — Startup and relaunch settings
+### E18-07 — Relaunch setting
 
 ```yaml
 id: E18-07
-depends-on: [E17-07, E17-14, E11-03, E13-07]
+depends-on: [E17-14, E11-03, E13-07]
 refs: [PRJ-016, PRJ-018, 8.5, .docs/plan/analysis/proposal.md, .docs/plan/analysis/decisions.md]
-covers: [PRJ-016, 8.5:5]
+covers: [8.5:5]
 type: task
 scope: ui
 size: S
 ```
 
-**Goal:** Users choose what lut starts with and turn relaunching on, in the settings surface designed in E11-03. Today
-Settings › General has "Start in an ephemeral Space" with its Name, Colour, Root and Tools follow; it becomes the
-startup choice.
+**Goal:** Users turn relaunching on in the settings surface designed in E11-03, next to the startup settings of
+Settings › General (E16-15, E17-07).
 
 **Acceptance criteria:**
 
-- [ ] A startup setting offers the two `startupMode` values of E17-07: "Last Space" and "Ephemeral Space". With
-      "Ephemeral Space" the ephemeral Space's settings show below it: Name, Colour, Root and Tools follow.
-      It replaces today's on/off switch.
-- [ ] The relaunch switch of E17-14 is in the same section, with a warning that running command lines are saved
-      locally to relaunch them and may contain secrets (decisions 28 and 33).
-- [ ] Changes are saved through the settings store. The startup mode and the ephemeral Space's settings apply at the
-      next launch; the relaunch switch applies at once: turning it off stops saving commands and clears the saved ones.
-- [ ] Component tests for each mode, the ephemeral sub-settings and the relaunch switch.
+- [ ] The relaunch switch of E17-14 is in Settings › General, next to the startup settings, with a warning that running
+      command lines are saved locally to relaunch them and may contain secrets (decisions 28 and 33).
+- [ ] Changes are saved through the settings store and apply at once: turning it off stops saving commands and clears
+      the saved ones.
+- [ ] Component tests for the switch and the warning.
 
-**Verification:** `pnpm test`; manual: choose each mode, relaunch.
+**Verification:** `pnpm test`; manual: turn it on, run a command, relaunch; turn it off and check the saved commands
+are gone.
 
 ### E18-08 — Close-out: spaces settings and relaunch UI
 
@@ -7431,7 +7432,7 @@ size: M
 
 **Goal:** A Space shows the initial of its name (the compact rail, E27). Each Space can choose what represents it: its
 initial (the default), an emoji or an icon, set in Settings › Spaces (E18-02) and, for the ephemeral Space, with its
-startup settings (E18-07).
+settings in Settings › General (E16-15).
 
 **Acceptance criteria:**
 
