@@ -7044,7 +7044,7 @@ size: XS
 
 ```yaml
 id: E26
-depends-on: [E10, E12, E14, E15, E25, E18]
+depends-on: [E10, E12, E14, E15, E25, E18, E17]
 refs: [.docs/plan/README.md]
 ```
 
@@ -7616,11 +7616,160 @@ lut in the taskbar, open a profile with lut running and with lut closed, then re
 - A Windows jump list entry needs an icon file: profile icons are rendered to `.ico` files in lut's cache.
 - Reference: Windows Terminal's jump list ("Tasks" with each profile).
 
+### E26-21 — Settings › Shortcuts lists every shortcut
+
+```yaml
+id: E26-21
+depends-on: []
+refs: [.docs/plan/analysis/app-shell.md]
+covers: [app-shell/shortcuts]
+type: task
+scope: ui
+size: S
+```
+
+**Goal:** Settings › Shortcuts leaves out every shortcut of the "Spaces" group (Next space, Previous space, Open
+spaces): the page draws only the groups in `SHORTCUT_GROUPS`, and "Spaces" is not there. It also hides Jump to tab
+(Ctrl+Shift+1 to 9) on purpose. Every shortcut must be listed, so users can see and change each one.
+
+**Acceptance criteria:**
+
+- [ ] The page lists every shortcut, in its group; the "Spaces" group is shown.
+- [ ] Jump to tab is listed, showing its keys as one range (Ctrl+Shift+1…9); it cannot be changed.
+- [ ] A test fails when a shortcut is defined in a group the page does not draw, or is left out of the page.
+
+**Verification:** `pnpm test`; manual: Settings › Shortcuts, search "space" and "jump".
+
+### E26-22 — Space groups: Spaces belong to a group, one group is active
+
+```yaml
+id: E26-22
+depends-on: []
+refs: [.docs/plan/analysis/decisions.md]
+covers: [state-settings/spaces-persistence]
+type: task
+scope: ui
+size: M
+```
+
+**Goal:** A Space group is to Spaces what a Space is to tabs: a level above, a context that holds Spaces. One group is
+active at a time and lut shows and works with its Spaces only. Spaces do not change: they now have a parent. By default
+only the group "Default" exists and holds every Space, so nothing changes for a user who never creates another group.
+
+**Acceptance criteria:**
+
+- [ ] Every saved Space belongs to one Space group. On the first start, or with no group saved, the group "Default"
+      exists and holds every Space. Groups and each Space's group are saved in `lut-spaces.json`; nothing is migrated:
+      lut has no releases.
+- [ ] One group is active. The sidebar's Spaces, the compact rail, next/previous Space and a new Space work in the
+      active group only. lut starts in the last active group.
+- [ ] Each group remembers its last active Space; activating a group makes that Space active, as a Space does with its
+      last tab.
+- [ ] Changing the active group closes nothing: the terminals of every group keep running, as they do across Spaces
+      today (decision 33). Only archiving a group closes its sessions (E26-23).
+- [ ] Quitting lut closes the terminals of every group; the quit confirmation counts a process still running in any
+      group, not only in the active one (today it checks every tab, `useAppCloseGuard.ts`).
+- [ ] On start, only the active tab's terminals open, as today: restored tabs are cold and start their terminals when
+      first activated (`selectLiveTerminals`, `warmActive`), in every group.
+- [ ] The ephemeral Space (E16-15) is created in the group lut starts in.
+- [ ] The palette has "Create Space group": it asks the name, creates the group and makes it active. The group starts
+      with an ephemeral Space when the ephemeral Space is on (E16-15), else with one new Space.
+- [ ] While only one group exists, nothing in the UI shows groups.
+- [ ] Tests: the default group on a fresh start, saving and loading groups, the active group filters the sidebar and
+      next/previous Space, a new Space joins the active group, the last active Space per group, sessions
+      kept across a group change, the quit confirmation with a process running in another group.
+
+**Verification:** `pnpm test`; manual: create a group from the palette, add Spaces, switch back to Default, restart.
+
+### E26-23 — Settings › Spaces manages the Space groups
+
+```yaml
+id: E26-23
+depends-on: [E26-22, E17-10]
+refs: [.docs/plan/analysis/decisions.md]
+covers: [state-settings/spaces-ui]
+type: task
+scope: ui
+size: M
+```
+
+**Goal:** Space groups are edited in Settings › Spaces (E18-02): created, renamed, reordered, archived and deleted,
+and each Space moved to another group.
+
+**Acceptance criteria:**
+
+- [ ] Settings › Spaces shows the Spaces under their groups, in their order, with the existing settings controls.
+- [ ] A group can be created, renamed and reordered.
+- [ ] Each Space has a "Group" choice to move it to another group.
+- [ ] Archiving a group hides it and closes its Spaces' sessions without losing them, as archiving a Space does
+      (E17-10); the archived groups are listed apart with **Unarchive**, which brings them back with their Spaces.
+- [ ] Deleting a group deletes its Spaces, after a confirmation that says how many: "Delete group "<name>" and its
+      <n> Spaces?".
+- [ ] The last group cannot be archived or deleted.
+- [ ] Archiving or deleting the active group makes another group active.
+- [ ] Component tests: each action, the confirmation, the last group.
+
+**Verification:** `pnpm test`; manual: create, rename, reorder, archive, unarchive and delete a group; move a Space;
+restart.
+
+### E26-24 — Ctrl+Shift+Space picks the active Space group
+
+```yaml
+id: E26-24
+depends-on: [E26-22, E26-21]
+refs: [UX-008]
+covers: [app-shell/command-palette-logic]
+type: task
+scope: ui
+size: S
+```
+
+**Goal:** A quick way to change the active Space group: a page of the palette that lists the groups, like the
+profiles page that Ctrl+Shift+Q opens.
+
+**Acceptance criteria:**
+
+- [ ] A new shortcut, "Switch Space group", opens the palette on a page listing the Space groups that are not
+      archived, the active one marked; typing filters them, Enter activates the chosen one (E26-22), Escape closes.
+- [ ] Its default is Ctrl+Shift+Space, and Cmd+Shift+Space on macOS if the system does not take it. Ctrl+Shift+Space
+      sends the terminal the same NUL as Ctrl+Space, so the terminal keeps that function on Ctrl+Space.
+- [ ] The palette also has the command, and the shortcut is listed in Settings › Shortcuts.
+- [ ] Tests: the page lists and filters the groups, Enter activates one, the default shortcut.
+
+**Verification:** `pnpm test`; manual: with two groups, Ctrl+Shift+Space, pick the other one.
+
+### E26-25 — The compact rail can be widened and then shows names
+
+```yaml
+id: E26-25
+depends-on: []
+refs: [.docs/plan/analysis/app-shell.md]
+covers: [app-shell/sidebar-ui]
+type: task
+scope: ui
+size: M
+```
+
+**Goal:** The compact rail has a fixed width (E27-05). It can be resized as the other sidebars; when it is wide
+enough, Spaces show their names and tabs their titles instead of initials and numbers.
+
+**Acceptance criteria:**
+
+- [ ] The rail's edge resizes it as the other sidebars' edges do; its width is saved. The minimum is today's width;
+      the maximum is the other sidebars' one. Dragging under 24 px still hides it (E27-05).
+- [ ] From a width threshold (about 64 px, tuned while implementing), Spaces show their names and tabs their titles;
+      under it, initials and numbers as today. Nothing else on the rail changes.
+- [ ] From another threshold, the Files and Git buttons sit side by side in one row, like the view tabs of the full
+      sidebar; under it, stacked as today.
+- [ ] Component tests: resizing and the saved width, each threshold.
+
+**Verification:** `pnpm test`; manual on Windows: widen and narrow the rail, restart.
+
 ### E26-03 — Close-out: accessory improvements
 
 ```yaml
 id: E26-03
-depends-on: [E26-01, E26-02, E26-04, E26-05, E26-06, E26-07, E26-08, E26-09, E26-10, E26-11, E26-12, E26-13, E26-14, E26-15, E26-16, E26-17, E26-18, E26-19, E26-20]
+depends-on: [E26-01, E26-02, E26-04, E26-05, E26-06, E26-07, E26-08, E26-09, E26-10, E26-11, E26-12, E26-13, E26-14, E26-15, E26-16, E26-17, E26-18, E26-19, E26-20, E26-21, E26-22, E26-23, E26-24, E26-25]
 refs: [.docs/plan/README.md]
 covers: []
 type: closeout
