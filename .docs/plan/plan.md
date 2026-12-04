@@ -4952,7 +4952,7 @@ created. Either way every saved Space is restored, as today.
       is active with its active tab; with no saved Space, the ephemeral Space is active.
 - [ ] Opening lut with a folder (`lut <folder>`) always opens the ephemeral Space, active, with that folder as its root
       for the session and its terminal there, even when it is off or starts in `lastSpace`.
-- [ ] Settings › General, in the "Start in an ephemeral Space" block, has a "Start in" selector under the switch with
+- [ ] Settings › General, in the "Ephemeral Space" block, has a "Start in" selector under the switch with
       "Ephemeral Space" and "Last Space", with the existing settings controls. It applies at the next start.
 - [ ] Tests: the three combinations with and without saved Spaces, `lut <folder>` in each, an unknown value, and the
       selector.
