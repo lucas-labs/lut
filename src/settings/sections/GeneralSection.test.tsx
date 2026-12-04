@@ -24,7 +24,14 @@ vi.mock('@/modules/settings/preferences', () => ({
       zoomLevel: 1.25,
       fileIconColors: 'theme',
       sidebarMode: 'full',
-      ephemeralSpace: { enabled: true, name: 'Scratch', color: null, root: '', toolsFollow: 'pane' as const },
+      ephemeralSpace: {
+        enabled: true,
+        startIn: 'ephemeral' as const,
+        name: 'Scratch',
+        color: null,
+        root: '',
+        toolsFollow: 'pane' as const,
+      },
     }),
 }));
 const setEphemeralSpace = vi.hoisted(() => vi.fn(async () => undefined));
@@ -129,6 +136,7 @@ describe('GeneralSection', () => {
     act(() => red.click());
     expect(setEphemeralSpace).toHaveBeenCalledWith({
       enabled: true,
+      startIn: 'ephemeral',
       name: 'Scratch',
       color: 'red',
       root: '',
@@ -151,6 +159,24 @@ describe('GeneralSection', () => {
       options[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     });
     expect(setSidebarMode).toHaveBeenCalledWith('compact');
+  });
+
+  it('chooses which Space lut starts in, under the ephemeral Space switch (E17-07)', async () => {
+    const row = [...host.querySelectorAll('[data-slot="setting-row"]')].find(
+      (r) => r.querySelector('.font-medium')?.textContent === 'Start in',
+    );
+    expect(row?.closest('[data-slot="setting-expander-body"]')).not.toBeNull();
+    const select = row?.querySelector('[role="combobox"]') as HTMLElement;
+    expect(select.textContent).toBe('Ephemeral Space');
+    await act(async () => {
+      select.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    const options = [...document.querySelectorAll('[role="option"]')] as HTMLElement[];
+    expect(options.map((o) => o.textContent)).toEqual(['Ephemeral Space', 'Last Space']);
+    await act(async () => {
+      options[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(setEphemeralSpace).toHaveBeenCalledWith(expect.objectContaining({ startIn: 'lastSpace' }));
   });
 
   it("points the ephemeral Space's tools at its root (E16-13)", async () => {

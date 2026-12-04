@@ -10,9 +10,10 @@ vi.mock('@tauri-apps/api/event', () => ({
 const { coerceEphemeralSpace, DEFAULT_PREFERENCES } = await import('./store');
 
 describe('the ephemeral Space preference (E16-15)', () => {
-  it('is on by default, named "Ephemeral", with no colour and no root, its tools following the pane', () => {
+  it('is on by default, starts in it, named "Ephemeral", with no colour and no root, its tools following the pane', () => {
     expect(DEFAULT_PREFERENCES.ephemeralSpace).toEqual({
       enabled: true,
+      startIn: 'ephemeral',
       name: 'Ephemeral',
       color: null,
       root: '',
@@ -30,6 +31,7 @@ describe('the ephemeral Space preference (E16-15)', () => {
     expect(
       coerceEphemeralSpace({
         enabled: false,
+        startIn: 'lastSpace',
         name: '  Scratch ',
         color: 'cyan',
         root: ' C:/work ',
@@ -37,13 +39,21 @@ describe('the ephemeral Space preference (E16-15)', () => {
       }),
     ).toEqual({
       enabled: false,
+      startIn: 'lastSpace',
       name: 'Scratch',
       color: 'cyan',
       root: 'C:/work',
       toolsFollow: 'space',
     });
     expect(
-      coerceEphemeralSpace({ enabled: 'no', name: '   ', color: -1, root: 7, toolsFollow: 'tab' }),
+      coerceEphemeralSpace({
+        enabled: 'no',
+        startIn: 'firstSpace',
+        name: '   ',
+        color: -1,
+        root: 7,
+        toolsFollow: 'tab',
+      }),
     ).toEqual(DEFAULT_PREFERENCES.ephemeralSpace);
     expect(coerceEphemeralSpace({ color: 3 }).color).toBeNull();
     expect(coerceEphemeralSpace({ color: '#ff8800' }).color).toBe('#ff8800');
