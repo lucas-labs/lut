@@ -118,7 +118,9 @@ map keyed by leaf id (`modules/terminal/ghostty/useGhosttyTerminalSession.ts`).
   could not restore is copied there before it is saved again. The ephemeral Space (`modules/spaces/lib/ephemeral.ts`)
   is a Space marked `ephemeral` and never written: `store.ts` leaves it out of the list, and `useSpaces` and
   persistence skip its active id and tabs. Each start creates it again from the `ephemeralSpace` preference in
-  `lut-settings.json`. Its menu's Save (`lib/saveSpace.ts`) drops the mark and writes it at once; quitting or an update
+  `lut-settings.json` while it is on, and always when lut is opened with a folder, which also makes it active whatever
+  `startIn` says. Otherwise `startIn` decides whether it or the last active saved Space (else the first saved Space) is
+  active (`lib/useSpacesBoot.ts`). Its menu's Save (`lib/saveSpace.ts`) drops the mark and writes it at once; quitting or an update
   restart with it renamed asks first (`app/hooks/ephemeralSpacePrompt.ts`).
 - **localStorage:** `lut-ui-theme-shadow` (read by `index.html` and `settings.html` before first paint, written by
   `modules/theme/ThemeProvider.tsx`), `lut-ui-theme-id-shadow` (`ThemeProvider.tsx`), `lut-ui-bg-kind-shadow`,

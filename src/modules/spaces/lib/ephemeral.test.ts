@@ -8,6 +8,7 @@ import {
 
 const prefs = {
   enabled: true,
+  startIn: 'ephemeral' as const,
   name: 'Scratch',
   color: null,
   root: '',

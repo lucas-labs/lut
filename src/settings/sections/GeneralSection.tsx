@@ -4,7 +4,7 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { type OsNotificationResult, testAgentOsNotification } from '@/modules/agents/lib/notify';
 import { usePreferencesStore } from '@/modules/settings/preferences';
-import type { EphemeralSpacePrefs, ThemePref } from '@/modules/settings/store';
+import type { EphemeralSpacePrefs, EphemeralSpaceStartIn, ThemePref } from '@/modules/settings/store';
 import {
   coerceFileIconColors,
   setAgentNotifications,
@@ -44,6 +44,11 @@ const FILE_ICON_COLORS = [
 const SIDEBAR_MODES = [
   { value: 'full', label: 'Full' },
   { value: 'compact', label: 'Compact' },
+] as const;
+
+const START_IN = [
+  { value: 'ephemeral', label: 'Ephemeral Space' },
+  { value: 'lastSpace', label: 'Last Space' },
 ] as const;
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 2.0;
@@ -239,8 +244,8 @@ export function GeneralSection({ openTab }: SectionProps) {
           open={ephemeralSpace.enabled}
           setting={
             <SettingRow
-              title="Start in an ephemeral Space"
-              description="Open first a Space that is never saved, with one terminal. Applies on next launch."
+              title="Ephemeral Space"
+              description="Add a Space that is never saved, with one terminal. Applies on next launch."
             >
               {(a11y) => (
                 <Switch
@@ -252,6 +257,28 @@ export function GeneralSection({ openTab }: SectionProps) {
             </SettingRow>
           }
         >
+          <SettingRow
+            title="Start in"
+            description="The Space that is active when lut starts. Opening lut with a folder always starts in the ephemeral Space."
+          >
+            {(a11y) => (
+              <Select
+                value={ephemeralSpace.startIn}
+                onValueChange={(v) => updateEphemeralSpace({ startIn: v as EphemeralSpaceStartIn })}
+              >
+                <SelectTrigger {...a11y} value={ephemeralSpace.startIn}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {START_IN.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </SettingRow>
           <TextSetting
             title="Name"
             description="The ephemeral Space's name."

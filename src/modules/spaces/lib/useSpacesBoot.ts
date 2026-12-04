@@ -56,10 +56,28 @@ function activeIndexes(states: Map<string, SpaceState>): Record<string, number> 
   return indexes;
 }
 
+/** The last active saved Space, else the first one; null when nothing is saved. */
+function lastActiveSpace(spaces: SpaceMeta[], activeId: string | null): string | null {
+  if (activeId && spaces.some((s) => s.id === activeId)) return activeId;
+  return spaces[0]?.id ?? null;
+}
+
+/** A Space's saved active tab among the restored ones; null for a Space saved empty (E16-14). */
+function activeTabIn(
+  restored: Tab[],
+  spaceId: string,
+  states: Map<string, SpaceState>,
+): number | null {
+  const inSpace = restored.filter((t) => t.spaceId === spaceId);
+  const idx = states.get(spaceId)?.activeTabIndex ?? 0;
+  return (inSpace[idx] ?? inSpace[0])?.id ?? null;
+}
+
 /**
- * Restores the saved spaces and their tabs. With the ephemeral Space on (E16-15), it is created first and active, with
- * one terminal; else the default space is created on first run or when the saved file was unusable. What could not be
- * restored is reported. Other failures are logged: the app still starts, with the launch tab.
+ * Restores the saved spaces and their tabs. The ephemeral Space (E16-15) is created first, with one terminal, while it
+ * is on and whenever lut is opened with a folder; it is active unless it starts in the last Space (E17-07) and a saved
+ * Space exists. Without it, the default space is created on first run or when the saved file was unusable. What could
+ * not be restored is reported. Other failures are logged: the app still starts, with the launch tab.
  */
 export async function bootSpaces({ launchCwd, home }: Omit<Params, 'ready'>): Promise<void> {
   const { allocId, replaceTabs, setActiveSpaceForNewTabs } = useNavigationStore.getState();
@@ -72,23 +90,27 @@ export async function bootSpaces({ launchCwd, home }: Omit<Params, 'ready'>): Pr
       .getState()
       .init()
       .catch(() => {});
-    const prefs = usePreferencesStore.getState();
+    const prefs = usePreferencesStore.getState().ephemeralSpace;
+    const launchArgDir = getLaunchArgDir() ?? null;
+    const lastSaved = lastActiveSpace(saved, activeId);
 
-    if (prefs.ephemeralSpace.enabled) {
-      const root = ephemeralRoot(getLaunchArgDir() ?? null, prefs.ephemeralSpace.root);
-      const meta = ephemeralSpaceMeta(prefs.ephemeralSpace, root);
-      const spaces = [meta, ...saved];
-      setActiveSpaceForNewTabs(meta.id);
+    if (prefs.enabled || launchArgDir !== null) {
+      const root = ephemeralRoot(launchArgDir, prefs.root);
+      const meta = ephemeralSpaceMeta(prefs, root);
+      const startInLast =
+        launchArgDir === null && prefs.startIn === 'lastSpace' && lastSaved !== null;
+      const active = startInLast ? lastSaved : meta.id;
+      setActiveSpaceForNewTabs(active);
       const tab = freshTerminalTab(meta.id, root, allocId);
-      const restored = [tab, ...restoreTabs(saved, states, allocId)];
+      const restoredSaved = restoreTabs(saved, states, allocId);
+      const restored = [tab, ...restoredSaved];
       await authorizeDirs(restored, saved);
-      useSpaces.getState().hydrate(spaces, meta.id, activeIndexes(states));
-      replaceTabs(restored, tab.id);
+      useSpaces.getState().hydrate([meta, ...saved], active, activeIndexes(states));
+      replaceTabs(restored, startInLast ? activeTabIn(restoredSaved, active, states) : tab.id);
       return;
     }
 
-    const spaces = saved;
-    if (spaces.length === 0) {
+    if (lastSaved === null) {
       const root = launchCwd ?? home ?? null;
       const meta: SpaceMeta = {
         id: DEFAULT_SPACE_ID,
@@ -105,18 +127,11 @@ export async function bootSpaces({ launchCwd, home }: Omit<Params, 'ready'>): Pr
       return;
     }
 
-    const restored = restoreTabs(spaces, states, allocId);
-
-    const active = activeId && spaces.some((s) => s.id === activeId) ? activeId : spaces[0].id;
-    setActiveSpaceForNewTabs(active);
-
-    await authorizeDirs(restored, spaces);
-    useSpaces.getState().hydrate(spaces, active, activeIndexes(states));
-
-    // A Space saved empty restores empty: no active tab.
-    const inActive = restored.filter((t) => t.spaceId === active);
-    const idx = states.get(active)?.activeTabIndex ?? 0;
-    replaceTabs(restored, (inActive[idx] ?? inActive[0])?.id ?? null);
+    const restored = restoreTabs(saved, states, allocId);
+    setActiveSpaceForNewTabs(lastSaved);
+    await authorizeDirs(restored, saved);
+    useSpaces.getState().hydrate(saved, lastSaved, activeIndexes(states));
+    replaceTabs(restored, activeTabIn(restored, lastSaved, states));
   } catch (e) {
     console.error('[lut] spaces boot failed:', e);
   }

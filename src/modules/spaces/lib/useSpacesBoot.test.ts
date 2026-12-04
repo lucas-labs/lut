@@ -9,11 +9,13 @@ const fake = vi.hoisted(() => ({
     updatedAt: number;
   }[],
   states: new Map<string, { tabs: unknown[]; activeTabIndex: number }>(),
+  activeId: null as string | null,
   launchArgDir: undefined as string | undefined,
   prefs: {
     init: async () => undefined,
     ephemeralSpace: {
       enabled: true,
+      startIn: 'ephemeral' as 'ephemeral' | 'lastSpace',
       name: 'Scratch',
       color: null as number | null,
       root: '',
@@ -25,7 +27,11 @@ const fake = vi.hoisted(() => ({
 
 vi.mock('./store', () => ({
   loadAll: async () => ({
-    data: { spaces: fake.saved, activeId: fake.saved[0]?.id ?? null, states: fake.states },
+    data: {
+      spaces: fake.saved,
+      activeId: fake.activeId ?? fake.saved[0]?.id ?? null,
+      states: fake.states,
+    },
     recovered: null,
     brokenTabs: [],
     brokenTabsCopy: null,
@@ -76,9 +82,11 @@ async function boot() {
 beforeEach(() => {
   fake.saved = [];
   fake.states = new Map();
+  fake.activeId = null;
   fake.launchArgDir = undefined;
   fake.prefs.ephemeralSpace = {
     enabled: true,
+    startIn: 'ephemeral',
     name: 'Scratch',
     color: null,
     root: '',
@@ -124,7 +132,63 @@ describe('booting with the ephemeral Space on (E16-15)', () => {
   });
 });
 
+describe('booting with the ephemeral Space on, starting in the last Space (E17-07)', () => {
+  const twoSaved = () => {
+    fake.prefs.ephemeralSpace.startIn = 'lastSpace';
+    fake.saved = [savedSpace('a'), savedSpace('b')];
+    fake.activeId = 'b';
+    fake.states.set('a', { tabs: [savedTerminal('C:/a')], activeTabIndex: 0 });
+    fake.states.set('b', {
+      tabs: [savedTerminal('C:/b1'), savedTerminal('C:/b2')],
+      activeTabIndex: 1,
+    });
+  };
+
+  it('lists the ephemeral Space first, with its terminal, but makes the last active saved Space active', async () => {
+    twoSaved();
+    const { spaces, tabs, activeTab } = await boot();
+    expect(spaces.spaces.map((s) => s.id)).toEqual(['sp-new', 'a', 'b']);
+    expect(spaces.activeId).toBe('b');
+    expect(tabs.map((t) => t.spaceId)).toEqual(['sp-new', 'a', 'b', 'b']);
+    expect(activeTab).toMatchObject({ spaceId: 'b', cwd: 'C:/b2' });
+    expect(useNavigationStore.getState().activeSpaceId).toBe('b');
+  });
+
+  it('makes the ephemeral Space active when nothing is saved', async () => {
+    fake.prefs.ephemeralSpace.startIn = 'lastSpace';
+    const { spaces, activeTab } = await boot();
+    expect(spaces.activeId).toBe('sp-new');
+    expect(activeTab?.spaceId).toBe('sp-new');
+    expect(fake.savedLists).toEqual([]);
+  });
+
+  it('makes the ephemeral Space active when lut is opened with a folder', async () => {
+    twoSaved();
+    fake.launchArgDir = 'C:/launch';
+    const { spaces, activeTab } = await boot();
+    expect(spaces.activeId).toBe('sp-new');
+    expect(activeTab).toMatchObject({ spaceId: 'sp-new', cwd: 'C:/launch' });
+  });
+});
+
 describe('booting with the ephemeral Space off', () => {
+  it('still opens it, active, when lut is opened with a folder (E17-07)', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    fake.launchArgDir = 'C:/launch';
+    let booted = await boot();
+    expect(booted.spaces.spaces.map((s) => s.id)).toEqual(['sp-new']);
+    expect(booted.activeTab).toMatchObject({ spaceId: 'sp-new', cwd: 'C:/launch' });
+    expect(fake.savedLists).toEqual([]);
+
+    useNavigationStore.setState(initialNavigationData());
+    fake.saved = [savedSpace('a')];
+    fake.states.set('a', { tabs: [savedTerminal('C:/a')], activeTabIndex: 0 });
+    booted = await boot();
+    expect(booted.spaces.spaces.map((s) => s.id)).toEqual(['sp-new', 'a']);
+    expect(booted.spaces.activeId).toBe('sp-new');
+    expect(booted.activeTab).toMatchObject({ spaceId: 'sp-new', cwd: 'C:/launch' });
+  });
+
   it('creates "Default" when nothing is saved', async () => {
     fake.prefs.ephemeralSpace.enabled = false;
     const { spaces } = await boot();

@@ -208,9 +208,13 @@ export type EditorFormatter =
   | 'zigfmt'
   | 'custom';
 
+/** Which Space is active at start while the ephemeral Space is on (E17-07). */
+export type EphemeralSpaceStartIn = 'ephemeral' | 'lastSpace';
+
 /** What the ephemeral Space starts with; changes apply at the next start. */
 export type EphemeralSpacePrefs = {
   enabled: boolean;
+  startIn: EphemeralSpaceStartIn;
   name: string;
   /** Its colour, as a tab's: a theme colour's name or a `#rrggbb` hex; null is none. */
   color: string | null;
@@ -309,6 +313,7 @@ export const TERMINAL_SCROLLBACK_PRESETS = [500, 1000, 2000, 5000, 10_000, 25_00
 
 const EPHEMERAL_SPACE_DEFAULT: EphemeralSpacePrefs = {
   enabled: true,
+  startIn: 'ephemeral',
   name: 'Ephemeral',
   color: null,
   root: '',
@@ -742,6 +747,10 @@ export function coerceEphemeralSpace(value: unknown): EphemeralSpacePrefs {
   const color = raw.color;
   return {
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : EPHEMERAL_SPACE_DEFAULT.enabled,
+    startIn:
+      raw.startIn === 'ephemeral' || raw.startIn === 'lastSpace'
+        ? raw.startIn
+        : EPHEMERAL_SPACE_DEFAULT.startIn,
     name: name || EPHEMERAL_SPACE_DEFAULT.name,
     color: typeof color === 'string' && color ? color : null,
     root: typeof raw.root === 'string' ? raw.root.trim() : '',
