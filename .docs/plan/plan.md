@@ -4742,7 +4742,7 @@ size: S
 **Goal:** A Space's saved state is its live state (decision 26), and the split ratios are the part still missing. Tab
 order, the pane tree, cwd and profile per pane, and the active tab and pane are already saved, and autosave is the only
 writer (`useSpacePersistence`). The live tree keeps each split's `ratios`, but `serializeNode` leaves them out and a
-restored split gets equal shares. The still-running command is added by E17-12.
+restored split gets equal shares.
 
 **Acceptance criteria:**
 
@@ -4912,7 +4912,7 @@ size: XS
 **Goal:** Verify every item of this epic is delivered (validator coverage), run the epic's verification commands, and add
 any discovered work to plan.md (or state 'nothing new').
 
-## E17 — Startup, archived Spaces and command relaunch
+## E17 — Startup and archived Spaces
 
 ```yaml
 id: E17
@@ -4921,9 +4921,9 @@ refs: [8.4, 8.5, 14.1, F4, .docs/plan/analysis/state-settings.md, .docs/plan/ana
 ```
 
 Every Space is always open (decision 33): each start restores all saved Spaces with their tabs, layouts and cwds, and
-switching Spaces keeps every session alive. This epic adds what lut starts with (the last Space or the ephemeral one),
-archiving, which hides a Space and closes its sessions without losing it, and relaunching the commands that were still
-running, with their consent and safety rules (§8.5, §14.1; decision 26).
+switching Spaces keeps every session alive. This epic adds what lut starts with (the last Space or the ephemeral one)
+and archiving, which hides a Space and closes its sessions without losing it. Restore never relaunches a command
+(decision 34).
 
 ### E17-07 — Startup setting: start in the ephemeral Space or the last Space
 
@@ -4990,128 +4990,11 @@ flag to the spaces store and to its validation (E16-03). The actions are store f
 
 **Verification:** `pnpm test`; manual: archive a Space with two tabs, restart, unarchive it: tabs and cwds back.
 
-### E17-11 — Emit a shell-ready event for startup execution
-
-```yaml
-id: E17-11
-depends-on: [E14-08]
-refs: [8.4, 13.5, .docs/plan/analysis/terminal.md, .docs/plan/analysis/backend-core.md]
-covers: [8.4:6, 13.5:8]
-type: task
-scope: be
-size: M
-```
-
-**Goal:** Replace any fixed delay with a session-ready / prompt-recognised signal that relaunched commands wait on.
-
-**Acceptance criteria:**
-
-- [ ] The backend emits a per-session ready event when the prompt is recognised (shell-integration marker), with a fallback on first output after spawn.
-- [ ] A configurable timeout marks the pane "not ready" with an error instead of waiting forever (a relaunched command that never returns a prompt does not hang the restore, 13.5:8).
-- [ ] No `sleep`-based readiness remains in the restore path.
-
-**Verification:** `cargo test --manifest-path src-tauri/Cargo.toml`; `pnpm test`; manual: pwsh, bash and a WSL profile each emit ready.
-
-### E17-12 — Capture the command still running in each pane and relaunch it as typed
-
-```yaml
-id: E17-12
-depends-on: [E17-11, E17-19]
-refs: [PRJ-004, PRJ-008, 14.1]
-covers: [PRJ-004, PRJ-008, 14.1:2, 16:7]
-type: task
-scope: ui
-size: M
-```
-
-**Goal:** Each pane remembers the command line still running when the space is saved, so restore can relaunch it
-(decision 26). The line comes from shell integration (OSC 133;C with the command text: pwsh and fish today, bash and zsh
-after E17-19); panes without it (cmd, nu, profiles without integration) keep no command and reopen with an empty shell.
-
-**Acceptance criteria:**
-
-- [ ] The pane records the command text at command start and clears it at command end (133;D); the saved state holds it only while it runs.
-- [ ] Relaunch sends the captured line to the same profile's shell as typed input after the E17-11 ready event; it is never rebuilt by concatenating parts (14.1:2).
-- [ ] A restored tab is cold until it is first shown (decision 33), so its commands relaunch when its shell starts
-      then, not when lut starts; E17-13 asks at that moment.
-- [ ] A user-triggered "Relaunch" action runs the pane's command once (P0 manual); it is offered only for panes with
-      a saved command, so only while command saving is on (decision 28).
-
-**Verification:** `pnpm test` (capture and clear on 133;C/D); manual: run a command containing quotes in pwsh and bash, restart, relaunch it.
-
-### E17-13 — Ask before relaunching: run, always in this Space, or don't run
-
-```yaml
-id: E17-13
-depends-on: [E17-12, E14-02]
-refs: [PRJ-007, 8.4, 8.5, 14.1]
-covers: [PRJ-007, F4:5, 8.4:8, 8.5:1, 8.5:6, 16:14, 13.2:18]
-type: task
-scope: ui
-size: M
-```
-
-**Goal:** P1 restore: before relaunching a pane's command, ask unless the space already approves it (decision 26).
-
-**Acceptance criteria:**
-
-- [ ] Each relaunch asks "Run" (this time only), "Always in this Space" (stores an approval for that command, cwd and profile in the space; any change asks again) or "Don't run" (the pane opens an empty shell).
-- [ ] Approved commands relaunch without asking; previewing a space never relaunches anything; an imported space carries no approvals (16:14, 13.2:18).
-- [ ] The consent request is exposed as data (commands, cwd, profile, env) for the E18 modal.
-
-**Verification:** `pnpm test` (approval matrix, invalidation when command, cwd or profile change); manual: restart with `pnpm dev` running → asked; "Always in this Space" → the next restart relaunches it without asking.
-
-### E17-14 — Relaunch each command at most once and add a global relaunch switch
-
-```yaml
-id: E17-14
-depends-on: [E17-13, E17-07]
-refs: [8.4, 8.5, F4:5]
-covers: [8.4:8, 8.5:5, 16:12, F4:5]
-type: task
-scope: ui
-size: S
-```
-
-**Goal:** Relaunched commands never run twice (16:12) and the user can disable relaunching globally (8.5:5).
-
-**Acceptance criteria:**
-
-- [ ] A per-session guard relaunches each command at most once per restore, including duplicate ready events and a Space unarchived during the session; an explicit "Retry" after a failed run (E17-15) starts a new attempt.
-- [ ] A global `relaunchCommands` setting (default off) turns relaunching on; while off, panes reopen with an empty shell. It is checked at execution time, not only at plan time.
-- [ ] Command text is saved only while `relaunchCommands` is on (decisions 28 and 33: every start restores the saved
-      Spaces, so this switch is the opt-in of §14.2); turning it off clears the saved commands.
-- [ ] Tests: dedupe under duplicate ready events and an unarchived Space; Retry after a failure runs again; global switch off → no command runs, consent is not even requested.
-
-**Verification:** `pnpm test`; manual: disable relaunching, restart a space with an approved command → nothing runs.
-
-### E17-15 — Record per-pane restore results and recovery actions
-
-```yaml
-id: E17-15
-depends-on: [E17-13, E17-14]
-refs: [8.4, 8.5, 14.1]
-covers: [8.4:9, 8.5:4, 14.1:3]
-type: task
-scope: ui
-size: S
-```
-
-**Goal:** Each pane exposes its restore result, errors and the actions "Retry" and "Open shell without command", plus what was executed with which cwd/environment.
-
-**Acceptance criteria:**
-
-- [ ] Per-pane result state (pending/ready/ran/failed/skipped) with error detail, including inaccessible-profile and failed-command detection.
-- [ ] The actions are store functions; retry respects dedupe and policy.
-- [ ] Executed command, cwd, profile and relevant env are recorded and queryable (rendered by E18).
-
-**Verification:** `pnpm test` (failed command → failed state; retry runs once; open-shell-only skips the command).
-
 ### E17-17 — Add serialization and startup integration tests and measure restore time
 
 ```yaml
 id: E17-17
-depends-on: [E17-07, E17-10, E17-15]
+depends-on: [E17-07, E17-10]
 refs: [F4, 13.2, 13.4]
 covers: [F4:9, F4:gate, 13.4:8, 13.2:10]
 type: task
@@ -5124,39 +5007,17 @@ size: M
 **Acceptance criteria:**
 
 - [ ] Unit tests for saved-state serialization; integration tests for boot restore in both startup modes and for unarchive.
-- [ ] Gate scenario covered: restart, open a three-pane space, structure recovered, only authorized commands run, errors reported, no duplicated processes.
+- [ ] Gate scenario covered: restart, open a three-pane space, structure recovered, no command runs, errors reported,
+      no duplicated processes.
 - [ ] Restore time of a space with multiple tools measured and recorded in the PR (13.4:8).
 
 **Verification:** `pnpm test`; `pnpm typecheck`; manual gate run documented in the PR.
 
-### E17-19 — Report the command line from bash and zsh shell integration
-
-```yaml
-id: E17-19
-depends-on: []
-refs: [.docs/plan/analysis/backend-core.md]
-covers: [PRJ-004]
-type: task
-scope: be
-size: S
-```
-
-**Goal:** bash and zsh shell integration send the command text at command start, as pwsh (`profile.ps1`) and fish
-(`init.fish`) already do, so E17-12 can capture the command still running in a pane (decision 26).
-
-**Acceptance criteria:**
-
-- [ ] `bashrc.bash` and `zshrc.zsh` send OSC 133;C with the command text, escaped like `profile.ps1` and `init.fish`.
-- [ ] The script tests (`bashrc.test.bash`, `zshrc.test.py`) cover a command with spaces, quotes and a semicolon.
-
-**Verification:** the bash and zsh script tests pass; manual: run a command with quotes in bash (WSL) and check the 133;C
-text in the PTY output.
-
-### E17-18 — Close-out: startup, archive and relaunch
+### E17-18 — Close-out: startup and archive
 
 ```yaml
 id: E17-18
-depends-on: [E17-07, E17-10, E17-11, E17-12, E17-13, E17-14, E17-15, E17-17, E17-19]
+depends-on: [E17-07, E17-10, E17-17]
 refs: []
 covers: []
 type: closeout
@@ -5166,16 +5027,16 @@ size: XS
 
 **Goal:** Verify every item of this epic is delivered (validator coverage), run the epic's verification commands, and add any discovered work to plan.md (or state 'nothing new').
 
-## E18 — Spaces settings and relaunch UI
+## E18 — Spaces settings
 
 ```yaml
 id: E18
 depends-on: [E11, E16, E17, E13]
-refs: [UX-003, 10.2, 8.5, F4, .docs/plan/analysis/app-shell.md, .docs/plan/analysis/state-settings.md]
+refs: [UX-003, 10.2, F4, .docs/plan/analysis/app-shell.md, .docs/plan/analysis/state-settings.md]
 ```
 
-The Spaces view of the sidebar, a Settings › Spaces page to configure Spaces and restore archived ones, the startup
-settings, the relaunch consent modal and the restore error surfaces, built on the user's E11 designs.
+The Spaces view of the sidebar, the startup settings and a Settings › Spaces page to configure Spaces and restore
+archived ones, built on the user's E11 designs.
 
 ### E18-09 — Spaces sidebar view on the design
 
@@ -5252,80 +5113,11 @@ size: S
 
 **Verification:** `pnpm test`; manual: archive, restart, unarchive from Settings → tabs and cwds back.
 
-### E18-05 — Implement the relaunch consent modal with command preview
-
-```yaml
-id: E18-05
-depends-on: [E11-05, E17-13]
-refs: [8.5, 14.1]
-covers: [F4:3, 8.5:2, 8.5:3, 14.1:3]
-type: task
-scope: ui
-size: S
-```
-
-**Goal:** Show which commands will be relaunched, with directory, shell/WSL and relevant variables, and collect consent.
-
-**Acceptance criteria:**
-
-- [ ] The modal renders the consent request produced by the E17 policy engine: per-pane command, cwd, profile/WSL distro and relevant env.
-- [ ] "Run", "Always in this Space" and "Don't run" map to the E17-13 approvals.
-- [ ] "Don't run" opens shells without running commands.
-
-**Verification:** `pnpm test`; manual: restart with `pnpm dev` running → the modal lists it; "Don't run" → nothing runs.
-
-### E18-06 — Show per-pane restore results and recovery actions
-
-```yaml
-id: E18-06
-depends-on: [E18-05, E11-05, E17-15]
-refs: [8.4]
-covers: [8.4:9]
-type: task
-scope: ui
-size: S
-```
-
-**Goal:** Render restore errors per pane with "Retry" and "Open shell without command".
-
-**Acceptance criteria:**
-
-- [ ] Failed or skipped panes show the error and the two actions, wired to the E17 result actions.
-- [ ] Errors never block the rest of the app.
-
-**Verification:** `pnpm test`; manual: space with a missing cwd → error shown, "Open shell without command" works.
-
-### E18-07 — Relaunch setting
-
-```yaml
-id: E18-07
-depends-on: [E17-14, E11-03, E13-07]
-refs: [PRJ-016, PRJ-018, 8.5, .docs/plan/analysis/proposal.md, .docs/plan/analysis/decisions.md]
-covers: [8.5:5]
-type: task
-scope: ui
-size: S
-```
-
-**Goal:** Users turn relaunching on in the settings surface designed in E11-03, next to the startup settings of
-Settings › General (E16-15, E17-07).
-
-**Acceptance criteria:**
-
-- [ ] The relaunch switch of E17-14 is in Settings › General, next to the startup settings, with a warning that running
-      command lines are saved locally to relaunch them and may contain secrets (decisions 28 and 33).
-- [ ] Changes are saved through the settings store and apply at once: turning it off stops saving commands and clears
-      the saved ones.
-- [ ] Component tests for the switch and the warning.
-
-**Verification:** `pnpm test`; manual: turn it on, run a command, relaunch; turn it off and check the saved commands
-are gone.
-
-### E18-08 — Close-out: spaces settings and relaunch UI
+### E18-08 — Close-out: spaces settings
 
 ```yaml
 id: E18-08
-depends-on: [E18-09, E18-02, E18-03, E18-05, E18-06, E18-07]
+depends-on: [E18-09, E18-02, E18-03]
 refs: []
 type: closeout
 scope: none
@@ -5999,7 +5791,7 @@ size: M
 
 ```yaml
 id: E21-03
-depends-on: [E21-02, E11-05, E11-06, E17-15]
+depends-on: [E21-02, E11-05, E11-06]
 refs: [PRJ-010, 8.6]
 covers: [PRJ-010]
 type: task
@@ -6419,10 +6211,10 @@ size: XS
 ```yaml
 id: E23
 depends-on: [E14, E16, E17, E11]
-refs: [PRO-007, PRJ-015, F4:8, 16:14]
+refs: [PRO-007, PRJ-015, F4:8]
 ```
 
-Portable export/import schema for profiles and spaces that never contains secrets; imported spaces never relaunch commands without consent.
+Portable export/import schema for profiles and spaces that never contains secrets.
 
 ### E23-01 — Define the portable export schema without secrets
 
@@ -6467,27 +6259,26 @@ size: S
 
 **Verification:** `pnpm test`; manual: export two profiles, import them into a clean data dir.
 
-### E23-03 — Export and import spaces without relaunch approvals
+### E23-03 — Export and import spaces
 
 ```yaml
 id: E23-03
-depends-on: [E23-01, E11-05, E17-13]
-refs: [PRJ-015, 16:14]
-covers: [PRJ-015, 16:14]
+depends-on: [E23-01, E11-05]
+refs: [PRJ-015]
+covers: [PRJ-015]
 type: task
 scope: ui
 size: M
 ```
 
-**Goal:** Users export and import spaces; an imported space never relaunches a command without consent.
+**Goal:** Users export and import spaces.
 
 **Acceptance criteria:**
 
-- [ ] Export includes the saved layout, per-pane profile references and running commands, without secrets or relaunch approvals.
-- [ ] An imported space has no approvals: every relaunch asks (E17-13) until the user chooses "Always in this Space".
+- [ ] Export includes the saved layout and per-pane profile references, without secrets.
 - [ ] Missing referenced profiles produce repairable errors, not failures.
 
-**Verification:** `pnpm test`; manual: import a space with a running command → consent requested, nothing runs before.
+**Verification:** `pnpm test`; manual: export a space, import it, and check its tabs, layout, cwds and profiles.
 
 ### E23-04 — Close-out: export/import
 
@@ -8495,3 +8286,24 @@ add any discovered work to plan.md (or state 'nothing new').
 - `F7:4` — Multiwindow (post-v1).
 - `F7:gate` — Multiwindow gate (post-v1).
 - `agents/decision-client` — Frontend permission-decision client belongs to AGT-011 (P2, post-v1); kept dormant.
+- `PRJ-004` — Command relaunch is out of scope (decision 34).
+- `PRJ-007` — Command relaunch is out of scope (decision 34).
+- `PRJ-008` — Command relaunch is out of scope (decision 34).
+- `F4:3` — Command relaunch is out of scope (decision 34).
+- `F4:5` — Command relaunch is out of scope (decision 34).
+- `8.4:6` — Command relaunch is out of scope (decision 34).
+- `8.4:8` — Command relaunch is out of scope (decision 34).
+- `8.4:9` — Command relaunch is out of scope (decision 34).
+- `8.5:1` — Command relaunch is out of scope (decision 34).
+- `8.5:2` — Command relaunch is out of scope (decision 34).
+- `8.5:3` — Command relaunch is out of scope (decision 34).
+- `8.5:4` — Command relaunch is out of scope (decision 34).
+- `8.5:5` — Command relaunch is out of scope (decision 34).
+- `8.5:6` — Command relaunch is out of scope (decision 34).
+- `13.2:18` — Command relaunch is out of scope (decision 34).
+- `13.5:8` — Command relaunch is out of scope (decision 34).
+- `14.1:2` — Command relaunch is out of scope (decision 34).
+- `14.1:3` — Command relaunch is out of scope (decision 34).
+- `16:7` — Command relaunch is out of scope (decision 34).
+- `16:12` — Command relaunch is out of scope (decision 34).
+- `16:14` — Command relaunch is out of scope (decision 34).

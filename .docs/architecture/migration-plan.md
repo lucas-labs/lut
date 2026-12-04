@@ -83,8 +83,8 @@ pane (E14-14). **Gate:** E14-17 (two panes with different profiles persist and r
 - **E16** validates the Spaces' saved state on load (E16-03, PR-007) and adds the split ratios to it (E16-05); the
   saved state itself, with runtime ids regenerated at load, was already there.
 - **E17** every Space is always open and restored at each start, which lut already did, so the §8.4 orchestrator
-  (PR-008) was not needed. E17 adds the startup setting (E17-07), archiving (E17-10), the shell-ready event (E17-11) and
-  relaunching commands with consent (E17-12 to E17-15). **Tests:** E17-17 (serialization, startup integration, restore
+  (PR-008) was not needed. E17 adds the startup setting (E17-07) and archiving (E17-10); restore never relaunches a
+  command (decision 34). **Tests:** E17-17 (serialization, startup integration, restore
   time).
 
 ### 7. Agents (F5): E19, E20, E21
