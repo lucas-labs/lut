@@ -102,7 +102,7 @@ export function CommitBox({ scm, blocked }: { scm: SourceControlPanelState; bloc
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              variant={canCommit ? 'default' : 'outline'}
+              variant={canCommit ? 'solid' : 'outline'}
               aria-disabled={!canCommit}
               onClick={commit}
               className={ACTION_CLASS}

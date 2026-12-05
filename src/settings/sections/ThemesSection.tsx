@@ -374,10 +374,16 @@ function ThemeCard({ theme, mode, selected, custom, onSelect, onEdit, onRemove, 
       </button>
       {custom ? (
         <span className="absolute top-1.5 right-1.5 flex gap-0.5 opacity-0 transition-opacity group-hover/card:opacity-100 focus-within:opacity-100">
-          <Button variant="secondary" size="icon-xs" aria-label={`Edit ${theme.name}`} onClick={onEdit}>
+          <Button variant="solid" tint="secondary" size="icon-xs" aria-label={`Edit ${theme.name}`} onClick={onEdit}>
             <PencilIcon size="xs" />
           </Button>
-          <Button variant="secondary" size="icon-xs" aria-label={`Remove ${theme.name}`} onClick={onRemove}>
+          <Button
+            variant="solid"
+            tint="secondary"
+            size="icon-xs"
+            aria-label={`Remove ${theme.name}`}
+            onClick={onRemove}
+          >
             <DeleteIcon size="xs" />
           </Button>
         </span>
