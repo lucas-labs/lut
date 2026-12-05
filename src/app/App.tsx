@@ -186,6 +186,7 @@ export default function App() {
                     tabs={tabs}
                     onNewSpace={() => void workspace.newSpace()}
                     onDeleteSpace={workspace.deleteSpace}
+                    onArchiveSpace={(id) => void closeGuards.handleArchiveSpace(id)}
                     onNewTabInSpace={workspace.newTabInSpace}
                     onJumpTab={workspace.jumpToTab}
                     onCloseTab={closeGuards.handleClose}
@@ -278,6 +279,7 @@ export default function App() {
                 cdInNewTab={terminals.cdInNewTab}
                 closeTab={closeGuards.handleClose}
                 onPathsDeleted={closeGuards.handlePathsDeleted}
+                archiveSpace={(id) => void closeGuards.handleArchiveSpace(id)}
               />
             }
             workspace={

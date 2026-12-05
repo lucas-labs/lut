@@ -17,7 +17,17 @@ import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import { useShortcutLabel } from '@/modules/shortcuts';
 import { SidebarViewHeader } from '@/modules/sidebar';
 import { ColorMenu, colorTint } from '@/modules/theme';
-import { ChevronIcon, DeleteIcon, GhostIcon, OptionsIcon, PencilIcon, PlusIcon, SaveIcon, XIcon } from '@lut/lut-icons';
+import {
+  ArchiveIcon,
+  ChevronIcon,
+  DeleteIcon,
+  GhostIcon,
+  OptionsIcon,
+  PencilIcon,
+  PlusIcon,
+  SaveIcon,
+  XIcon,
+} from '@lut/lut-icons';
 import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { InlineRename } from './components/InlineRename';
@@ -31,6 +41,7 @@ type Props = {
   tabs: Tab[];
   onNewSpace: () => void;
   onDeleteSpace: (id: string) => void;
+  onArchiveSpace: (id: string) => void;
   onNewTabInSpace: (spaceId: string) => void;
   onJumpTab: (id: number) => void;
   onCloseTab: (id: number) => void;
@@ -96,6 +107,7 @@ export function SpacesView({
   tabs,
   onNewSpace,
   onDeleteSpace,
+  onArchiveSpace,
   onNewTabInSpace,
   onJumpTab,
   onCloseTab,
@@ -284,6 +296,7 @@ export function SpacesView({
       }}
       onCancelRename={() => setEditingId(null)}
       onDelete={() => onDeleteSpace(sp.id)}
+      onArchive={() => onArchiveSpace(sp.id)}
       onNewTab={() => onNewTabInSpace(sp.id)}
       onSave={() => void saveEphemeralSpace(sp.id)}
       onOpenSettings={() => openSpaceSettings(sp)}
@@ -411,7 +424,7 @@ type SpaceRowProps = {
   onCommitRename: (name: string) => void;
   onCancelRename: () => void;
   onDelete: () => void;
-  /** Saves the ephemeral Space (E16-16); only it offers this. */
+  onArchive: () => void;
   onSave: () => void;
   onNewTab: () => void;
   onOpenSettings: () => void;
@@ -443,6 +456,7 @@ function SpaceRow({
   onCommitRename,
   onCancelRename,
   onDelete,
+  onArchive,
   onSave,
   onNewTab,
   onOpenSettings,
@@ -589,6 +603,12 @@ function SpaceRow({
         {canDelete && (
           <>
             <ContextMenuSeparator />
+            {!ephemeral && (
+              <ContextMenuItem onSelect={onArchive}>
+                <ArchiveIcon size="sm" />
+                <span className="flex-1">Archive space</span>
+              </ContextMenuItem>
+            )}
             <ContextMenuItem variant="destructive" onSelect={onDelete}>
               <DeleteIcon size="sm" />
               <span className="flex-1">Delete space</span>

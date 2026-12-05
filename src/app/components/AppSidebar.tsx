@@ -36,6 +36,8 @@ type Props = {
   closeTab: (id: number) => void;
   /** Closes the tabs of files the explorer deleted, asking first for unsaved ones. */
   onPathsDeleted: (paths: string[]) => void;
+  /** Archives a Space, asking first when its tabs hold unsaved changes or running programs. */
+  archiveSpace: (id: string) => void;
 };
 
 /** The sidebar (E09-08): the spaces, explorer or Git view, and the rail that switches them. */
@@ -52,6 +54,7 @@ export function AppSidebar({
   cdInNewTab,
   closeTab,
   onPathsDeleted,
+  archiveSpace,
 }: Props) {
   const openGitDiffTab = useNavigationStore((s) => s.openGitDiffTab);
   const onExplorerPathRenamed = useCallback((from: string, to: string) => {
@@ -83,6 +86,7 @@ export function AppSidebar({
               tabs={tabs}
               onNewSpace={() => void workspace.newSpace()}
               onDeleteSpace={workspace.deleteSpace}
+              onArchiveSpace={archiveSpace}
               onNewTabInSpace={workspace.newTabInSpace}
               onJumpTab={workspace.jumpToTab}
               onCloseTab={closeTab}

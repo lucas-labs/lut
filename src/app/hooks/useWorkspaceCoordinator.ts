@@ -39,9 +39,6 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     enabled: spacesHydrated,
   });
 
-  // Settings › Spaces reads and edits the Spaces through this window (E18-02).
-  useEffect(() => bridgeSpaceEvents(), []);
-
   const prevSpaceRef = useRef(activeSpaceId);
   useEffect(() => {
     if (!spacesHydrated || !activeSpaceId) return;
@@ -86,6 +83,9 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     if (!nextSpaceId) return;
     nav().removeTabsForSpace(id, nextSpaceId);
   }, []);
+
+  // The Settings window changes the Spaces through these events.
+  useEffect(() => bridgeSpaceEvents(deleteSpace), [deleteSpace]);
 
   /** Sets a Space's root; the ephemeral Space keeps it for the session, as it does a rename. */
   const setSpaceRoot = useCallback((spaceId: string, root: string | null) => {

@@ -1,7 +1,7 @@
 import { type CloseTabsPlan, useNavigationStore } from '@/modules/navigation';
-import { archiveSpace } from '@/modules/spaces';
+import { archiveSpace, listenArchiveRequests } from '@/modules/spaces';
 import type { Tab } from '@/modules/tabs';
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useTabCloseGuards } from './useTabCloseGuards';
 
 /** The navigation store's current state, for callbacks that must not close over a render's. */
@@ -73,6 +73,9 @@ export function useTabClosing({ tabs, activeId, forgetEditor, forgetPreview }: T
     disposeTabs,
     archiveSpace: archive,
   });
+
+  const { handleArchiveSpace } = guards;
+  useEffect(() => listenArchiveRequests((id) => void handleArchiveSpace(id)), [handleArchiveSpace]);
 
   return { ...guards, disposeTab };
 }

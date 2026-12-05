@@ -28,6 +28,7 @@ let undoPresenter: () => void = () => {};
 const props = {
   onNewSpace: vi.fn(),
   onDeleteSpace: vi.fn(),
+  onArchiveSpace: vi.fn(),
   onNewTabInSpace: vi.fn(),
   onJumpTab: vi.fn(),
   onCloseTab: vi.fn(),
@@ -209,6 +210,18 @@ describe('SpacesView', () => {
     expect(row('b')?.querySelector('input')).not.toBeNull();
   });
 
+  it('archives a Space from its menu, but not the ephemeral Space nor the last one', async () => {
+    await render();
+    await openMenu('b');
+    await chooseItem('Archive space');
+    expect(props.onArchiveSpace).toHaveBeenCalledWith('b');
+    await openMenu(EPHEMERAL_SPACE_ID);
+    expect(menuItem('Archive space')).toBeUndefined();
+    act(() => useSpaces.getState().hydrate([useSpaces.getState().spaces[0]], 'a'));
+    await openMenu('a');
+    expect(menuItem('Archive space')).toBeUndefined();
+  });
+
   it("colours a Space from its menu with a tab's colour row, and takes it off", async () => {
     await render();
     await openMenu('b');
@@ -335,6 +348,7 @@ describe('SpacesView on the compact sidebar (E27-01)', () => {
       'Rename space',
       'New tab',
       'Space settings…',
+      'Archive space',
       'Delete space',
     ]);
     await chooseItem('New tab');
