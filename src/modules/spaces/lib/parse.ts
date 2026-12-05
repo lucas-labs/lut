@@ -121,6 +121,7 @@ function space(value: unknown, path: string): SpaceMeta {
   const raw = dict(value, path);
   // A colour is kept as a tab's is; one of another kind (an old palette index) is dropped, not refused.
   const color = typeof raw.color === 'string' ? raw.color : undefined;
+  const archived = optional(raw.archived, `${path}.archived`, flag) === true;
   return {
     id: text(raw.id, `${path}.id`),
     name: text(raw.name, `${path}.name`),
@@ -130,6 +131,7 @@ function space(value: unknown, path: string): SpaceMeta {
     ...(color !== undefined && { color }),
     createdAt: count(raw.createdAt, `${path}.createdAt`),
     updatedAt: count(raw.updatedAt, `${path}.updatedAt`),
+    ...(archived && { archived: true as const }),
   };
 }
 

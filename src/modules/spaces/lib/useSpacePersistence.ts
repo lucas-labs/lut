@@ -37,7 +37,8 @@ export function spaceWrites(
   for (const { id } of spaces) {
     if (!groups.has(id) && last.has(id)) groups.set(id, []);
   }
-  for (const space of spaces) if (space.ephemeral) groups.delete(space.id);
+  const saved = new Set(spaces.filter((s) => s.ephemeral === undefined).map((s) => s.id));
+  for (const id of groups.keys()) if (!saved.has(id)) groups.delete(id);
 
   const writes: { spaceId: string; state: SpaceState }[] = [];
   for (const [spaceId, group] of groups) {

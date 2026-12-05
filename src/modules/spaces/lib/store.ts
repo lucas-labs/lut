@@ -17,6 +17,8 @@ export type SpaceMeta = {
   updatedAt: number;
   /** Set on the ephemeral Space (E16-15), which is never saved; holds the name it started with. Save drops it. */
   ephemeral?: { name: string };
+  /** Set on an archived Space: hidden, its sessions closed, its saved state kept until it is unarchived. */
+  archived?: true;
 };
 
 export type SpaceState = {

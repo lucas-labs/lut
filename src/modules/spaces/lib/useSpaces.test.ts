@@ -8,7 +8,7 @@ const store = vi.hoisted(() => ({
 }));
 vi.mock('./store', () => ({ ...store, newSpaceId: () => 'sp-new' }));
 
-const { useSpaces } = await import('./useSpaces');
+const { canArchive, useSpaces } = await import('./useSpaces');
 type SpaceMeta = import('./store').SpaceMeta;
 
 const space = (id: string, over: Partial<SpaceMeta> = {}): SpaceMeta => ({
@@ -65,5 +65,46 @@ describe('saving the ephemeral Space (E16-16)', () => {
     await useSpaces.getState().save('eph');
     expect(store.saveActiveId).toHaveBeenCalledWith('a');
     expect(store.saveActiveId).not.toHaveBeenCalledWith('eph');
+  });
+});
+
+describe('archived Spaces in the Spaces store', () => {
+  const archivedB = { ...space('b'), archived: true as const };
+
+  beforeEach(() => {
+    useSpaces
+      .getState()
+      .hydrate([ephemeral, space('a')], 'a', {}, { spaces: [archivedB], states: new Map() });
+  });
+
+  it('keeps them, marked, after the others in every saved list', () => {
+    useSpaces.getState().rename('a', 'Renamed');
+    expect(store.saveSpacesList).toHaveBeenLastCalledWith([
+      ephemeral,
+      expect.objectContaining({ id: 'a', name: 'Renamed' }),
+      archivedB,
+    ]);
+    useSpaces.getState().remove('a');
+    expect(store.saveSpacesList).toHaveBeenLastCalledWith([ephemeral, archivedB]);
+  });
+
+  it('deletes an archived Space with its saved state, and leaves the others', () => {
+    expect(useSpaces.getState().remove('b')).toBe('a');
+    expect(useSpaces.getState().archived.spaces).toEqual([]);
+    expect(useSpaces.getState().spaces.map((s) => s.id)).toEqual(['eph', 'a']);
+    expect(store.saveSpacesList).toHaveBeenLastCalledWith([ephemeral, space('a')]);
+    expect(store.deleteSpaceData).toHaveBeenCalledWith('b');
+  });
+
+  it('edits an archived Space too', () => {
+    useSpaces.getState().rename('b', 'Kept');
+    expect(useSpaces.getState().archived.spaces[0]).toMatchObject({ name: 'Kept', archived: true });
+    expect(useSpaces.getState().spaces.map((s) => s.id)).toEqual(['eph', 'a']);
+  });
+
+  it('lets neither the ephemeral Space nor the last one be archived', () => {
+    expect(canArchive(useSpaces.getState().spaces, 'eph')).toBe(false);
+    expect(canArchive(useSpaces.getState().spaces, 'a')).toBe(true);
+    expect(canArchive([space('a')], 'a')).toBe(false);
   });
 });

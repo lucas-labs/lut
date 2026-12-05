@@ -119,6 +119,15 @@ describe('parseSpacesStore', () => {
     expect(parsed.spaces.map((s) => s.toolsFollow)).toEqual(['pane', 'space']);
   });
 
+  it('reads an archived Space with its saved state, and a Space that does not say as not archived', () => {
+    const parsed = parseSpacesStore(
+      store([], [['spaces', [space('a'), space('b', { archived: true })]]]),
+    );
+    expect(parsed.spaces[0]).not.toHaveProperty('archived');
+    expect(parsed.spaces[1].archived).toBe(true);
+    expect(parsed.states.get('b')?.tabs).toHaveLength(1);
+  });
+
   it('reads an empty store as no Spaces, as on the first run', () => {
     expect(parseSpacesStore([])).toEqual({
       spaces: [],
@@ -135,6 +144,7 @@ describe('parseSpacesStore', () => {
     expect(failedAt([['spaces', [space('a', { toolsFollow: 'tab' })]]])).toBe(
       'spaces[0].toolsFollow',
     );
+    expect(failedAt([['spaces', [space('a', { archived: 'yes' })]]])).toBe('spaces[0].archived');
     expect(failedAt([['activeId', 4]])).toBe('activeId');
     expect(failedAt(store([], [['state:a', { tabs: {}, activeTabIndex: 0 }]]))).toBe(
       'state:a.tabs',

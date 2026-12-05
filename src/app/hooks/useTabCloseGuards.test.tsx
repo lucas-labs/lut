@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { initialNavigationData, useNavigationStore } from '@/modules/navigation';
 import { startSessionReconciler } from '@/modules/sessions';
+import { useSpaces } from '@/modules/spaces';
 import { act, createElement, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTabCloseGuards } from './useTabCloseGuards';
 
-const fake = vi.hoisted(() => ({ busy: true, dispose: vi.fn() }));
+const fake = vi.hoisted(() => ({ busy: true, dispose: vi.fn(), archive: vi.fn() }));
 
 vi.mock('@/modules/terminal/lib/terminalSessionApi', async (original) => ({
   ...(await original<typeof import('@/modules/terminal/lib/terminalSessionApi')>()),
@@ -39,6 +40,7 @@ function Harness() {
     disposeTab: (id) => store().closeTab(id),
     disposeTabs: (anchorId, plan) => store().closeTabs(anchorId, plan),
     disposeDeletedTabs: () => {},
+    archiveSpace: fake.archive,
   });
   useLayoutEffect(() => {
     probe.current = result;
@@ -51,6 +53,7 @@ beforeEach(async () => {
   store().markBooted();
   stop = startSessionReconciler();
   fake.dispose.mockClear();
+  fake.archive.mockClear();
   fake.busy = true;
   host = document.createElement('div');
   document.body.append(host);
@@ -106,5 +109,51 @@ describe('closing a terminal tab with a running process', () => {
     await act(async () => guards().confirmTerminalClose());
     expect(store().tabs).toEqual([]);
     expect(store().activeId).toBeNull();
+  });
+});
+
+describe('archiving a Space', () => {
+  const space = (id: string) => ({
+    id,
+    name: id.toUpperCase(),
+    root: null,
+    toolsFollow: 'pane' as const,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+
+  beforeEach(() => {
+    useSpaces.getState().hydrate([space('a'), space('b')], 'a');
+    store().newTabInSpace('b');
+  });
+
+  it('asks first when its tabs run a process, and archives on accept', async () => {
+    await act(async () => guards().handleArchiveSpace('b'));
+    expect(guards().pendingCloseMany).toMatchObject({ kind: 'archive', spaceId: 'b', spaceName: 'B' });
+    expect(fake.archive).not.toHaveBeenCalled();
+
+    await act(async () => guards().confirmCloseMany());
+    expect(fake.archive).toHaveBeenCalledWith('b');
+    expect(guards().pendingCloseMany).toBeNull();
+  });
+
+  it('keeps the Space when the user cancels', async () => {
+    await act(async () => guards().handleArchiveSpace('b'));
+    await act(async () => guards().cancelCloseMany());
+    expect(fake.archive).not.toHaveBeenCalled();
+  });
+
+  it('archives an idle Space straight away', async () => {
+    fake.busy = false;
+    await act(async () => guards().handleArchiveSpace('b'));
+    expect(guards().pendingCloseMany).toBeNull();
+    expect(fake.archive).toHaveBeenCalledWith('b');
+  });
+
+  it('does not ask for the last Space, which cannot be archived', async () => {
+    useSpaces.getState().hydrate([space('b')], 'b');
+    await act(async () => guards().handleArchiveSpace('b'));
+    expect(guards().pendingCloseMany).toBeNull();
+    expect(fake.archive).not.toHaveBeenCalled();
   });
 });

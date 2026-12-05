@@ -9,6 +9,7 @@ import {
 } from '@/app/hooks/tabCloseGuards';
 import { hasUnsavedChanges } from '@/modules/navigation';
 import { usePreferencesStore } from '@/modules/settings/preferences';
+import { canArchive, useSpaces } from '@/modules/spaces';
 import {
   type CloseTabsPlan,
   planCloseOtherTabs,
@@ -28,6 +29,7 @@ type Params = {
   disposeTab: (id: number) => void;
   disposeDeletedTabs: (ids: number[]) => void;
   disposeTabs: (anchorId: number, plan: CloseTabsPlan) => void;
+  archiveSpace: (spaceId: string) => void;
 };
 
 /**
@@ -41,6 +43,7 @@ export function useTabCloseGuards({
   disposeTab,
   disposeDeletedTabs,
   disposeTabs,
+  archiveSpace,
 }: Params) {
   const tabsRef = useRef(tabs);
   const activeIdRef = useRef(activeId);
@@ -104,6 +107,12 @@ export function useTabCloseGuards({
     [],
   );
 
+  const spaceTabIds = useCallback(
+    (spaceId: string) =>
+      tabsRef.current.filter((tab) => tab.spaceId === spaceId).map((tab) => tab.id),
+    [],
+  );
+
   const withCurrentActive = useCallback(
     (plan: CloseTabsPlan): CloseTabsPlan => ({
       closeIds: plan.closeIds,
@@ -142,21 +151,55 @@ export function useTabCloseGuards({
     [handleCloseMany],
   );
 
+  /** Archives a Space, asking first when its tabs hold unsaved changes or running programs. */
+  const handleArchiveSpace = useCallback(
+    async (spaceId: string) => {
+      const { spaces } = useSpaces.getState();
+      if (!canArchive(spaces, spaceId)) return;
+      const closeIds = spaceTabIds(spaceId);
+      const requestId = ++closeManyRequestRef.current;
+      const hazards = await evaluateCloseMany(closeIds);
+      if (requestId !== closeManyRequestRef.current) return;
+      if (hasCloseManyHazards(hazards)) {
+        const spaceName = spaces.find((s) => s.id === spaceId)?.name ?? '';
+        setPendingCloseMany({ kind: 'archive', spaceId, spaceName, closeIds, ...hazards });
+        return;
+      }
+      archiveSpace(spaceId);
+    },
+    [archiveSpace, evaluateCloseMany, spaceTabIds],
+  );
+
   const confirmCloseMany = useCallback(async () => {
     if (pendingCloseMany === null) return;
     const requestId = ++closeManyRequestRef.current;
     setCloseManyConfirming(true);
-    const hazards = await evaluateCloseMany(pendingCloseMany.plan.closeIds);
+    // A Space's tabs are read again: one opened in it since is closed too, so it is checked too.
+    const pending =
+      pendingCloseMany.kind === 'archive'
+        ? { ...pendingCloseMany, closeIds: spaceTabIds(pendingCloseMany.spaceId) }
+        : pendingCloseMany;
+    const hazards = await evaluateCloseMany(
+      pending.kind === 'archive' ? pending.closeIds : pending.plan.closeIds,
+    );
     if (requestId !== closeManyRequestRef.current) return;
-    if (hasNewCloseManyHazards(pendingCloseMany, hazards)) {
-      setPendingCloseMany({ ...pendingCloseMany, ...hazards });
+    if (hasNewCloseManyHazards(pending, hazards)) {
+      setPendingCloseMany({ ...pending, ...hazards });
       setCloseManyConfirming(false);
       return;
     }
-    disposeTabs(pendingCloseMany.anchorId, withCurrentActive(pendingCloseMany.plan));
+    if (pending.kind === 'archive') archiveSpace(pending.spaceId);
+    else disposeTabs(pending.anchorId, withCurrentActive(pending.plan));
     setPendingCloseMany(null);
     setCloseManyConfirming(false);
-  }, [pendingCloseMany, disposeTabs, evaluateCloseMany, withCurrentActive]);
+  }, [
+    pendingCloseMany,
+    archiveSpace,
+    disposeTabs,
+    evaluateCloseMany,
+    spaceTabIds,
+    withCurrentActive,
+  ]);
 
   const cancelCloseMany = useCallback(() => {
     closeManyRequestRef.current += 1;
@@ -215,6 +258,7 @@ export function useTabCloseGuards({
     handleClose,
     handleCloseTabsToRight,
     handleCloseOtherTabs,
+    handleArchiveSpace,
     confirmClose,
     cancelClose,
     confirmTerminalClose,

@@ -1,4 +1,5 @@
 import { type CloseTabsPlan, useNavigationStore } from '@/modules/navigation';
+import { archiveSpace } from '@/modules/spaces';
 import type { Tab } from '@/modules/tabs';
 import { useCallback } from 'react';
 import { useTabCloseGuards } from './useTabCloseGuards';
@@ -48,12 +49,29 @@ export function useTabClosing({ tabs, activeId, forgetEditor, forgetPreview }: T
     [disposeTab],
   );
 
+  const archive = useCallback(
+    (spaceId: string) => {
+      const closedIds = nav()
+        .tabs.filter((tab) => tab.spaceId === spaceId)
+        .map((tab) => tab.id);
+      void archiveSpace(spaceId).then((archived) => {
+        if (!archived) return;
+        for (const id of closedIds) {
+          forgetEditor(id);
+          forgetPreview(id);
+        }
+      });
+    },
+    [forgetEditor, forgetPreview],
+  );
+
   const guards = useTabCloseGuards({
     tabs,
     activeId,
     disposeTab,
     disposeDeletedTabs,
     disposeTabs,
+    archiveSpace: archive,
   });
 
   return { ...guards, disposeTab };

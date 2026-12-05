@@ -237,3 +237,31 @@ it.each([
   // Cancel stays first in the tab order either way.
   expect([...(footer?.querySelectorAll('button') ?? [])].map((b) => b.textContent)).toEqual(['Cancel', 'Close Anyway']);
 });
+
+describe('the archive Space dialog', () => {
+  const archiving = (dirty: number, busy: number) => ({
+    kind: 'archive' as const,
+    spaceId: 'b',
+    spaceName: 'Back end',
+    closeIds: [1, 2],
+    dirtyIds: Array.from({ length: dirty }, (_, i) => i + 1),
+    busyLeafIds: Array.from({ length: busy }, (_, i) => i + 10),
+  });
+
+  it('names the Space and what archiving it loses, and archives anyway', () => {
+    render({ pendingCloseMany: archiving(0, 2) });
+    expect(dialog().querySelector('h2')?.textContent).toBe('Archive Space');
+    expect(dialog().textContent).toContain(
+      '"Back end" has 2 running processes. Archiving closes its tabs, which terminates the processes. Archive anyway?',
+    );
+    button('Archive Anyway').click();
+    expect(closed.onConfirmCloseMany).toHaveBeenCalledOnce();
+  });
+
+  it('says both when its tabs hold unsaved changes and a running process', () => {
+    render({ pendingCloseMany: archiving(1, 1) });
+    expect(dialog().textContent).toContain(
+      '"Back end" has 1 tab with unsaved changes and a running process. Archiving closes its tabs, which discards the changes and terminates the process. Archive anyway?',
+    );
+  });
+});

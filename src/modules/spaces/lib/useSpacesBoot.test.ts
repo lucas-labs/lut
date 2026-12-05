@@ -7,6 +7,7 @@ const fake = vi.hoisted(() => ({
     root: string | null;
     createdAt: number;
     updatedAt: number;
+    archived?: true;
   }[],
   states: new Map<string, { tabs: unknown[]; activeTabIndex: number }>(),
   activeId: null as string | null,
@@ -214,5 +215,45 @@ describe('booting with the ephemeral Space off', () => {
     expect(tabs.map((t) => t.spaceId)).toEqual(['b']);
     expect(activeTab).toBeUndefined();
     expect(useNavigationStore.getState().activeId).toBeNull();
+  });
+});
+
+describe('booting with archived Spaces', () => {
+  const withArchived = () => {
+    fake.saved = [savedSpace('a'), { ...savedSpace('b'), archived: true }];
+    fake.activeId = 'b';
+    fake.states.set('a', { tabs: [savedTerminal('C:/a')], activeTabIndex: 0 });
+    fake.states.set('b', { tabs: [savedTerminal('C:/b')], activeTabIndex: 0 });
+  };
+
+  it('skips them: no tabs, not listed, never active even when saved as active, kept with their state', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    withArchived();
+    const { spaces, tabs, activeTab } = await boot();
+    expect(spaces.spaces.map((s) => s.id)).toEqual(['a']);
+    expect(spaces.activeId).toBe('a');
+    expect(tabs.map((t) => t.spaceId)).toEqual(['a']);
+    expect(activeTab?.spaceId).toBe('a');
+    expect(spaces.archived.spaces.map((s) => s.id)).toEqual(['b']);
+    expect(spaces.archived.states.get('b')?.tabs).toHaveLength(1);
+  });
+
+  it('does not start in one with the ephemeral Space on', async () => {
+    fake.prefs.ephemeralSpace.startIn = 'lastSpace';
+    withArchived();
+    const { spaces, tabs } = await boot();
+    expect(spaces.spaces.map((s) => s.id)).toEqual(['sp-new', 'a']);
+    expect(spaces.activeId).toBe('a');
+    expect(tabs.map((t) => t.spaceId)).toEqual(['sp-new', 'a']);
+  });
+
+  it('keeps them in the list it saves when only archived Spaces were saved', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    fake.saved = [{ ...savedSpace('b'), archived: true }];
+    const { spaces } = await boot();
+    expect(spaces.spaces.map((s) => s.name)).toEqual(['Default']);
+    expect(fake.savedLists).toEqual([
+      [expect.objectContaining({ name: 'Default' }), fake.saved[0]],
+    ]);
   });
 });

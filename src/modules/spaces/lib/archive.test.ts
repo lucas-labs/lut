@@ -1,0 +1,133 @@
+import { initialNavigationData, useNavigationStore } from '@/modules/navigation';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { freshTerminalTab } from './serialize';
+
+const store = vi.hoisted(() => ({
+  saveSpacesList: vi.fn(async (_spaces: unknown) => {}),
+  saveActiveId: vi.fn(async (_id: unknown) => {}),
+  saveState: vi.fn(async (_id: string, _state: unknown) => {}),
+  deleteSpaceData: vi.fn(async () => {}),
+  canSaveSpaces: vi.fn(() => true),
+  flushSpacesStore: vi.fn(async () => {}),
+}));
+vi.mock('./store', () => ({ ...store, newSpaceId: () => 'sp-new' }));
+const authorize = vi.hoisted(() => ({ gate: null as Promise<void> | null }));
+vi.mock('@/modules/workspace', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/modules/workspace')>()),
+  workspaceNative: { workspaceAuthorize: async () => authorize.gate ?? undefined },
+}));
+
+const { archiveSpace, unarchiveSpace } = await import('./archive');
+const { useSpaces } = await import('./useSpaces');
+
+let next = 100;
+const allocId = () => ++next;
+const nav = () => useNavigationStore.getState();
+const base = { root: null, toolsFollow: 'pane' as const, createdAt: 0, updatedAt: 0 };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  authorize.gate = null;
+  useSpaces.getState().hydrate(
+    [
+      { ...base, id: 'eph', name: 'Scratch', ephemeral: { name: 'Scratch' } },
+      { ...base, id: 'a', name: 'A' },
+      { ...base, id: 'b', name: 'B' },
+    ],
+    'b',
+  );
+  const tabs = [
+    freshTerminalTab('a', 'C:/a', allocId),
+    freshTerminalTab('b', 'C:/b1', allocId),
+    freshTerminalTab('b', 'C:/b2', allocId),
+  ];
+  useNavigationStore.setState({
+    ...initialNavigationData(),
+    tabs,
+    activeId: tabs[2].id,
+    activeSpaceId: 'b',
+  });
+});
+
+const listed = () => useSpaces.getState().spaces.map((s) => s.id);
+const archivedIds = () => useSpaces.getState().archived.spaces.map((s) => s.id);
+const lastSavedList = () =>
+  store.saveSpacesList.mock.lastCall?.[0] as { id: string; archived?: true }[];
+
+describe('archiving a Space', () => {
+  it('saves its state, keeps it marked in the saved list, and closes its tabs', async () => {
+    await expect(archiveSpace('b')).resolves.toBe(true);
+    expect(store.saveState).toHaveBeenCalledWith('b', {
+      tabs: [
+        expect.objectContaining({ kind: 'terminal' }),
+        expect.objectContaining({ kind: 'terminal' }),
+      ],
+      activeTabIndex: 1,
+    });
+    expect(lastSavedList().map((s) => [s.id, s.archived])).toEqual([
+      ['eph', undefined],
+      ['a', undefined],
+      ['b', true],
+    ]);
+    expect(store.flushSpacesStore).toHaveBeenCalled();
+    expect(listed()).toEqual(['eph', 'a']);
+    expect(archivedIds()).toEqual(['b']);
+    expect(nav().tabs.map((t) => t.spaceId)).toEqual(['a']);
+  });
+
+  it('makes another Space active when it was the active one', async () => {
+    await archiveSpace('b');
+    expect(useSpaces.getState().activeId).toBe('eph');
+    expect(store.saveActiveId).not.toHaveBeenCalled();
+  });
+
+  it('refuses the ephemeral Space and the last Space', async () => {
+    await expect(archiveSpace('eph')).resolves.toBe(false);
+    useSpaces.getState().hydrate([{ ...base, id: 'b', name: 'B' }], 'b');
+    await expect(archiveSpace('b')).resolves.toBe(false);
+    expect(nav().tabs).toHaveLength(3);
+    expect(store.saveState).not.toHaveBeenCalled();
+  });
+
+  it('refuses when lut saves nothing this session, keeping the Space and its tabs', async () => {
+    store.canSaveSpaces.mockReturnValueOnce(false);
+    await expect(archiveSpace('b')).resolves.toBe(false);
+    expect(listed()).toEqual(['eph', 'a', 'b']);
+    expect(nav().tabs).toHaveLength(3);
+  });
+});
+
+describe('unarchiving a Space', () => {
+  it('restores its tabs and cwds at the end, shows it again, and leaves the active Space', async () => {
+    await archiveSpace('a');
+    await expect(unarchiveSpace('a')).resolves.toBe(true);
+    expect(listed()).toEqual(['eph', 'b', 'a']);
+    expect(archivedIds()).toEqual([]);
+    expect(useSpaces.getState().activeId).toBe('b');
+    const restored = nav().tabs.filter((t) => t.spaceId === 'a');
+    expect(restored).toEqual([expect.objectContaining({ kind: 'terminal', cwd: 'C:/a' })]);
+    expect(lastSavedList().every((s) => s.archived === undefined)).toBe(true);
+  });
+
+  it('stops when the Space is archived again before its restore finishes, leaving its saved state', async () => {
+    await archiveSpace('a');
+    store.saveState.mockClear();
+    let release = () => {};
+    authorize.gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const unarchiving = unarchiveSpace('a');
+    await expect(archiveSpace('a')).resolves.toBe(true);
+    release();
+    await expect(unarchiving).resolves.toBe(false);
+    expect(archivedIds()).toEqual(['a']);
+    expect(useSpaces.getState().archived.states.get('a')?.tabs).toHaveLength(1);
+    expect(nav().tabs.some((t) => t.spaceId === 'a')).toBe(false);
+    expect(store.saveState).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for a Space that is not archived', async () => {
+    await expect(unarchiveSpace('a')).resolves.toBe(false);
+    expect(nav().tabs).toHaveLength(3);
+  });
+});

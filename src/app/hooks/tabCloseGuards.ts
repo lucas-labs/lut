@@ -31,11 +31,11 @@ export type CloseManyHazards = {
   busyLeafIds: number[];
 };
 
-export type CloseManyPending = CloseManyHazards & {
-  kind: CloseManyKind;
-  anchorId: number;
-  plan: CloseTabsPlan;
-};
+export type CloseManyPending = CloseManyHazards &
+  (
+    | { kind: CloseManyKind; anchorId: number; plan: CloseTabsPlan }
+    | { kind: 'archive'; spaceId: string; spaceName: string; closeIds: number[] }
+  );
 
 export function hasCloseManyHazards(hazards: CloseManyHazards): boolean {
   return hazards.dirtyIds.length > 0 || hazards.busyLeafIds.length > 0;
