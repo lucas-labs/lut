@@ -4877,8 +4877,8 @@ size: M
 ```
 
 **Goal:** Decision 33: the easiest way to create a Space is `lut .`, which opens the ephemeral Space with that folder as
-its root, then rename it and save it. Renaming alone still saves nothing (E16-15); saving is an explicit action, and
-lut asks before a renamed ephemeral Space is lost.
+its root (by default; E26-26 adds a setting for where it opens), then rename it and save it. Renaming alone still
+saves nothing (E16-15); saving is an explicit action, and lut asks before a renamed ephemeral Space is lost.
 
 **Acceptance criteria:**
 
@@ -4951,7 +4951,8 @@ created. Either way every saved Space is restored, as today.
 - [ ] On, start in `lastSpace`: the ephemeral Space is in the list with its terminal, but the last active saved Space
       is active with its active tab; with no saved Space, the ephemeral Space is active.
 - [ ] Opening lut with a folder (`lut <folder>`) always opens the ephemeral Space, active, with that folder as its root
-      for the session and its terminal there, even when it is off or starts in `lastSpace`.
+      for the session and its terminal there, even when it is off or starts in `lastSpace`. (E26-26 later lets a setting
+      choose another place; the ephemeral Space stays the default.)
 - [ ] Settings › General, in the "Ephemeral Space" block, has a "Start in" selector under the switch with
       "Ephemeral Space" and "Last Space", with the existing settings controls. It applies at the next start.
 - [ ] Tests: the three combinations with and without saved Spaces, `lut <folder>` in each, an unknown value, and the
@@ -7176,7 +7177,7 @@ compact rail, restart.
 
 ```yaml
 id: E26-16
-depends-on: [E16-16]
+depends-on: [E16-16, E26-26]
 refs: [.docs/plan/analysis/decisions.md]
 covers: [agents/cli-sidecar, agents/control-protocol]
 type: task
@@ -7201,7 +7202,8 @@ does not put anything on the PATH.
       with its size as a fraction), each with a profile, a start directory and a command line to run (everything
       after `--`).
 - [ ] Several actions can be chained in one call (`wt`'s `;`), so a split can be followed by moving the new pane.
-- [ ] `lut .` keeps its meaning (decision 33: the ephemeral Space with that folder as root), from any terminal.
+- [ ] `lut .` keeps its meaning from any terminal: the folder opens where the "Open a folder as" setting says
+      (E26-26; by default the ephemeral Space with that folder as root, decision 33).
 - [ ] Errors (no such profile, unknown option, lut not reachable) are printed and exit non-zero.
 - [ ] Tests: argument parsing for each action and chain; the control requests each action sends; the PATH entry
       written and removed by the installer hooks.
@@ -7490,11 +7492,54 @@ enough, Spaces show their names and tabs their titles instead of initials and nu
 
 **Verification:** `pnpm test`; manual on Windows: widen and narrow the rail, restart.
 
+### E26-26 — "Open in lut" opens the folder in the running lut
+
+```yaml
+id: E26-26
+depends-on: []
+refs: [.docs/plan/analysis/decisions.md, .docs/plan/analysis/build-identity.md]
+covers: [agents/control-protocol, build-identity/windows-installer-hooks]
+type: task
+scope: be
+size: M
+```
+
+**Goal:** "Open in lut" (the Explorer verb) and `lut <folder>` always start a new lut process, so a lut already open
+gets a second window. Two settings decide where the folder opens: in which lut (the running one or a new one), and
+where inside it (a new tab in the ephemeral Space, a new tab in the active Space, or a new Space).
+
+**Acceptance criteria:**
+
+- [ ] Setting "Open folders in": the running lut (default) or a new lut.
+- [ ] Setting "Open a folder as": a new tab in the ephemeral Space (default), a new tab in the active Space, or a new
+      Space with the folder as its root and its name. The ephemeral Space opens even when it is off, as `lut <folder>`
+      does today (E17-07).
+- [ ] With "the running lut", a new process finds a live lut through its control descriptor, sends it the folder,
+      brings its window to the front and exits without showing a window. With no live lut (none, or a stale
+      descriptor), it starts as today and opens the folder as the second setting says.
+- [ ] With "a new lut", two lut processes never overwrite each other's saved Spaces, and the second does not restore
+      the Spaces the first one has open (the exact rule is designed with the user before implementing).
+- [ ] Both settings apply to every `lut <folder>`, from the Explorer verb or a terminal: one rule for opening a
+      folder in lut. The same path serves both, so E26-16 reuses it to reach the running lut.
+- [ ] Tests: the hand-off request and its validation; each value of the second setting; a stale descriptor starts a
+      new lut; the two settings saved and read.
+
+**Verification:** `cargo test --locked --workspace` in `src-tauri` and `pnpm test`; manual on Windows: with lut open,
+"Open in lut" on a folder and on a folder's background, with each value of both settings; with lut closed; and two
+lut processes open with "a new lut", then restart and check the saved Spaces.
+
+**Notes:**
+
+- The control server already writes a descriptor (address, token, pid) and the CLI already validates it; no new
+  dependency is needed.
+- Windows lets a process give the foreground to another one (`AllowSetForegroundWindow`) only while it has it: the
+  launching process does it before it exits.
+
 ### E26-03 — Close-out: accessory improvements
 
 ```yaml
 id: E26-03
-depends-on: [E26-01, E26-02, E26-04, E26-05, E26-06, E26-07, E26-08, E26-09, E26-10, E26-11, E26-12, E26-13, E26-14, E26-15, E26-16, E26-17, E26-18, E26-19, E26-20, E26-21, E26-22, E26-23, E26-24, E26-25]
+depends-on: [E26-01, E26-02, E26-04, E26-05, E26-06, E26-07, E26-08, E26-09, E26-10, E26-11, E26-12, E26-13, E26-14, E26-15, E26-16, E26-17, E26-18, E26-19, E26-20, E26-21, E26-22, E26-23, E26-24, E26-25, E26-26]
 refs: [.docs/plan/README.md]
 covers: []
 type: closeout
