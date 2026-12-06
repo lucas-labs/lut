@@ -95,7 +95,7 @@ Terax se aproxima técnicamente al objetivo, pero su experiencia visual enfatiza
 - No debe intentar usar credenciales de una suscripción Claude/Codex para invocar APIs de modelos como si fueran claves.
 - No requiere un backend remoto, una cuenta propia ni telemetría obligatoria.
 - No implica reimplementar ANSI/VT, scrollback, selección, glyph atlas, ConPTY o GPU.
-- No pretende que un proceso muerto sobreviva mágicamente al reinicio del sistema; **restaurar** significa recrear procesos/layouts, y **reanudar una conversación de agente** es una operación distinta.
+- No pretende que un proceso muerto sobreviva mágicamente al reinicio del sistema; **restaurar** significa recrear layouts y abrir shells nuevas; lut no relanza comandos ni reanuda conversaciones de agentes (decisión 34).
 
 ---
 
@@ -154,7 +154,6 @@ Ejemplos de perfiles: PowerShell 7 normal; PowerShell sin perfil; Ubuntu WSL; CM
 | PRJ-005 | P0        | Distintos perfiles en un space            | Por ejemplo PowerShell, WSL y shell de scripts                                                                                                                                                                                                                                                                                                                                                                                            |
 | PRJ-006 | P1        | Ratios de splits                          | Guardar proporciones reales, no sólo la topología                                                                                                                                                                                                                                                                                                                                                                                         |
 | PRJ-009 | P1        | Reabrir space existente                   | Todos los spaces no archivados están siempre abiertos: reabrir uno es cambiar a él, sin segunda instancia (decisión 33)                                                                                                                                                                                                                                                                                                                   |
-| PRJ-010 | P1        | Reanudar agentes                          | Mecanismo específico y opcional según CLI, sin prometer persistencia de procesos                                                                                                                                                                                                                                                                                                                                                          |
 | PRJ-011 | P1        | Varios spaces activos                     | Cambiar entre ellos sin terminar sesiones existentes                                                                                                                                                                                                                                                                                                                                                                                      |
 | PRJ-012 | P2        | Ventanas múltiples por space              | Guardar y restaurar geometría y asignación de tabs por ventana                                                                                                                                                                                                                                                                                                                                                                            |
 | PRJ-013 | P1        | Estado vivo, sin presets                  | El space es su último estado de sesión; no hay plantillas separadas                                                                                                                                                                                                                                                                                                                                                                       |
@@ -670,11 +669,6 @@ type PaneState = {
   id: string;                     // ID estable del pane guardado, no ptyId
   profileId: string;
   cwd?: string;
-  resume?: {
-    tool: "claude" | "codex" | "other";
-    mode: "none" | "continue" | "specific-session";
-    sessionId?: string;
-  };
 };
 
 type LayoutNode =
@@ -745,7 +739,7 @@ Este YAML es sólo un ejemplo legible. La implementación puede persistir en JSO
 3. Resolver si hay una instancia viva: enfocar, crear otra o cancelar.
 4. Crear **estructura visual** con IDs guardados y de runtime separados, sin ejecutar comandos.
 5. Crear sesiones PTY, respetando límites del renderer y carga progresiva. Conservar sesión oculta si está activa.
-6. No ejecutar ningún comando en los panes restaurados: cada uno abre una shell vacía en su cwd guardado (decisión 34).
+6. No relanzar comandos ni escribir nada en los panes restaurados: cada uno abre su shell en su cwd guardado, con su perfil como cualquier pane nuevo (decisión 34).
 7. Aplicar overrides del perfil y cwd de pane al crear su sesión.
 8. Sólo después de hidratar correctamente, habilitar la persistencia automática para evitar sobreescribir datos guardados con un estado parcial.
 
@@ -754,14 +748,9 @@ Este YAML es sólo un ejemplo legible. La implementación puede persistir en JSO
 lut nunca relanza los comandos que seguían corriendo al guardar (decisión 34): comandos como `git reset --hard`, `rm`,
 despliegues o `npm run ...` pueden tener efectos secundarios, y un space puede venir de otro equipo.
 
-- Ningún comando se ejecuta al restaurar, al desarchivar ni al cambiar de space.
-- El estado guardado no incluye comandos: un space importado o copiado de otro equipo no ejecuta nada al abrirse.
-
-## 8.6. Reanudar Claude/Codex
-
-No confundir “abrir `claude` en una nueva PTY” con “restaurar el proceso anterior”. Para Claude se pueden evaluar opciones oficiales como `--continue`, `--resume` o sesión específica según versión. Para Codex, validar en la versión instalada sus flags oficiales de resume. Estos comandos deben configurarse mediante adaptadores y pasar por las mismas políticas de arranque.
-
-**No asumir compatibilidad uniforme entre CLIs.** Si falla una reanudación, ofrecer shell normal e informar el fallo sin invalidar el space.
+- Al restaurar, al desarchivar o al cambiar de space, lut no relanza comandos ni escribe nada en la shell; el perfil (sus
+  argumentos y los archivos de inicio de la shell) se aplica como en cualquier pane nuevo.
+- El estado guardado no incluye comandos: un space importado o copiado de otro equipo no trae nada que lut relance.
 
 ---
 
@@ -1248,7 +1237,7 @@ No fijar cifras absolutas sin baseline. Registrar inicialmente:
 
 - Ejecutar programas mediante argv cuando sea posible; separar argumentos en arrays y no interpolar rutas en strings de shell.
 - Si lut escribe un comando en una shell (por ejemplo `cd` a una carpeta), usar el quoting de la shell activa, no construir una línea no escapada.
-- Nunca ejecutar un comando al restaurar, desarchivar o cambiar de space (decisión 34).
+- Nunca relanzar comandos ni escribir en la shell al restaurar, desarchivar o cambiar de space (decisión 34).
 - Nunca registrar tokens de auth ni variables de entorno secretas.
 - Mantener restricciones de workspace authorization existentes hasta que se evalúe su modelo de amenaza.
 - Evitar puertos de control abiertos a otras máquinas; autenticar solicitudes locales.
@@ -1325,9 +1314,9 @@ Al terminar la Fase 0, exigir estos artefactos dentro del repo. **Toda la docume
 - [ ] Al abrir lut se restaura la última sesión (spaces abiertos, space activo y layouts).
 - [ ] Puedo abrir otros spaces guardados sin cerrar los que ya están abiertos.
 - [ ] Cada pane puede tener shell/cwd/perfil propios.
-- [ ] Al reiniciar no se relanza ningún comando: cada pane abre una shell vacía en su cwd.
+- [ ] Al reiniciar no se relanza ningún comando ni se escribe nada en la shell: cada pane abre su shell en su cwd.
 - [ ] Los errores de configuración no bloquean toda la aplicación.
-- [ ] Un space importado no ejecuta ningún comando al abrirse.
+- [ ] Un space importado no trae comandos que lut relance al abrirlo.
 
 ## Agentes
 

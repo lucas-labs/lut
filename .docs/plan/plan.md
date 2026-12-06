@@ -5732,81 +5732,15 @@ size: XS
 
 **Goal:** Verify every item of this epic is delivered (validator coverage), run the epic's verification commands, and add any discovered work to plan.md (or state 'nothing new').
 
-## E21 — Agent resume and statusLine metrics
+## E21 — Agent statusLine metrics
 
 ```yaml
 id: E21
 depends-on: [E17, E19, E16, E20]
-refs: [PRJ-010, 8.6, 9.7, F5:7, .docs/plan/analysis/agents.md]
+refs: [9.7, F5:7, .docs/plan/analysis/agents.md]
 ```
 
-Resume agent conversations as an explicit action, separate from space restore, and an optional statusLine bridge for
-context/model metrics that never overrides the user's own statusLine. Version-dependent; may slip.
-
-### E21-01 — Spike: official resume options of Claude Code and Codex
-
-```yaml
-id: E21-01
-depends-on: []
-refs: [8.6, PRJ-010]
-covers: [8.6]
-type: spike
-scope: be
-size: S
-```
-
-**Goal:** Determine which official flags (`--continue`, `--resume`, specific session id) each CLI version supports and how the agent session id is obtained from hook events.
-
-**Acceptance criteria:**
-
-- [ ] Table per CLI/version: resume mechanism, required session id, docs URL (IR-56).
-- [ ] States clearly that opening `claude` in a new PTY is not restoring the old process (IR-20).
-- [ ] Follow-up issues added to plan.md if gaps appear.
-
-**Verification:** findings committed under `.docs/`.
-
-### E21-02 — Persist agent session ids per space pane and build resume commands
-
-```yaml
-id: E21-02
-depends-on: [E21-01, E16-05, E19-07]
-refs: [PRJ-010, 8.6]
-covers: [PRJ-010]
-type: task
-scope: ui
-size: M
-```
-
-**Goal:** Store the last agent session id per space pane (metadata only) and compute the official resume command for it.
-
-**Acceptance criteria:**
-
-- [ ] Session id taken from normalized SessionStart events (E19); no prompt or transcript stored (14.2:3).
-- [ ] Resume command built only for CLIs/versions validated in E21-01; others return "not supported".
-- [ ] Unit tests for each supported CLI.
-
-**Verification:** `pnpm test`, `pnpm check-types`.
-
-### E21-03 — Offer agent resume as an explicit action after space restore
-
-```yaml
-id: E21-03
-depends-on: [E21-02, E11-05, E11-06]
-refs: [PRJ-010, 8.6]
-covers: [PRJ-010]
-type: task
-scope: ui
-size: S
-```
-
-**Goal:** After a space is restored, panes that had an agent session offer a resume action; nothing resumes automatically.
-
-**Acceptance criteria:**
-
-- [ ] The resume action runs the command from E21-02 in that pane only after user action.
-- [ ] Restore without resume keeps working; unsupported CLIs show no action.
-
-**Verification:** `pnpm test`; manual: restore a space with a Claude pane and resume it.
+An optional statusLine bridge for context/model metrics that never overrides the user's own statusLine. Version-dependent; may slip.
 
 ### E21-04 — Spike: non-destructive statusLine bridge for Claude Code
 
@@ -5873,11 +5807,11 @@ size: S
 
 **Verification:** `pnpm test`; manual with the bridge enabled.
 
-### E21-07 — Close-out: Agent resume and metrics
+### E21-07 — Close-out: agent metrics
 
 ```yaml
 id: E21-07
-depends-on: [E21-01, E21-02, E21-03, E21-04, E21-05, E21-06]
+depends-on: [E21-04, E21-05, E21-06]
 refs: []
 covers: []
 type: closeout
@@ -8298,4 +8232,4 @@ add any discovered work to plan.md (or state 'nothing new').
 - `14.1:3` — Done: restore, unarchive and Space switches type nothing into a shell (decision 34).
 - `16:7` — Done: tabs, splits, cwds and profiles are saved while working (E16).
 - `16:12` — Done: a restored pane opens an empty shell in its saved cwd (decision 34, E17-17).
-- `16:14` — Done: the saved Spaces hold no command, so an imported Space runs nothing.
+- `16:14` — Done: the saved Spaces hold no command, so an imported Space brings nothing for lut to relaunch.

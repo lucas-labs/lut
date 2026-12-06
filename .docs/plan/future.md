@@ -93,4 +93,5 @@ must keep data across an update.
 
 Relaunching the commands still running in each pane when a Space is saved, with consent per Space and command, a
 global switch and per-pane restore results. Not wanted: restored panes open an empty shell in their saved cwd
-(decision 34), and the proposal no longer asks for it.
+(decision 34), and the proposal no longer asks for it. Resuming agent conversations (`claude --continue` and the
+like) is out for the same reason.

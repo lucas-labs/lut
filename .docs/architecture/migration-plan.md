@@ -27,7 +27,7 @@ F0  E01 baseline ──┬─ E02 identity ──┬─ E04 names, public
                       E02 ─ E06 blocks removal ─ E05 AI removal (F2)
                       E07 + E05 + E06 ─ E08 navigation ─ E09 coordinator split
                       E08 ─ E14 profiles (F3) ─ E16 spaces ─ E17 restore (F4)
-                      E09 + E16 ─ E19 agents core ─ E20 agents UX ─ E21 resume (F5)
+                      E09 + E16 ─ E19 agents core ─ E20 agents UX ─ E21 metrics (F5)
 E11 design (user) + E14 ─ E13 settings ─ E10 tools on demand ─ E12 app shell UI ─ E15, E18, E22, E23 (F6)
                       E12 + E17 + E19 ─ E24 cross-platform ─ E25 release and updater (F7)
 ```
@@ -91,7 +91,7 @@ pane (E14-14). **Gate:** E14-17 (two panes with different profiles persist and r
 
 E19 defines the adapter boundary and normalized events (E19-03), hardens the control server (E19-06) and drives the
 state from the reducer keyed by pane and PTY (E19-07, PR-009); **check:** E19-11 with the official CLIs. E20 adds the
-UX (badges, notifications, hooks manager with plan/apply), E21 resume and statusLine metrics.
+UX (badges, notifications, hooks manager with plan/apply), E21 statusLine metrics.
 
 ### 8. Design, settings, secondary tools and shell UI (F6): E11, E13, E10, E12, E15, E18, E22, E23
 
