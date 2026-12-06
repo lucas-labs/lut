@@ -191,10 +191,7 @@ function ContextMenuRadioItem({
   )
 }
 
-/**
- * A radio item drawn as a round colour swatch (`ColorSwatch`), for a row of them such as a tab's colour (E11-04).
- * The swatch grows while the item is highlighted and is ringed while it is checked.
- */
+/** Renders a menu radio item as a `ColorSwatch`, for a row of colours. */
 function ContextMenuSwatchItem({
   className,
   ...props

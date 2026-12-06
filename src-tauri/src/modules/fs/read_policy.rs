@@ -103,7 +103,7 @@ mod tests {
         let Some(cache) = dirs::cache_dir() else {
             return;
         };
-        // Both identities (E25-10): a dev build never reads an installed lut's token, nor the reverse.
+        // Both identities: a dev build never reads an installed lut's token, nor the reverse.
         let installed = cache.join("dev.lucode.lut");
         let dev = cache.join("dev.lucode.lut.dev");
         let terax = cache.join(lut_control_protocol::TERAX_RUNTIME_DIR_NAME);

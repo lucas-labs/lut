@@ -232,29 +232,18 @@
   --editor-font-size: 13px;
 }
 
-/* `--frame` is the chrome around the workspace (title bar, sidebar, tab rail):
- * the theme's own rail colour, `sidebar`. The workspace keeps `--background`
- * so the terminal canvas and its surface stay the same color. Every theme
- * declares both, so built-in and user themes get the separation for free. */
+/* `--frame`: the chrome around the workspace (title bar, sidebar, tab rail). */
 :root {
   --frame: var(--sidebar);
 }
 
-/* The workspace runs edge to edge (E11-02): no inset, radius or shadow. The
- * title bar's bottom line and the side panels' borders separate it from the
- * chrome, so the active tab can join it. */
+/* The workspace runs edge to edge, with no inset, radius or shadow. */
 .lut-pane {
   background: var(--background);
   overflow: hidden;
 }
 
-/* Window vibrancy (macOS NSVisualEffectView / Windows Mica). The frame turns
- * translucent: the theme's rail colour over the effect, so the title bar, the
- * sidebar and the tabs column show it with a touch of the theme; panes keep
- * `--background` so terminal and editor text stays on a solid, readable
- * surface and the terminal canvas still matches its container. Redefining
- * `--frame` rather than layering an overlay means `bg-frame` and the
- * borderless-chrome `#root` both follow automatically. */
+/* Window vibrancy (macOS / Windows Mica): the frame turns translucent; panes stay solid. */
 html[data-vibrancy='on'],
 html[data-vibrancy='on'] body {
   background: transparent;
@@ -266,12 +255,7 @@ html[data-vibrancy='on'] {
 html[data-chrome='borderless'] .lut-bg-surface {
   border-radius: 12px;
 }
-/* Window drag (macOS WebKit): while `data-live-resize` is set (see
- * modules/theme/livePageResize) the document is given an invisible size rounded
- * up to the tile quantum, so the page tile does not change size at every step.
- * WebKit allocates a new viewport-sized IOSurface per step otherwise (hundreds
- * of MiB for a drag) and frees them only after it ends. Hidden and
- * non-interactive: nothing paints or hit-tests there. */
+/* Live resize on macOS: rounds the page size up so WebKit doesn't allocate a new surface per step (hundreds of MiB). */
 html[data-live-resize] body::after {
   content: '';
   position: absolute;
@@ -289,10 +273,7 @@ html[data-live-resize] body::after {
   zoom: calc(1 / var(--app-zoom));
 }
 
-/* Custom window chrome (Linux; modules/platform/windowFrame.ts): the OS gives us a transparent
- * borderless window, and we paint the rounded corners + border ourselves so the
- * app doesn't look naked on GNOME/KDE/Hyprland. A maximized or full-screen window
- * fills the screen edge to edge, so it drops both. */
+/* Linux borderless window: paints rounded corners and a border, except when maximized or full screen. */
 html[data-chrome='borderless'],
 html[data-chrome='borderless'] body {
   background: transparent !important;
@@ -374,11 +355,7 @@ textarea,
   display: none !important;
 }
 
-/* Kill native scrollbars everywhere by default — Linux/Windows ship chunky
- * Chromium bars that break the chrome, and macOS WKWebView flashes its overlay
- * scrollbar briefly during layout transitions (sidebar open, pane split,
- * window resize) which looks like a glitch. Visible scroll affordances are
- * provided per-region via shadcn <ScrollArea>. */
+/* Hides native scrollbars everywhere; regions that need one use `<ScrollArea>`. */
 html,
 html *,
 html *::before,
@@ -453,9 +430,8 @@ html *::-webkit-scrollbar {
   animation: lut-tab-in var(--dur-base) var(--ease-premium);
 }
 
-/* A tab or Space the user coloured (E15-04, E11-04 design; `colorTint`): `--tint` tints it, more on hover and while
- * active. The active tab of the strip fades into the workspace below it. Outside a layer, these win over the cell's
- * utilities. */
+/* Tints a tab or Space the user coloured (`colorTint` sets `--tint`), stronger on hover and while active. Unlayered,
+ * so it wins over Tailwind utilities. */
 [data-tint] {
   background: color-mix(in srgb, var(--tint) 5%, transparent);
 }
@@ -471,7 +447,7 @@ html *::-webkit-scrollbar {
 [data-tint][data-orientation='vertical']:is([aria-selected='true'], [aria-current='true']) {
   background: color-mix(in srgb, var(--tint) 12%, var(--accent));
 }
-/* The compact sidebar's space and tab buttons (E27-02): the colour at 10 %, 30 % on the current one. */
+/* The compact sidebar's space and tab buttons: the colour at 10 %, 30 % on the current one. */
 [data-tint][data-orientation='compact'] {
   background: color-mix(in srgb, var(--tint) 10%, transparent);
 }
@@ -479,10 +455,8 @@ html *::-webkit-scrollbar {
   background: color-mix(in srgb, var(--tint) 30%, transparent);
 }
 
-/* File icon colours (E10-18). The icon engine draws each Catppuccin colour as
- * `var(--file-icon-<name>, <its own colour>)`; the "File icon colors" setting
- * picks what these point at through `data-file-icons` on the root. Theme is the
- * default, so it also holds before the preferences load. */
+/* File icon colours: icons read `--file-icon-<name>`, which `data-file-icons` on the root points
+ * at the theme (default, below) or the icons' own colours. */
 :root {
   --file-icon-text: var(--muted-foreground);
   --file-icon-overlay1: var(--terminal-ansi-bright-black);
@@ -576,8 +550,7 @@ html *::-webkit-scrollbar {
   animation: lut-blink 1.2s steps(1, end) infinite;
 }
 
-/* Draws the eye to a pending prompt for a few beats, then settles to a static
- * dot: a waiting approval must not animate for as long as it sits there. */
+/* Pulses a pending prompt three times, then stays still. */
 @keyframes lut-attention {
   50% {
     opacity: 0.3;
@@ -587,11 +560,7 @@ html *::-webkit-scrollbar {
   animation: lut-attention 1.6s steps(8, end) 3;
 }
 
-/* A window that is unfocused, hidden or occluded shows nothing the user is
- * watching, so no animation should keep producing frames for it.
- * `data-window-inactive` is maintained on <html> by modules/theme/windowActivity
- * (window focus + document visibility + native occlusion). Paused animations
- * resume where they stopped when the window comes back. */
+/* Pauses every animation while the window is unfocused, hidden or occluded. */
 html[data-window-inactive] *,
 html[data-window-inactive] *::before,
 html[data-window-inactive] *::after {

@@ -528,7 +528,7 @@ describe('WebGpuTerminalRuntime', () => {
     expect(formats).toContain('rgba8unorm');
   });
 
-  it('has room for one more font only while the atlas budget does (E14-16)', async () => {
+  it('has room for one more font only while the atlas budget does', async () => {
     createHarness();
     const runtime = await createRuntime();
     const font = (size: number) => ({ ...METRICS, font: { ...METRICS.font, size } });

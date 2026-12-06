@@ -26,10 +26,7 @@ type TerminalPanesArgs = {
   activeLeafId: number | null;
 };
 
-/**
- * The terminal panes as the shell sees them (E09-08): their handles and search controllers, what they report (cwd,
- * exit, focus), the file drop onto them, and the shell's actions on them (`cd`, the active pane's search).
- */
+/** Tracks the terminal panes' handles and what they report (cwd, exit, focus), with actions to run on them. */
 export function useTerminalPanes({ tabs, activeId, activeLeafId }: TerminalPanesArgs) {
   const terminalRefs = useRef<Map<number, TerminalPaneHandle>>(new Map());
   const searchAddons = useRef<Map<number, TerminalSearchController>>(new Map());

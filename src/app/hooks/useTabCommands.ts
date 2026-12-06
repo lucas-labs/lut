@@ -45,11 +45,7 @@ type TabCommandsArgs = {
   handleCloseOtherTabs: TabNavigatorActions['closeOthers'];
 };
 
-/**
- * The commands on tabs and panes that the shortcuts, the palette, the header and the tab navigators share (E09-08):
- * new tabs and agent groups, opening a file, splitting, moving and closing panes, the Ctrl+Tab switcher, and the
- * navigators' tab actions.
- */
+/** Builds the tab and pane commands shared by shortcuts, the palette and the tab navigators. */
 export function useTabCommands({
   activeSpaceId,
   newTabCwd,
@@ -90,7 +86,7 @@ export function useTabCommands({
     if (tab) nav().splitActivePane(tab.id, dir, profileId);
   }, []);
 
-  // Moves the active tab's focused pane, session and all (E08-07).
+  // Moves the focused pane to a new or adjacent tab, keeping its session.
   const moveActivePane = useCallback((target: 'new' | 1 | -1) => {
     const tab = activeTerminal();
     if (!tab) return;

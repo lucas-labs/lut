@@ -18,11 +18,7 @@ import type { ReactNode } from 'react';
 /** The bar's height: the terminal keeps this much room under its text while a bar shows. */
 export const PANE_BAR_HEIGHT = 40;
 
-/**
- * A bar over a pane's bottom edge (E11-04 design): what happened, and what the pane can do next.
- * It is a size container: a narrow pane shows the compact actions (`menu`) instead of the
- * buttons, so the bar keeps one line and its height.
- */
+/** Renders a one-line bar over a pane's bottom edge; below `wideFrom` it swaps `buttons` for `menu`. */
 function PaneBar({
   alert,
   wideFrom,

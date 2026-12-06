@@ -16,9 +16,8 @@ type PendingNavigation = { line?: number; focus: boolean };
 type ControlOpen = { path: string; line?: number; focus: boolean; spaceId: string };
 
 /**
- * The editor panes as the shell sees them (E09-08): their handles, the active one, the editor font size and file
- * sync, and opening a file at a line, for the palette, the control bridge and LSP navigation. A line asked for
- * before the editor loaded is applied when it registers.
+ * Tracks the editor panes' handles and the active one, and opens a file at a line. A line asked for
+ * before the editor loads is applied once it registers.
  */
 export function useEditorPanes({ tabs, activeId }: { tabs: Tab[]; activeId: number | null }) {
   const editorRefs = useRef<Map<number, EditorPaneHandle>>(new Map());

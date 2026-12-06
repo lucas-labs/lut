@@ -3,15 +3,11 @@ import { listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect } from 'react';
 
 type LaunchFilesArgs = {
-  /** The spaces restore has finished, so tabs opened now stay. */
   booted: boolean;
   openFile: (path: string, pin: boolean) => void;
 };
 
-/**
- * Opens the files lut was launched with (cold start, once the spaces restore is done) and those the OS sends while
- * it runs (macOS "Open With") (E09-02).
- */
+/** Opens the files lut was launched with, once the spaces are restored, and those the OS sends while it runs. */
 export function useLaunchFiles({ booted, openFile }: LaunchFilesArgs): void {
   const openLaunchFiles = useCallback(
     (paths: string[]) => {
@@ -20,9 +16,7 @@ export function useLaunchFiles({ booted, openFile }: LaunchFilesArgs): void {
     [openFile],
   );
 
-  // Warm start: the backend emits once the window already exists. Attach on
-  // mount so an "Open With" that lands mid-restore isn't dropped — the backend
-  // also seeds the drain-once state, so the boot drain below is the safety net.
+  // Files the OS sends while lut runs. Listens from mount so one sent during the restore isn't dropped.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let disposed = false;
@@ -39,12 +33,7 @@ export function useLaunchFiles({ booted, openFile }: LaunchFilesArgs): void {
     };
   }, [openLaunchFiles]);
 
-  // Cold start: files arrive as CLI args (Linux/Windows) or the macOS open-files
-  // event, and get_launch_files drains them once. Wait for `booted` — the spaces
-  // restore ends in replaceTabs(), which overwrites the whole tab list and would
-  // discard a launch tab opened before it, making the file flash open and vanish.
-  // Booting first also lands the tab in the restored active space, and lets
-  // openFileTab dedupe against a session that already had the file open.
+  // Files lut was launched with. Waits for `booted`: the restore replaces every tab, so earlier tabs would vanish.
   useEffect(() => {
     if (!booted) return;
     void (async () => {

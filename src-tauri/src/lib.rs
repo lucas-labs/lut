@@ -210,7 +210,7 @@ async fn open_settings_window(
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
-/// The app context, with the dev identity on a debug build (E25-10): its own identifier, so a dev
+/// The app context, with the dev identity on a debug build: its own identifier, so a dev
 /// build's config, webview data and runtime folder never touch an installed lut's. A release build
 /// keeps the identifier of its configuration (the product's, or the bench's own).
 fn context() -> tauri::Context<tauri::Wry> {

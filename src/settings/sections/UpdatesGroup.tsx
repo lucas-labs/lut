@@ -30,7 +30,7 @@ function statusText(status: UpdateStatusPayload | null): string {
   }
 }
 
-/** The update settings of the About section (E25-06); the checks run in the main window. */
+/** The update settings of the About section; the checks run in the main window. */
 export function UpdatesGroup({ version }: { version: string }) {
   const enabled = usePreferencesStore((s) => s.updatesEnabled);
   const choice = usePreferencesStore((s) => s.updateChannel);

@@ -1,4 +1,4 @@
-# cargo-about: the Rust half of lut's third-party notices (E25-03, `scripts/notices.mjs`).
+# cargo-about: the Rust half of lut's third-party notices (`scripts/notices.mjs`).
 #
 # `accepted` is lut's license allowlist, for crates and npm packages alike (`scripts/notices.mjs` reads it too): a
 # dependency under any other license fails the notices, and so the release build, until it is reviewed and added

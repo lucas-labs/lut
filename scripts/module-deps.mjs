@@ -1,4 +1,4 @@
-// Module dependency matrix and contracts for .docs/architecture/module-dependencies.md (E01-08).
+// Module dependency matrix and contracts for .docs/architecture/module-dependencies.md.
 //
 // Reads every non-test .ts/.tsx file under src/, groups files into modules (src/modules/<name>, plus app, lib,
 // components, bench and settings-window) and writes the generated part of the document: the import matrix between
@@ -18,7 +18,7 @@ const DOC = join(root, '.docs/architecture/module-dependencies.md');
 const START = '<!-- module-deps:start -->';
 const END = '<!-- module-deps:end -->';
 
-/** Modules shown in the matrix (E01-08); every other module is in the per-module lists. */
+/** Modules shown in the matrix; every other module is in the per-module lists. */
 const CORE = ['app', 'terminal', 'tabs', 'spaces', 'agents', 'control', 'editor', 'git'];
 /** Objects that wrap Tauri commands in methods; their commands are attributed to the callers of each method. */
 const WRAPPERS = [

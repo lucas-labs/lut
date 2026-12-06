@@ -60,7 +60,6 @@ function checkboxValue(state: CheckState): boolean | 'indeterminate' {
   return false;
 }
 
-/** The Git view's changed files (E10-13 design): the Changes header with stage-all, then one row per file. */
 export function ChangesList({
   entries,
   diverged,

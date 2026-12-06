@@ -186,7 +186,7 @@ describe('the update dialog flow', () => {
     expect(fake.invoke).toHaveBeenCalledWith('updates_restart');
   });
 
-  it('stays ready when the renamed ephemeral Space question is cancelled, and asks again (E16-16)', async () => {
+  it('stays ready when the renamed ephemeral Space question is cancelled, and asks again', async () => {
     await offer();
     const cancel = vi.fn(async () => false);
     await useUpdateStore.getState().install(noBlocker, cancel);

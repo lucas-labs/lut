@@ -92,7 +92,7 @@ pub struct GitCommitFileChange {
     pub is_binary: bool,
 }
 
-/// Which commits the history view walks (E10-23).
+/// Which commits a log walk starts from.
 #[derive(Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum GitLogScope {

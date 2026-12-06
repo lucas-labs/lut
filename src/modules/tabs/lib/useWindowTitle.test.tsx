@@ -93,7 +93,7 @@ it('follows the active tab', () => {
   expect(setWindowTitle).toHaveBeenCalledTimes(2);
 });
 
-it('says lut (dev) once the app reports the dev identity, which runs apart from an installed lut (E25-10)', async () => {
+it('says lut (dev) once the app reports the dev identity, which runs apart from an installed lut', async () => {
   appName.mockImplementation(() => Promise.resolve('lut (dev)'));
   render(editor);
   await act(async () => {});

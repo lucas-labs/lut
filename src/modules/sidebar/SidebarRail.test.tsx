@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 describe('SidebarRail', () => {
-  it('is one Tab stop, on the active view, and the side arrows move between the views (E27-13)', () => {
+  it('is one Tab stop, on the active view, and the side arrows move between the views', () => {
     act(() => root.render(<SidebarRail activeView="explorer" onSelectView={onSelectView} changedCount={0} />));
     expect(host.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe('Sidebar view');
     expect([tab('Spaces'), tab('Files'), tab('Git')].map((el) => el?.tabIndex)).toEqual([-1, 0, -1]);

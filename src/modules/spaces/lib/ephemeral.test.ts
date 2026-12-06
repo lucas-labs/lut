@@ -15,7 +15,7 @@ const prefs = {
   toolsFollow: 'space' as const,
 };
 
-describe('the ephemeral Space (E16-15)', () => {
+describe('the ephemeral Space', () => {
   it('is rooted in the folder lut was opened with, else its Root setting, else nowhere', () => {
     expect(ephemeralRoot('C:/launch', 'C:/setting')).toBe('C:/launch');
     expect(ephemeralRoot(null, 'C:/setting')).toBe('C:/setting');
@@ -37,7 +37,7 @@ describe('the ephemeral Space (E16-15)', () => {
     expect(ephemeralSpaceMeta({ ...prefs, color: 'blue' }, null).color).toBe('blue');
   });
 
-  it('gets a new id each time, so a saved one never clashes with the next (E16-16)', () => {
+  it('gets a new id each time, so a saved one never clashes with the next', () => {
     expect(ephemeralSpaceMeta(prefs, null).id).not.toBe(ephemeralSpaceMeta(prefs, null).id);
   });
 
@@ -49,7 +49,7 @@ describe('the ephemeral Space (E16-15)', () => {
     expect(isEphemeralSpace(undefined)).toBe(false);
   });
 
-  it('counts as renamed only while its name differs from the one it started with (E16-16)', () => {
+  it('counts as renamed only while its name differs from the one it started with', () => {
     const meta = ephemeralSpaceMeta(prefs, null);
     const other = { ...meta, id: 'a', ephemeral: undefined, name: 'Other' };
     expect(renamedEphemeralSpace([meta, other])).toBeNull();

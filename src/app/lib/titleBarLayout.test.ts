@@ -18,7 +18,7 @@ describe('titleBarLayout', () => {
     expect(titleBarLayout({ ...base, focusMode: true }).placement).toBe('overlay');
   });
 
-  it("keeps the bar inline on macOS's compact sidebar with vertical tabs, without the strip (E27-06)", () => {
+  it("keeps the bar inline on macOS's compact sidebar with vertical tabs, without the strip", () => {
     const vertical = { ...base, verticalTabs: true, compact: true, viewsClosed: true };
     expect(titleBarLayout({ ...vertical, mac: true })).toEqual({
       placement: 'inline',

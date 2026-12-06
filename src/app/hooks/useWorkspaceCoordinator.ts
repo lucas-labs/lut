@@ -13,10 +13,7 @@ type WorkspaceCoordinatorArgs = {
   activeCwd: string | null;
 };
 
-/**
- * The window's spaces (E09-04): resolves home and the launch directory, boots and persists the spaces, follows the
- * active space with the active tab, and the actions that change spaces or move tabs between them.
- */
+/** Boots and persists the spaces, keeps the active tab in the active space, and returns the space actions. */
 export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs) {
   const { home, launchCwd, launchCwdResolved } = useHostDirs();
 
@@ -38,9 +35,6 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     activeSpaceId: activeSpaceId ?? DEFAULT_SPACE_ID,
     enabled: spacesHydrated,
   });
-
-  // Settings › Spaces reads and edits the Spaces through this window (E18-02).
-  useEffect(() => bridgeSpaceEvents(), []);
 
   const prevSpaceRef = useRef(activeSpaceId);
   useEffect(() => {
@@ -86,6 +80,9 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     if (!nextSpaceId) return;
     nav().removeTabsForSpace(id, nextSpaceId);
   }, []);
+
+  // The Settings window changes the Spaces through these events.
+  useEffect(() => bridgeSpaceEvents(deleteSpace), [deleteSpace]);
 
   /** Sets a Space's root; the ephemeral Space keeps it for the session, as it does a rename. */
   const setSpaceRoot = useCallback((spaceId: string, root: string | null) => {

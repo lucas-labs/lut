@@ -163,7 +163,7 @@ describe('NewTabMenu', () => {
     expect(actions.onSplit).toHaveBeenCalledWith('col', 'detected:cmd');
   });
 
-  it("opens the same menu from the compact sidebar's +, to the rail's right (E27-08)", async () => {
+  it("opens the same menu from the compact sidebar's +, to the rail's right", async () => {
     await openMenu({}, 'compact');
     expect(host.querySelector('[aria-label="New tab"]')?.getAttribute('data-variant')).toBe('rail');
     expect(menus()[0].getAttribute('data-side')).toBe('right');

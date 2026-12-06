@@ -16,10 +16,7 @@ import { SearchInline, type SearchInlineHandle, type SearchTarget } from './Sear
 import { TitleBarMenu } from './TitleBarMenu';
 import { useTitleBarReveal } from './useTitleBarReveal';
 
-/**
- * Where the bar sits (E11-02): `inline` above the workspace, always shown, carrying the horizontal tabs; `overlay`
- * over the top of the window, hidden until the pointer rests on the top edge (vertical tabs).
- */
+/** `inline`: always shown above the workspace. `overlay`: over the window, shown when the pointer reaches the top. */
 export type TitleBarPlacement = 'inline' | 'overlay';
 
 /**
@@ -33,7 +30,7 @@ const TRAFFIC_LIGHTS_INSET = { panel: 'pl-1.5', rail: 'pl-12', window: 'pl-20' }
 
 type Props = {
   placement: TitleBarPlacement;
-  /** Whether an inline bar carries the tab strip: false with vertical tabs (macOS's compact sidebar, E27-06). */
+  /** Whether an inline bar carries the tab strip: false with vertical tabs (macOS's compact sidebar). */
   tabStrip: boolean;
   /** What lies left of an inline bar. */
   corner: TitleBarCorner;
@@ -45,7 +42,7 @@ type Props = {
   sidePanelsOpen: boolean;
   /** Hides the sidebar (and the vertical tab rail) while either is open, shows them otherwise. */
   onToggleSidebar: () => void;
-  /** Focus mode (E12-10): the bar, then an overlay, leads with the way out instead of the sidebar button. */
+  /** Focus mode: the bar, then an overlay, leads with the way out instead of the sidebar button. */
   focusMode: boolean;
   onExitFocus: () => void;
   /** The spaces, for focus mode's space menu; the active space's tabs are `tabs`. */
@@ -65,26 +62,17 @@ type Props = {
   onCd: (path: string) => void;
 };
 
-/**
- * The steps the bar takes as it runs short of room, in order: the path folds to its current folder (1), the path
- * hides (2), and the sidebar button, the search and Settings go into a "⋯" menu (3). The tabs, the notifications
- * and the window's buttons always show; the tabs shrink before any step, and show arrows after the path's.
- */
+/** Steps the bar takes as it narrows: folds the path to its folder, hides it, then moves actions into a "⋯" menu. */
 const STEPS = 3;
-/** The steps that make room for the tabs to all show; past them the tabs scroll with their arrows. */
+/** Steps that shrink the path; past them the tabs scroll. */
 const PATH_STEPS = 2;
 
 /** The bar's drag area between the tabs and its end, at its narrowest. */
 const SPACER_MIN_WIDTH = 24;
 
-/**
- * The narrowest the inline bar can be with every step taken, on any platform: its padding (6 px), the tabs' area at
- * its narrowest (142 px), the drag area (24 px), the notifications (24 px), the "⋯" with its margin (30 px) and the
- * window's buttons (Windows': 120 px), with the gaps between them (356 px), and a few pixels for rounding.
- */
+/** The inline bar's width with every step taken, on any platform; Windows' window buttons are the widest. */
 export const TITLE_BAR_MIN_WIDTH = 360;
 
-/** The window's title bar, per the E11-02 design. */
 export function TitleBar(props: Props) {
   const overlay = props.placement === 'overlay';
   const reveal = useTitleBarReveal(overlay);

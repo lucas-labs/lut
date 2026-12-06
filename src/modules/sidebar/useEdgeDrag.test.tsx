@@ -6,7 +6,7 @@ import { edgeDragPassed, useEdgeDrag } from './useEdgeDrag';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe('edgeDragPassed (E27-05)', () => {
+describe('edgeDragPassed', () => {
   it('passes only beyond 24 px, in its own direction', () => {
     expect(edgeDragPassed(-23, 'left')).toBe(false);
     expect(edgeDragPassed(-25, 'left')).toBe(true);
@@ -16,7 +16,7 @@ describe('edgeDragPassed (E27-05)', () => {
   });
 });
 
-describe('useEdgeDrag (E27-05)', () => {
+describe('useEdgeDrag', () => {
   let host: HTMLDivElement;
   let root: Root;
   const onChange = vi.fn();

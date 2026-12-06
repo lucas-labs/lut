@@ -2,7 +2,7 @@ import { usePreferencesStore } from '@/modules/settings/preferences';
 import { coerceFileIconColors } from '@/modules/settings/store';
 import { useEffect } from 'react';
 
-/** Puts the "File icon colors" setting on the root, where `globals.css` maps the icon colours for it (E10-18). */
+/** Sets `data-file-icons` on the root from the "File icon colors" setting. */
 export function useApplyFileIconColors(): void {
   const colors = usePreferencesStore((s) => coerceFileIconColors(s.fileIconColors));
 

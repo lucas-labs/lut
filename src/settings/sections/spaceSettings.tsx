@@ -11,10 +11,7 @@ import { useDraft } from './profiles/fields';
 const ROOT_DESCRIPTION =
   "The Space's folder: new tabs open there, and its tools look there when they follow the Space. Empty: the default profile's starting directory.";
 
-/**
- * A Space's root, the same for a saved Space and the ephemeral one (E16-13): typed, or picked with Browse. A path
- * that is not a folder is not saved and says so; empty clears it.
- */
+/** Space's root field, typed or picked with Browse */
 export function RootSetting({
   value,
   onCommit,

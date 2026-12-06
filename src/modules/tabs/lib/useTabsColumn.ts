@@ -33,10 +33,7 @@ function write(key: string, value: string): void {
   }
 }
 
-/**
- * The vertical tab column (E07-05): its width and whether it is collapsed are restored on start and saved when the
- * user drags its edge or toggles it. Collapsing works like the sidebar: drag it closed, or toggle it.
- */
+/** Tracks the tab column's width and collapsed state, and saves them when the user resizes or toggles it. */
 export function useTabsColumn() {
   const tabsColumnRef = useRef<PanelImperativeHandle | null>(null);
   const [layout, setLayout] = useState(() => ({

@@ -1,4 +1,4 @@
-# Release (E25-02, .docs/development/releasing.md): a `vX.Y.Z` or `vX.Y.Z-beta.N` tag, made by `pnpm release`, builds
+# Release (.docs/development/releasing.md): a `vX.Y.Z` or `vX.Y.Z-beta.N` tag, made by `pnpm release`, builds
 # every target, signs the updater bundles, writes one latest.json after all of them and creates a draft release. The
 # draft is reviewed and published by hand; publishing it runs update-manifests.yml. A manual run builds and checks
 # everything and keeps the bundles as workflow artifacts, without a release.
@@ -111,13 +111,13 @@ jobs:
         with:
           workspaces: src-tauri -> target
           key: ${{ matrix.target }}
-      # The third-party notices (E25-03).
+      # The third-party notices.
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about@0.9.3
       - run: pnpm install --frozen-lockfile
 
-      # `createUpdaterArtifacts` is on only here (E25-04): the build signs every updater bundle with the secret key.
+      # `createUpdaterArtifacts` is on only here: the build signs every updater bundle with the secret key.
       # LUT_CLI_TARGET builds the lut-cli sidecar for this target, not the runner's.
       - name: Build
         env:

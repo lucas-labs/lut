@@ -39,10 +39,6 @@ import { registerTabPresenters, SpaceAgentStatus } from './tabPresenters';
 
 registerTabPresenters();
 
-/**
- * The main window (E09-08): composes the window's services and hooks with `AppShell`. The logic lives in the hooks
- * (`./hooks`) and in the sidebar and overlay components.
- */
 export default function App() {
   const { tabs, activeId, booted, openFileTab, setSplitRatios, setMarkdownView, openCommitFileDiffTab, selectByIndex } =
     useTabs(getLaunchDir() ? { cwd: getLaunchDir() } : undefined);
@@ -186,6 +182,7 @@ export default function App() {
                     tabs={tabs}
                     onNewSpace={() => void workspace.newSpace()}
                     onDeleteSpace={workspace.deleteSpace}
+                    onArchiveSpace={(id) => void closeGuards.handleArchiveSpace(id)}
                     onNewTabInSpace={workspace.newTabInSpace}
                     onJumpTab={workspace.jumpToTab}
                     onCloseTab={closeGuards.handleClose}
@@ -205,7 +202,7 @@ export default function App() {
                   ) : null
                 }
                 views={
-                  // Files and Git open the sidebar's own views, beside the rail (E27-04).
+                  // Files and Git open the sidebar's own views, beside the rail.
                   <CompactViewButtons
                     activeView={sidebarCollapsed ? null : panels.sidebarView}
                     onSelectView={panels.cycleSidebarView}
@@ -278,6 +275,7 @@ export default function App() {
                 cdInNewTab={terminals.cdInNewTab}
                 closeTab={closeGuards.handleClose}
                 onPathsDeleted={closeGuards.handlePathsDeleted}
+                archiveSpace={(id) => void closeGuards.handleArchiveSpace(id)}
               />
             }
             workspace={

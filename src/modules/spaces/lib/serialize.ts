@@ -13,7 +13,6 @@ export type SerializedNode =
       kind: 'split';
       dir: SplitDir;
       children: SerializedNode[];
-      /** Each child's share; restored normalised, or as equal shares when they do not fit (E16-05). */
       ratios?: number[];
     };
 

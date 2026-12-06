@@ -1,20 +1,9 @@
 import type { Preferences } from './store';
 
-/**
- * Layered preferences: global values overridden by a profile, then by a space (E14-02).
- *
- * This is lut's only preference resolver: a terminal pane resolves its appearance with its
- * profile as the layer (E14-16). A later layer is appended to the end of the layer list, so
- * existing callers keep working. Preferences hold appearance choices such as the theme id; the
- * theme's colour tokens live in `modules/theme`, apart from them.
- */
+/** A layer of preference overrides: global values are overridden by a profile's, then a space's. */
 export type PreferenceLayer = Partial<Preferences>;
 
-/**
- * Resolves `global` through the given layers, most specific last. A missing layer, or a key
- * left `undefined` in one, keeps the value from the layer before it. Values replace whole:
- * objects and arrays are not merged key by key. Inputs are never mutated.
- */
+/** Applies the layers over `global`, last wins. `undefined` keys are skipped; objects are replaced, not merged. */
 export function resolvePreferences(
   global: Preferences,
   profile?: PreferenceLayer,

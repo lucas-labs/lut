@@ -3,11 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
-/**
- * lut's text field (E13-07 design): 6 px radius, a 1 px border and the accent border on focus. `default` has the
- * strong outline of forms and Settings, `subtle` the faint one of toolbar filters. Sizes: `default` 28, `sm` 26
- * (toolbars), `xs` 22 px.
- */
+/** lut's text field: `default` for forms and Settings, `subtle` for toolbar filters. */
 const inputVariants = cva(
   "w-full min-w-0 rounded-md border bg-transparent px-2 text-xs text-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-primary disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-40 aria-invalid:border-destructive",
   {

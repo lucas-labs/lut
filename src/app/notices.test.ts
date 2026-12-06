@@ -11,7 +11,7 @@ import {
 
 const accepted = ['MIT', 'Apache-2.0', 'Apache-2.0 WITH LLVM-exception', 'MPL-2.0'];
 
-describe('third-party notices (E25-03)', () => {
+describe('third-party notices', () => {
   it("reads the allowlist from lut's about.toml", () => {
     const toml = readFileSync(
       fileURLToPath(new URL('../../src-tauri/about.toml', import.meta.url)),

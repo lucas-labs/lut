@@ -1,4 +1,4 @@
-//! Host paths and tool runtimes (ADR-009).
+//! Host paths and tool runtimes.
 //!
 //! Every path the frontend and the backend exchange is a **host path**: the path as the host OS sees it, in one
 //! canonical spelling (`C:/dev/x`, `//wsl.localhost/Ubuntu/home/u/x`, `/home/u/x` on macOS and Linux). A host path

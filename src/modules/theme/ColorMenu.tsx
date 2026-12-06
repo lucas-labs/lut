@@ -12,11 +12,7 @@ type Props = {
   onChoose: (color: string | null) => void;
 };
 
-/**
- * The colour row of a tab's or a Space's menu (E11-04 design): "No color", the theme's colours and a custom one. The
- * custom swatch keeps the menu open and shows a picker under the row; Apply keeps its hex. A theme colour is kept by
- * name, so it follows a theme change.
- */
+/** Renders a menu's colour row; theme colours are passed by name. */
 export function ColorMenu({ color, label, onChoose }: Props) {
   const { value, custom, picking, setPicking, startHex } = useColorChoice(color);
 

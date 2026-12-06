@@ -29,17 +29,16 @@ export const DEFAULT_THEME_ID = 'lut';
 
 export type TabOrientation = 'horizontal' | 'vertical';
 
-/** The sidebar and the vertical tab column, or one 32 px rail in their place (E27-01). */
+/** The sidebar and the vertical tab column, or one 32 px rail in their place. */
 export type SidebarMode = 'full' | 'compact';
 
 export type BackgroundKind = 'none' | 'image';
 
-/** The update channel (E25-05); `null` follows the installed version: a `-beta.N` lut is on beta. */
+/** The update channel; `null` follows the installed version: a `-beta.N` lut is on beta. */
 export type UpdateChannel = 'stable' | 'beta';
 
 export type TerminalCursorStyle = 'bar' | 'block' | 'underline';
 
-/** How file icons are coloured (E10-18): the theme's colours, the icon set's own, or the muted text colour. */
 export type FileIconColors = 'theme' | 'original' | 'monochrome';
 
 export const EDITOR_THEMES = [
@@ -145,11 +144,9 @@ export type Preferences = {
   editorFontSize: number;
   restoreWindowState: boolean;
   vimMode: boolean;
-  /** Tab strip in the title bar or as a column on the left (E07-05). */
   tabOrientation: TabOrientation;
-  /** Full sidebar, or the compact rail (E27-01). */
   sidebarMode: SidebarMode;
-  /** Off means no update request at all, not even Check now (E25-05). */
+  /** Off blocks every update request, even Check now. */
   updatesEnabled: boolean;
   updateChannel: UpdateChannel | null;
   editorWordWrap: boolean;
@@ -158,7 +155,7 @@ export type Preferences = {
   explorerGitDecorations: boolean;
   fileIconColors: FileIconColors;
   terminalRenderer: TerminalRendererSetting;
-  /** ClearType-style terminal text on the WebGPU renderer (E13-17). */
+  /** ClearType-style terminal text on the WebGPU renderer. */
   terminalSubpixelText: boolean;
   terminalScreenReader: boolean;
   terminalCursorBlink: boolean;
@@ -181,7 +178,7 @@ export type Preferences = {
   agentNotifications: boolean;
   agentNotificationSound: boolean;
   agentLaunchCommands: AgentLaunchCommands;
-  /** The Space every start opens first and never saves (E16-15). */
+  /** The Space every start opens first and never saves). */
   ephemeralSpace: EphemeralSpacePrefs;
   shortcuts: Record<ShortcutId, KeyBinding[]>;
   editorAutoSave: boolean;
@@ -208,7 +205,7 @@ export type EditorFormatter =
   | 'zigfmt'
   | 'custom';
 
-/** Which Space is active at start while the ephemeral Space is on (E17-07). */
+/** Which Space is active at start while the ephemeral Space is on. */
 export type EphemeralSpaceStartIn = 'ephemeral' | 'lastSpace';
 
 /** What the ephemeral Space starts with; changes apply at the next start. */
@@ -775,7 +772,7 @@ export const AUTO_SAVE_DELAY_MAX = 60000;
 
 /** Shortcut ids that were renamed: recorded bindings follow the command to its new id. */
 const RENAMED_SHORTCUTS: Readonly<Record<string, ShortcutId>> = {
-  'view.zenMode': 'view.focusMode', // E12-10
+  'view.zenMode': 'view.focusMode',
 };
 
 /** Recorded shortcuts as stored, with renamed ids moved to their current id (a binding already there wins). */

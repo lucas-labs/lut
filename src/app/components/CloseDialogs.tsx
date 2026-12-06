@@ -59,8 +59,31 @@ async function persistOptOut(): Promise<void> {
   }
 }
 
+function closeManyTitle(pending: CloseManyPending | null): string {
+  if (pending?.kind === 'archive') return 'Archive Space';
+  return pending?.kind === 'right' ? 'Close Tabs to the Right' : 'Close Other Tabs';
+}
+
+/** Before archiving a Space closes its tabs: what would be lost. */
+function archiveMessage(spaceName: string, dirtyCount: number, busyCount: number): string {
+  const held: string[] = [];
+  const lost: string[] = [];
+  if (dirtyCount > 0) {
+    held.push(`${dirtyCount} tab${dirtyCount === 1 ? '' : 's'} with unsaved changes`);
+    lost.push('discards the changes');
+  }
+  if (busyCount > 0) {
+    held.push(busyCount === 1 ? 'a running process' : `${busyCount} running processes`);
+    lost.push(`terminates ${busyCount === 1 ? 'the process' : 'the processes'}`);
+  }
+  return `"${spaceName}" has ${held.join(' and ')}. Archiving closes its tabs, which ${lost.join(' and ')}. Archive anyway?`;
+}
+
 function closeManyMessage(pending: CloseManyPending, tabs: Tab[]): string {
   const { kind, dirtyIds, busyLeafIds } = pending;
+  if (pending.kind === 'archive') {
+    return archiveMessage(pending.spaceName, dirtyIds.length, busyLeafIds.length);
+  }
   const dirtyCount = dirtyIds.length;
   const busyCount = busyLeafIds.length;
   if (dirtyCount === 1 && busyCount === 0) {
@@ -83,7 +106,7 @@ function closeManyMessage(pending: CloseManyPending, tabs: Tab[]): string {
     : `${process} running in ${busyCount === 1 ? 'another tab' : 'other tabs'}. Closing will terminate ${busyCount === 1 ? 'it' : 'them'}. Close anyway?`;
 }
 
-/** Before lut closes or restarts with a renamed ephemeral Space (E16-16): save it, lose it, or stay. */
+/** Before lut closes or restarts with a renamed ephemeral Space: save it, lose it, or stay. */
 function EphemeralSpaceDialog() {
   const pending = useEphemeralSpacePrompt((s) => s.pending);
   return (
@@ -223,9 +246,7 @@ export function CloseDialogs({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogWarning />
-            <AlertDialogTitle>
-              {pendingCloseMany?.kind === 'right' ? 'Close Tabs to the Right' : 'Close Other Tabs'}
-            </AlertDialogTitle>
+            <AlertDialogTitle>{closeManyTitle(pendingCloseMany)}</AlertDialogTitle>
             <AlertDialogDescription>
               {pendingCloseMany ? closeManyMessage(pendingCloseMany, tabs) : ''}
             </AlertDialogDescription>
@@ -240,7 +261,11 @@ export function CloseDialogs({
                 onConfirmCloseMany();
               }}
             >
-              {closeManyConfirming ? 'Checking...' : 'Close Anyway'}
+              {closeManyConfirming
+                ? 'Checking...'
+                : pendingCloseMany?.kind === 'archive'
+                  ? 'Archive Anyway'
+                  : 'Close Anyway'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

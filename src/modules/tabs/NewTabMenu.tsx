@@ -66,7 +66,7 @@ const SPLITS = [
   { dir: 'col', label: 'Split down', icon: RowsLayoutIcon, shortcut: 'pane.splitDown' },
 ] as const satisfies readonly { dir: 'row' | 'col'; label: string; icon: LutIconComponent; shortcut: ShortcutId }[];
 
-/** The "+" menu (E11-04 design): the profiles to open a tab with, the other tabs, and splits by profile. */
+/** The "+" menu: the profiles to open a tab with, the other tabs, and splits by profile. */
 export function NewTabMenu({
   size,
   onNew,

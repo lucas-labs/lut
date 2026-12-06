@@ -253,7 +253,7 @@ describe('WorkspaceSurface keeps terminals mounted', () => {
     expect(fake.closed).toEqual([]);
   });
 
-  it('reordering tabs keeps every pane mounted and opens or closes no PTY (E07-09)', () => {
+  it('reordering tabs keeps every pane mounted and opens or closes no PTY', () => {
     const [a, b, c] = [term(1), term(2), term(3)];
     render(surface([a, b, c], 2));
     render(surface([c, a, b], 2));
@@ -329,7 +329,7 @@ describe('WorkspaceSurface keeps terminals mounted', () => {
     expect(mounts(10)).toBe(3);
   });
 
-  it('switching the tab orientation keeps every pane mounted and opens or closes no PTY (E07-05)', () => {
+  it('switching the tab orientation keeps every pane mounted and opens or closes no PTY', () => {
     const tabs = [term(1), term(2, splitLeaf({ kind: 'leaf', id: 20 }, 20, 200, 21, 'col'))];
     render(shell(tabs));
     render(shell(tabs, { vertical: true }));
@@ -343,7 +343,7 @@ describe('WorkspaceSurface keeps terminals mounted', () => {
     expect(fake.closed).toEqual([]);
   });
 
-  it('switching sidebar views and hiding the sidebar keeps every pane mounted and opens or closes no PTY (E07-06)', () => {
+  it('switching sidebar views and hiding the sidebar keeps every pane mounted and opens or closes no PTY', () => {
     const tabs = [term(1), term(2)];
     const view = (name: string) => createElement('nav', { key: name }, name);
     render(shell(tabs, { sidebar: view('spaces') }));
@@ -359,7 +359,7 @@ describe('WorkspaceSurface keeps terminals mounted', () => {
     expect(fake.closed).toEqual([]);
   });
 
-  it('switching the theme re-themes every pane in place, with no remount or PTY change (E07-07)', async () => {
+  it('switching the theme re-themes every pane in place, with no remount or PTY change', async () => {
     const tabs = [term(1), term(2, splitLeaf({ kind: 'leaf', id: 20 }, 20, 200, 21, 'row'))];
     const themed = (resolvedMode: string, activeTheme: object | null) =>
       createElement(ThemeContext.Provider, { value: { resolvedMode, activeTheme } }, shell(tabs));
@@ -383,7 +383,7 @@ describe('WorkspaceSurface keeps terminals mounted', () => {
     expect(fake.closed).toEqual([]);
   });
 
-  it('collapsing and expanding the sidebar panel and switching its views keep every pane mounted (E07-06)', () => {
+  it('collapsing and expanding the sidebar panel and switching its views keep every pane mounted', () => {
     const tabs = [term(1), term(2)];
     let controls: SidebarControls | null = null;
     const sidebar = () => controls as unknown as SidebarControls;

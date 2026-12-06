@@ -79,11 +79,7 @@ type ColorSwatchProps = {
   className?: string
 }
 
-/**
- * One round swatch of a colour row (E11-04 design): a colour, "no colour" (a ring crossed by a line) or "custom" (a
- * hue wheel until a custom colour is set). It is only the look: the control around it says what it does, and its
- * `data-state="checked"` (a Radix radio item's) rings it.
- */
+/** Renders a round swatch: a colour, "no colour" or "custom". Visual only; a parent `data-state="checked"` rings it. */
 function ColorSwatch({ kind, color, className }: ColorSwatchProps) {
   const fill =
     kind === "none"
@@ -118,11 +114,7 @@ type ColorPickerProps = {
   className?: string
 }
 
-/**
- * A custom colour (E11-04 design): a saturation and brightness area, a hue bar, a preview, the hex and Apply. The
- * area and the bar are sliders that also move with the arrow keys (Shift for bigger steps); Enter in the hex field
- * applies it. Apply stays off while the hex is not a `#rrggbb` colour.
- */
+/** Picks a custom colour by area, hue bar or hex, and calls `onApply` with a valid `#rrggbb`. */
 function ColorPicker({ initial, onApply, autoFocus, className }: ColorPickerProps) {
   const [hsv, setHsv] = React.useState(() => hexToHsv(parseHex(initial) ?? "#808080"))
   const [text, setText] = React.useState(() => parseHex(initial) ?? "#808080")

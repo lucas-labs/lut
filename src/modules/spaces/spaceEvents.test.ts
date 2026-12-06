@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SpaceMeta } from './lib/store';
 import { useSpaces } from './lib/useSpaces';
-import { applySpaceEdit, bridgeSpaceEvents } from './spaceEvents';
+import { applySpaceEdit, bridgeSpaceEvents, listenArchiveRequests } from './spaceEvents';
 
 const events = vi.hoisted(() => ({
   emitted: [] as [string, unknown][],
@@ -19,6 +19,9 @@ vi.mock('@/modules/workspace', () => ({
   normalizeHostPath: (path: string) => path.replace(/\\/g, '/'),
   workspaceNative: { workspaceAuthorize: authorize },
 }));
+const unarchive = vi.hoisted(() => vi.fn(async () => true));
+const deleteSpace = vi.hoisted(() => vi.fn());
+vi.mock('./lib/archive', () => ({ unarchiveSpace: unarchive }));
 vi.mock('./lib/store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lib/store')>()),
   saveSpacesList: vi.fn(async () => {}),
@@ -42,6 +45,7 @@ beforeEach(() => {
   events.emitted = [];
   events.handlers.clear();
   authorize.mockClear();
+  deleteSpace.mockClear();
   useSpaces
     .getState()
     .hydrate(
@@ -54,7 +58,7 @@ beforeEach(() => {
     );
 });
 
-describe('editing a Space from Settings (E18-02)', () => {
+describe('editing a Space from Settings', () => {
   it('renames, recolours and points its tools at the root', () => {
     applySpaceEdit({ id: 'a', patch: { name: '  App ', color: null, toolsFollow: 'space' } });
     expect(find('a')).toMatchObject({ name: 'App', color: undefined, toolsFollow: 'space' });
@@ -88,15 +92,102 @@ describe('editing a Space from Settings (E18-02)', () => {
   });
 
   it('tells Settings the saved Spaces when asked and on each change, and applies its edits', async () => {
-    const stop = bridgeSpaceEvents();
-    await vi.waitFor(() => expect(events.handlers.size).toBe(2));
+    const stop = bridgeSpaceEvents(deleteSpace);
+    await vi.waitFor(() => expect(events.handlers.size).toBe(4));
     events.handlers.get('lut:spaces-request')?.({ payload: undefined });
     events.handlers.get('lut:space-edit')?.({ payload: { id: 'b', patch: { name: 'Back end' } } });
     const lists = events.emitted.filter(([name]) => name === 'lut:spaces-list');
-    expect(lists.map(([, list]) => (list as SpaceMeta[]).map((s) => s.name))).toEqual([
+    expect(
+      lists.map(([, list]) => (list as { spaces: SpaceMeta[] }).spaces.map((s) => s.name)),
+    ).toEqual([
       ['A', 'B'],
       ['A', 'Back end'],
     ]);
     stop();
+  });
+});
+
+describe('archived Spaces in Settings', () => {
+  beforeEach(() => {
+    useSpaces
+      .getState()
+      .hydrate(
+        [space('a')],
+        'a',
+        {},
+        { spaces: [space('z', { archived: true })], states: new Map() },
+      );
+  });
+
+  it('lists them after the others, marked, and again when one is archived or unarchived', async () => {
+    const stop = bridgeSpaceEvents(deleteSpace);
+    await vi.waitFor(() => expect(events.handlers.size).toBe(4));
+    events.handlers.get('lut:spaces-request')?.({ payload: undefined });
+    useSpaces.getState().unarchive('z');
+    const lists = events.emitted.filter(([name]) => name === 'lut:spaces-list');
+    expect(
+      lists.map(([, list]) =>
+        (list as { spaces: SpaceMeta[] }).spaces.map((s) => [s.id, s.archived]),
+      ),
+    ).toEqual([
+      [
+        ['a', undefined],
+        ['z', true],
+      ],
+      [
+        ['a', undefined],
+        ['z', undefined],
+      ],
+    ]);
+    stop();
+  });
+
+  it('unarchives one when Settings asks', async () => {
+    const stop = bridgeSpaceEvents(deleteSpace);
+    await vi.waitFor(() => expect(events.handlers.size).toBe(4));
+    events.handlers.get('lut:space-unarchive')?.({ payload: 'z' });
+    expect(unarchive).toHaveBeenCalledWith('z');
+    stop();
+  });
+
+  it('says whether a Space can be archived: not while the list holds only one', async () => {
+    const stop = bridgeSpaceEvents(deleteSpace);
+    await vi.waitFor(() => expect(events.handlers.size).toBe(4));
+    events.handlers.get('lut:spaces-request')?.({ payload: undefined });
+    useSpaces.getState().create({ name: 'B', root: null });
+    const lists = events.emitted.filter(([name]) => name === 'lut:spaces-list');
+    expect(lists.map(([, list]) => (list as { canRemove: boolean }).canRemove)).toEqual([
+      false,
+      true,
+    ]);
+    stop();
+  });
+
+  it('hands an archive request from Settings to the main window', async () => {
+    const archive = vi.fn();
+    const stop = listenArchiveRequests(archive);
+    await vi.waitFor(() => expect(events.handlers.has('lut:space-archive')).toBe(true));
+    events.handlers.get('lut:space-archive')?.({ payload: 'a' });
+    expect(archive).toHaveBeenCalledWith('a');
+    stop();
+  });
+
+  it('deletes a Space Settings asks for, archived or not, but never the last one', async () => {
+    const stop = bridgeSpaceEvents(deleteSpace);
+    await vi.waitFor(() => expect(events.handlers.size).toBe(4));
+    const ask = (id: string) => events.handlers.get('lut:space-delete')?.({ payload: id });
+    ask('a');
+    expect(deleteSpace).not.toHaveBeenCalled();
+    ask('z');
+    expect(deleteSpace).toHaveBeenCalledWith('z');
+    useSpaces.getState().create({ name: 'B', root: null });
+    ask('a');
+    expect(deleteSpace).toHaveBeenLastCalledWith('a');
+    stop();
+  });
+
+  it('edits an archived Space', () => {
+    applySpaceEdit({ id: 'z', patch: { name: 'Zed' } });
+    expect(useSpaces.getState().archived.spaces[0]).toMatchObject({ name: 'Zed', archived: true });
   });
 });

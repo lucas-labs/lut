@@ -16,7 +16,7 @@ type Props = {
 const changes = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'}`;
 
 /**
- * The compact sidebar's Files and Git buttons (E27-04), `SidebarRail` for the rail: each opens its view in the
+ * The compact sidebar's Files and Git buttons, `SidebarRail` for the rail: each opens its view in the
  * sidebar's panel beside the rail, or closes it when it is the open one. Git carries a dot while there are changes.
  */
 export function CompactViewButtons({ activeView, onSelectView, changedCount }: Props) {
@@ -30,7 +30,7 @@ export function CompactViewButtons({ activeView, onSelectView, changedCount }: P
       dot: changedCount > 0,
     },
   ] as const;
-  // One Tab stop, the arrow keys move between the two (E27-13).
+  // One Tab stop, the arrow keys move between the two.
   const roving = useRovingFocus(
     items.map((item) => item.id),
     activeView,

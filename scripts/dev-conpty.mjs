@@ -1,4 +1,4 @@
-// Puts the bundled ConPTY (ADR-010) next to the dev executable on Windows, so `pnpm tauri dev` runs on it as the
+// Puts the bundled ConPTY next to the dev executable on Windows, so `pnpm tauri dev` runs on it as the
 // installed lut does. build.rs leaves it out of tauri-build's copy outside release builds: lut dev keeps the files in
 // use, and copying them on every build script run would fail. Copies only a missing or different file, so a running
 // lut dev is left alone.

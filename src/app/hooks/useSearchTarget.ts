@@ -13,10 +13,7 @@ type SearchTargetArgs = {
   activeEditorHandle: EditorPaneHandle | null;
 };
 
-/**
- * What the header's search box searches (E09-08): the active terminal pane, editor or commit log, once its search is
- * ready.
- */
+/** Picks what the search box searches: the active terminal pane, editor or commit log, once its search is ready. */
 export function useSearchTarget({
   activeTab,
   activeLeafId,

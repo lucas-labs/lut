@@ -25,7 +25,7 @@ const repoFile = (path: string) =>
 const changedLines = (before: string, after: string) =>
   after.split('\n').filter((line, i) => line !== before.split('\n')[i]).length;
 
-describe('release versions (E25-02)', () => {
+describe('release versions', () => {
   it('accepts only X.Y.Z and X.Y.Z-beta.N', () => {
     expect(parseVersion('0.1.0')).toEqual({ major: 0, minor: 1, patch: 0, beta: null });
     expect(parseVersion('1.2.3-beta.4')).toEqual({ major: 1, minor: 2, patch: 3, beta: 4 });
@@ -156,7 +156,7 @@ describe('release versions (E25-02)', () => {
   });
 });
 
-describe('the updater manifest (E25-02)', () => {
+describe('the updater manifest', () => {
   const version = '0.1.0-beta.1';
   const names = [
     `lut_${version}_x64-setup.exe`,

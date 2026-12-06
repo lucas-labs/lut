@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
 // OSC 133;A starts a fresh line when the cursor is not at column 0, so it must reach the terminal before a prompt that
-// prints itself (Write-Host, as pshazz does); otherwise the cursor lands one line below the prompt (E14-19).
+// prints itself (Write-Host, as pshazz does); otherwise the cursor lands one line below the prompt.
 const pwsh = process.platform === 'win32' ? 'pwsh.exe' : 'pwsh';
 const available = spawnSync(pwsh, ['-NoLogo', '-NoProfile', '-Command', 'exit 0']).status === 0;
 const integration = fileURLToPath(

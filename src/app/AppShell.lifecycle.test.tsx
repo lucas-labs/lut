@@ -162,7 +162,7 @@ it('keeps each side panel on the size it mounted with, and takes the new one whe
   expect(panelSizes.get('tabs-column')).toEqual(['146px', '300px']);
 });
 
-it('swaps the side panels for the compact rail and back without remounting the workspace (E27-01)', () => {
+it('swaps the side panels for the compact rail and back without remounting the workspace', () => {
   for (const placement of ['inline', 'overlay'] as const) {
     const chrome = {
       placement,
@@ -189,7 +189,7 @@ it('swaps the side panels for the compact rail and back without remounting the w
   expect(unmounts).toEqual([]);
 });
 
-it('keeps the rail out of the panel group, at its fixed width, and hides it without unmounting it (E27-05)', () => {
+it('keeps the rail out of the panel group, at its fixed width, and hides it without unmounting it', () => {
   render(shell({ compact: true, sidebar: createElement('aside') }));
   const railBox = () => host.querySelector<HTMLElement>('[data-chrome-rail]');
   expect(railBox()?.style.width).toBe('32px');
@@ -201,7 +201,7 @@ it('keeps the rail out of the panel group, at its fixed width, and hides it with
   expect(mounts).toEqual(['workspace']);
 });
 
-it('hides the rail from its edge, and shows it from the window edge, in one jump past 24 px (E27-05)', () => {
+it('hides the rail from its edge, and shows it from the window edge, in one jump past 24 px', () => {
   const hidden = vi.fn();
   const viewsOpen = vi.fn();
   const edge = () => host.querySelector('[data-rail-edge]') as HTMLElement;
@@ -237,7 +237,7 @@ it('hides the rail from its edge, and shows it from the window edge, in one jump
   expect(hidden).toHaveBeenLastCalledWith(false);
 });
 
-it('has the sidebar panel only while the views are open beside the rail (E27-04)', () => {
+it('has the sidebar panel only while the views are open beside the rail', () => {
   const sidebar = createElement('aside', { 'data-chrome': 'sidebar' });
   render(shell({ compact: true, sidebar }));
   expect(host.querySelector('[data-chrome="sidebar"]')).toBeNull();

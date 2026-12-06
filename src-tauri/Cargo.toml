@@ -93,7 +93,7 @@ window-vibrancy = "0.6"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 window-vibrancy = "0.6"
-# Same versions as wry's, to reach the WebView2 controller (browser shortcuts, E13-14).
+# Same versions as wry's, to reach the WebView2 controller (browser shortcuts).
 webview2-com = "0.39"
 windows-core = "0.62"
 windows-sys = { version = "0.61", features = [
@@ -145,7 +145,7 @@ strip = true
 strip = false
 
 # tao 0.37.2 with one fix on top: a full-screen undecorated window no longer gets a native title bar
-# painted over it when it loses focus (tauri-apps/tao#1423, E12-10). Drop this once a tao release
+# painted over it when it loses focus (tauri-apps/tao#1423). Drop this once a tao release
 # carries the fix.
 [patch.crates-io]
 tao = { git = "https://github.com/lucas-labs/tao", rev = "f016ed29355cb23497caafd83c312819f2dc1117" }

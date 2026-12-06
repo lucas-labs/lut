@@ -7,6 +7,7 @@ const fake = vi.hoisted(() => ({
     root: string | null;
     createdAt: number;
     updatedAt: number;
+    archived?: true;
   }[],
   states: new Map<string, { tabs: unknown[]; activeTabIndex: number }>(),
   activeId: null as string | null,
@@ -97,7 +98,7 @@ beforeEach(() => {
   useNavigationStore.setState(initialNavigationData());
 });
 
-describe('booting with the ephemeral Space on (E16-15)', () => {
+describe('booting with the ephemeral Space on', () => {
   it('creates only the ephemeral Space, active, with one terminal, and no "Default"', async () => {
     const { spaces, tabs, activeTab } = await boot();
     expect(spaces.spaces.map((s) => [s.id, s.name])).toEqual([['sp-new', 'Scratch']]);
@@ -132,7 +133,7 @@ describe('booting with the ephemeral Space on (E16-15)', () => {
   });
 });
 
-describe('booting with the ephemeral Space on, starting in the last Space (E17-07)', () => {
+describe('booting with the ephemeral Space on, starting in the last Space', () => {
   const twoSaved = () => {
     fake.prefs.ephemeralSpace.startIn = 'lastSpace';
     fake.saved = [savedSpace('a'), savedSpace('b')];
@@ -172,7 +173,7 @@ describe('booting with the ephemeral Space on, starting in the last Space (E17-0
 });
 
 describe('booting with the ephemeral Space off', () => {
-  it('still opens it, active, when lut is opened with a folder (E17-07)', async () => {
+  it('still opens it, active, when lut is opened with a folder', async () => {
     fake.prefs.ephemeralSpace.enabled = false;
     fake.launchArgDir = 'C:/launch';
     let booted = await boot();
@@ -204,7 +205,7 @@ describe('booting with the ephemeral Space off', () => {
     expect(spaces.spaces.map((s) => s.id)).toEqual(['a']);
     expect(activeTab?.spaceId).toBe('a');
   });
-  it('restores an active Space saved empty as empty (E16-14)', async () => {
+  it('restores an active Space saved empty as empty', async () => {
     fake.prefs.ephemeralSpace.enabled = false;
     fake.saved = [savedSpace('a'), savedSpace('b')];
     fake.states.set('a', { tabs: [], activeTabIndex: 0 });
@@ -214,5 +215,57 @@ describe('booting with the ephemeral Space off', () => {
     expect(tabs.map((t) => t.spaceId)).toEqual(['b']);
     expect(activeTab).toBeUndefined();
     expect(useNavigationStore.getState().activeId).toBeNull();
+  });
+});
+
+describe('booting with archived Spaces', () => {
+  const withArchived = () => {
+    fake.saved = [savedSpace('a'), { ...savedSpace('b'), archived: true }];
+    fake.activeId = 'b';
+    fake.states.set('a', { tabs: [savedTerminal('C:/a')], activeTabIndex: 0 });
+    fake.states.set('b', { tabs: [savedTerminal('C:/b')], activeTabIndex: 0 });
+  };
+
+  it('skips them: no tabs, not listed, never active even when saved as active, kept with their state', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    withArchived();
+    const { spaces, tabs, activeTab } = await boot();
+    expect(spaces.spaces.map((s) => s.id)).toEqual(['a']);
+    expect(spaces.activeId).toBe('a');
+    expect(tabs.map((t) => t.spaceId)).toEqual(['a']);
+    expect(activeTab?.spaceId).toBe('a');
+    expect(spaces.archived.spaces.map((s) => s.id)).toEqual(['b']);
+    expect(spaces.archived.states.get('b')?.tabs).toHaveLength(1);
+  });
+
+  it('does not start in one with the ephemeral Space on', async () => {
+    fake.prefs.ephemeralSpace.startIn = 'lastSpace';
+    withArchived();
+    const { spaces, tabs } = await boot();
+    expect(spaces.spaces.map((s) => s.id)).toEqual(['sp-new', 'a']);
+    expect(spaces.activeId).toBe('a');
+    expect(tabs.map((t) => t.spaceId)).toEqual(['sp-new', 'a']);
+  });
+
+  it('gives "Default" a new id when an archived Space has the default one, and moves the first tab there', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    fake.saved = [{ ...savedSpace('default'), archived: true }];
+    const { spaces, tabs, activeTab } = await boot();
+    expect(spaces.spaces.map((s) => [s.id, s.name])).toEqual([['sp-new', 'Default']]);
+    expect(spaces.activeId).toBe('sp-new');
+    expect(spaces.archived.spaces.map((s) => s.id)).toEqual(['default']);
+    expect(tabs.map((t) => t.spaceId)).toEqual(['sp-new']);
+    expect(activeTab?.spaceId).toBe('sp-new');
+    expect(useNavigationStore.getState().activeSpaceId).toBe('sp-new');
+  });
+
+  it('keeps them in the list it saves when only archived Spaces were saved', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    fake.saved = [{ ...savedSpace('b'), archived: true }];
+    const { spaces } = await boot();
+    expect(spaces.spaces.map((s) => s.name)).toEqual(['Default']);
+    expect(fake.savedLists).toEqual([
+      [expect.objectContaining({ name: 'Default' }), fake.saved[0]],
+    ]);
   });
 });

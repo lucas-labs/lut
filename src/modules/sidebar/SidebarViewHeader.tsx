@@ -3,31 +3,21 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/utils';
 import { createContext, type ReactNode, useContext } from 'react';
 
-/**
- * Where macOS's traffic lights sit beside the sidebar's headers: at the views' own corner (the sidebar leads the
- * window), past the compact rail (the views open beside it), or not in their row (null).
- */
+/** Where macOS's traffic lights sit in the sidebar's header row: its corner, past the rail, or not there (null). */
 export type SidebarTrafficLights = 'corner' | 'rail' | null;
 
 type HeaderRow = { lights: SidebarTrafficLights; drag: boolean };
 
 const HeaderRowContext = createContext<HeaderRow>({ lights: null, drag: false });
 
-/**
- * The row the sidebar's view headers sit in. With `drag`, beside the title bar at the window's top, a header drags the
- * window as the bar does. On macOS the traffic lights can share that row: with `lights`, a header is 28px high, its
- * title past the lights (80px from the window's edge, as the title bar's).
- */
+/** Configures the view headers inside it: `drag` drags the window; `lights` leaves room for the traffic lights. */
 export function SidebarHeaderRow({ lights, drag, children }: HeaderRow & { children: ReactNode }) {
   return <HeaderRowContext value={{ lights, drag }}>{children}</HeaderRowContext>;
 }
 
 const HEADER_INSET = { corner: 'h-7 pl-20', rail: 'h-7 pl-12' } as const;
 
-/**
- * The header of a sidebar view (E11-02 design): the view's title, then its actions. `titleHint` is shown on hovering
- * the title, such as the full path a short title stands for.
- */
+/** Renders a sidebar view's title and actions; `titleHint` shows on hovering the title. */
 export function SidebarViewHeader({
   title,
   titleHint,
@@ -57,7 +47,7 @@ export function SidebarViewHeader({
   );
 }
 
-/** An icon action in a sidebar view's header, named by its tooltip. */
+/** Renders an icon button for a sidebar view's header, with `label` as its tooltip. */
 export function SidebarHeaderAction({
   label,
   disabled,

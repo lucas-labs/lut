@@ -2,7 +2,7 @@
 ; HKCU matches installer currentUser scope. %V = clicked path.
 ; NoWorkingDirectory keeps Explorer from overriding %V (System32 on Drive).
 ; The keys are lut's own (OpenInLut): installing or uninstalling lut never touches another app's verbs.
-; Uninstalling also removes lut's manufacturer key and file-association backups (E04-13), except during an update.
+; Uninstalling also removes lut's manufacturer key and file-association backups, except during an update.
 
 !macro NSIS_HOOK_POSTINSTALL
   WriteRegStr HKCU "Software\Classes\Directory\shell\OpenInLut" "" "Open in lut"

@@ -1,4 +1,4 @@
-// Starts a lut release (E25-02, `.docs/development/releasing.md`): writes the version into every file that holds it,
+// Starts a lut release (`.docs/development/releasing.md`): writes the version into every file that holds it,
 // commits `release: 🔖 vX.Y.Z` and creates the signed tag `vX.Y.Z`. Pushing is left to the person releasing.
 //
 // CLI:  pnpm release <version>        on an up-to-date, clean master

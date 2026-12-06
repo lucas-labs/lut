@@ -3,15 +3,7 @@ import { startSessionReconciler } from '@/modules/sessions';
 import { terminalDiagnosticsEnabled } from '@/modules/terminal/lib/terminalDiagnosticsEnabled';
 import { invoke } from '@tauri-apps/api/core';
 
-/**
- * Starts the main window, in an order that matters (E09-07):
- * 1. the window frame, the opt-in dev overlay and the benchmark flags, before anything renders or reads them;
- * 2. `pty_close_all`, which ends the sessions a previous load of the page left running, before any tab spawns one;
- * 3. the launch directory, before the first paint, so the first tab mounts there and does not move;
- * 4. the session reconciler, which disposes the session of a pane that no tab holds any more;
- * 5. `render`, then the window, which starts hidden (tauri.conf.json) until React paints;
- * 6. the terminal diagnostics, when enabled.
- */
+/** Starts the main window. The order of the steps matters. */
 export async function bootstrap(render: () => void): Promise<void> {
   initWindowFrame();
 
@@ -29,11 +21,14 @@ export async function bootstrap(render: () => void): Promise<void> {
     await installBenchEarly();
   }
 
+  // Ends the sessions a previous page load left running, before any tab spawns one.
   await invoke('pty_close_all').catch(() => {});
+  // Before the first paint, so the first tab opens there.
   await initLaunchDir();
   startSessionReconciler();
 
   render();
+  // The window starts hidden until React paints.
   showHiddenWindow('window.show');
 
   if (terminalDiagnosticsEnabled()) {

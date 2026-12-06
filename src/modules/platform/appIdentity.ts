@@ -1,14 +1,14 @@
 import { getIdentifier } from '@tauri-apps/api/app';
 
 /**
- * The identifier of a dev build. The backend picks it on a debug build (`lut-control-protocol`'s `IDENTIFIER`,
- * E25-10), whatever mode the frontend was built in.
+ * The identifier of a dev build. The backend picks it on a debug build (`lut-control-protocol`'s `IDENTIFIER`),
+ * whatever mode the frontend was built in.
  */
 const DEV_IDENTIFIER = 'dev.lucode.lut.dev';
 
 let dev: Promise<boolean> | undefined;
 
-/** Whether this is a dev build (it never updates, E25-05); `false` when the identifier cannot be read. Asked once. */
+/** Whether this is a dev build (it never updates); `false` when the identifier cannot be read. Asked once. */
 export function isDevBuild(): Promise<boolean> {
   dev ??= getIdentifier().then(
     (identifier) => identifier === DEV_IDENTIFIER,

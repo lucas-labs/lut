@@ -24,10 +24,7 @@ type AppSourceControlArgs = {
   openSourceControl: () => void;
 };
 
-/**
- * The Git panel's state for the window (E09-08): the repository it targets in the active space, the
- * status the panel and the explorer show, and the commands that open it, the graph and a path's history.
- */
+/** Tracks the active space's Git repository and status, with commands to open the panel and history. */
 export function useAppSourceControl({
   tabs,
   activeTab,

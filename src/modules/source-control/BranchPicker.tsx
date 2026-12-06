@@ -22,7 +22,7 @@ function basename(path: string): string {
   return parts.length > 0 ? parts[parts.length - 1] : path;
 }
 
-/** The repository and branch box of the Git view (E10-14 design), opening the branch and worktree menu. */
+/** Renders the repository and branch; opens a menu to switch branch or worktree. */
 export function BranchPicker({
   repoRoot,
   repoLabel,

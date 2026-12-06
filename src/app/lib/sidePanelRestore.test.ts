@@ -158,7 +158,7 @@ describe('settledLayout', () => {
   });
 });
 
-describe('restoreWidth (E27-04)', () => {
+describe('restoreWidth', () => {
   const open = { viewsOpen: true, sidebarWidth: 260 };
   const closed = { ...open, viewsOpen: false };
 

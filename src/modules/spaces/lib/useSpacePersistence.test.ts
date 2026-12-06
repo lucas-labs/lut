@@ -23,7 +23,7 @@ const allocId = () => ++next;
 const tab = (spaceId: string, cwd: string) => freshTerminalTab(spaceId, cwd, allocId);
 
 describe('spaceWrites', () => {
-  it('never writes the ephemeral Space (E16-15)', () => {
+  it('never writes the ephemeral Space', () => {
     const tabs = [tab('ephemeral', 'C:/e'), tab('a', 'C:/a')];
     const writes = spaceWrites(
       { tabs, activeId: tabs[0].id, activeSpaceId: 'ephemeral' },
@@ -33,7 +33,7 @@ describe('spaceWrites', () => {
     expect(writes.map((w) => w.spaceId)).toEqual(['a']);
   });
 
-  it('writes the ephemeral Space once it is saved (E16-16)', () => {
+  it('writes the ephemeral Space once it is saved', () => {
     const last = new Map<string, LastWrite>();
     const only = tab('ephemeral', 'C:/e');
     const snap = { tabs: [only], activeId: only.id, activeSpaceId: 'ephemeral' };
@@ -86,7 +86,7 @@ describe('spaceWrites', () => {
     expect(spaceWrites(snap, [space('a'), space('b')], last)).toEqual([]);
   });
 
-  it('writes the active Space empty once its last tab closed (E16-14)', () => {
+  it('writes the active Space empty once its last tab closed', () => {
     const last = new Map<string, LastWrite>();
     const only = tab('a', 'C:/a');
     spaceWrites({ tabs: [only], activeId: only.id, activeSpaceId: 'a' }, [space('a')], last);

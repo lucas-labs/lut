@@ -5,10 +5,20 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SpacesSection } from './SpacesSection';
 
-const spaces = vi.hoisted(() => ({ list: null as SpaceMeta[] | null, edits: [] as unknown[] }));
+const spaces = vi.hoisted(() => ({
+  list: null as SpaceMeta[] | null,
+  canRemove: true,
+  edits: [] as unknown[],
+  unarchived: [] as string[],
+  archivedIds: [] as string[],
+  deleted: [] as string[],
+}));
 vi.mock('@/modules/spaces', () => ({
-  useSavedSpaces: () => spaces.list,
+  useSavedSpaces: () => spaces.list && { spaces: spaces.list, canRemove: spaces.canRemove },
   editSpace: vi.fn(async (id: string, patch: unknown) => void spaces.edits.push([id, patch])),
+  requestUnarchive: vi.fn(async (id: string) => void spaces.unarchived.push(id)),
+  requestArchive: vi.fn(async (id: string) => void spaces.archivedIds.push(id)),
+  requestDelete: vi.fn(async (id: string) => void spaces.deleted.push(id)),
 }));
 const folders = vi.hoisted(() => new Set<string>());
 vi.mock('@tauri-apps/api/core', () => ({
@@ -65,6 +75,10 @@ async function enter(title: string, text: string) {
 beforeEach(() => {
   spaces.list = [space('a', { root: 'C:/a' }), space('b', { color: 'blue' })];
   spaces.edits = [];
+  spaces.unarchived = [];
+  spaces.archivedIds = [];
+  spaces.deleted = [];
+  spaces.canRemove = true;
   folders.clear();
   picked.path = null;
   host = document.createElement('div');
@@ -77,7 +91,7 @@ afterEach(() => {
   host.remove();
 });
 
-describe('Settings › Spaces (E18-02)', () => {
+describe('Settings › Spaces', () => {
   it('lists the saved Spaces and shows the first, or the one a deep link names', async () => {
     await render();
     expect(listed()).toEqual([
@@ -153,5 +167,59 @@ describe('Settings › Spaces (E18-02)', () => {
     expect(host.textContent).toContain('No saved Spaces yet.');
     await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'General')?.click());
     expect(openTab).toHaveBeenCalledWith('general');
+  });
+});
+
+describe('archived Spaces in Settings › Spaces', () => {
+  const headings = () => [...host.querySelectorAll('nav[aria-label="Spaces"] h2')].map((h) => h.textContent);
+  const action = (name: string) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement | undefined;
+  const unarchive = () => action('Unarchive');
+
+  it('lists them apart, under Archived, and unarchives the chosen one', async () => {
+    spaces.list = [space('a'), space('z', { archived: true })];
+    await render();
+    expect(listed().map((e) => e.name)).toEqual(['A', 'Z']);
+    expect(headings()).toEqual(['Archived']);
+    expect(unarchive()).toBeUndefined();
+    await act(async () => action('Archive')?.click());
+    expect(spaces.archivedIds).toEqual(['a']);
+
+    await render('z');
+    expect(action('Archive')).toBeUndefined();
+    await act(async () => unarchive()?.click());
+    expect(spaces.unarchived).toEqual(['z']);
+  });
+
+  it('offers neither Archive nor Delete for the last Space', async () => {
+    spaces.canRemove = false;
+    await render();
+    expect(action('Archive')).toBeUndefined();
+    expect(host.querySelector('button[aria-label="Delete space"]')).toBeNull();
+  });
+
+  it('deletes a Space, archived or not, after asking', async () => {
+    spaces.list = [space('a'), space('z', { archived: true })];
+    for (const id of ['a', 'z']) {
+      await render(id);
+      await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Delete space"]')?.click());
+      const dialog = document.querySelector('[role="alertdialog"]') as HTMLElement;
+      expect(dialog.querySelector('h2')?.textContent).toBe(`Delete “${id.toUpperCase()}”?`);
+      const confirm = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Delete');
+      await act(async () => confirm?.click());
+    }
+    expect(spaces.deleted).toEqual(['a', 'z']);
+  });
+
+  it('shows no Archived heading when none is archived', async () => {
+    await render();
+    expect(headings()).toEqual([]);
+  });
+
+  it('lists the archived ones when no other Space is saved', async () => {
+    spaces.list = [space('z', { archived: true })];
+    await render();
+    expect(listed()).toEqual([{ name: 'Z', current: true }]);
+    expect(unarchive()).toBeDefined();
   });
 });

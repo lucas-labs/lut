@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-# CodeRabbit for lut (E04-08, decision 21f): a first-pass reviewer, not a merge gate. The rules it reviews against are
+# CodeRabbit for lut: a first-pass reviewer, not a merge gate. The rules it reviews against are
 # in .docs/development/change-control.md.
 language: en-US
 

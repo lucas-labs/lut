@@ -75,7 +75,7 @@ Sizes count non-test `.ts`/`.tsx` files; tests are the `*.test.*` files in the m
 | `navigation`      | The tab model (E08): the navigation store with tabs, panes, spaces of tabs and MRU, its planners, tab titles and icons, the navigator types.                                                                                                                                                                                                                         | 12    | 1 519  | 17    |
 | `profiles`        | Terminal profiles (E14, E15): the list store read from native, the shell-title policy, each profile's appearance and close behaviour, the profile menu items, built-in and image icons, the load-error notice.                                                                                                                                                       | 10    | 801    | 7     |
 | `git-history`     | Commit log pane.                                                                                                                                                                                                                                                                                                                                                     | 7     | 1 364  | 3     |
-| `spaces`          | Spaces (workspace groups): store validated on load, persistence, boot, overview; each Space's root and the tools' context (ADR-009); empty Spaces; the ephemeral Space and saving it; the events Settings › Spaces edits them through.                                                                                                                               | 18    | 2 071  | 14    |
+| `spaces`          | Spaces (workspace groups): store validated on load, persistence, boot, overview; each Space's root and the tools' context (ADR-009); empty Spaces; the ephemeral Space and saving it; archiving and unarchiving; the events Settings › Spaces edits them through.                                                                                                    | 18    | 2 071  | 14    |
 | `markdown`        | Markdown preview tabs.                                                                                                                                                                                                                                                                                                                                               | 12    | 1 094  | 5     |
 | `tabs`            | Tab navigator (strip and column) and its tab menu with the colour row (`ColorMenu`), new-tab menu, Ctrl+Tab switcher, tab column state, window title; `useTabs` seeds the launch tab; the horizontal strip shows whole tabs only, with arrows when they do not all fit (`useVisibleTabs`); a column of 70 px or less shows each tab by its icon, named in a tooltip. | 10    | 1 017  | 6     |
 | `settings`        | Settings persistence (`store.ts`, `LazyStore`), preferences store, `openSettingsWindow`.                                                                                                                                                                                                                                                                             | 3     | 831    | 8     |
@@ -121,7 +121,9 @@ map keyed by leaf id (`modules/terminal/ghostty/useGhosttyTerminalSession.ts`).
   `lut-settings.json` while it is on, and always when lut is opened with a folder, which also makes it active whatever
   `startIn` says. Otherwise `startIn` decides whether it or the last active saved Space (else the first saved Space) is
   active (`lib/useSpacesBoot.ts`). Its menu's Save (`lib/saveSpace.ts`) drops the mark and writes it at once; quitting or an update
-  restart with it renamed asks first (`app/hooks/ephemeralSpacePrompt.ts`).
+  restart with it renamed asks first (`app/hooks/ephemeralSpacePrompt.ts`). An archived Space (`archived: true`) is
+  written after the listed ones and skipped at boot; `lib/archive.ts` saves its tabs and closes them when it is
+  archived, and restores them the way boot does when it is unarchived.
 - **localStorage:** `lut-ui-theme-shadow` (read by `index.html` and `settings.html` before first paint, written by
   `modules/theme/ThemeProvider.tsx`), `lut-ui-theme-id-shadow` (`ThemeProvider.tsx`), `lut-ui-bg-kind-shadow`,
   `lut-ui-bg-image-shadow`
@@ -434,12 +436,12 @@ reducer; E20-08 and E20-10 the hooks manager. `agent_hooks_status` and `agent_en
 
 Emitted with `emit` from `@tauri-apps/api/event` so that the other window (main or settings) reloads its copy:
 
-| Event                                                                                         | Emitted and listened in                                              |
-| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `lut://prefs-changed`                                                                         | `modules/settings/store.ts`                                          |
-| `lut://custom-themes-changed`                                                                 | `modules/theme/customThemes.ts`                                      |
-| `lut://theme-edit`                                                                            | `modules/theme/themeFiles.ts`                                        |
-| `lut:spaces-request`, `lut:space-edit` (settings → main), `lut:spaces-list` (main → settings) | `modules/spaces/spaceEvents.ts`: main alone writes `lut-spaces.json` |
+| Event                                                                                                                                                         | Emitted and listened in                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `lut://prefs-changed`                                                                                                                                         | `modules/settings/store.ts`                                          |
+| `lut://custom-themes-changed`                                                                                                                                 | `modules/theme/customThemes.ts`                                      |
+| `lut://theme-edit`                                                                                                                                            | `modules/theme/themeFiles.ts`                                        |
+| `lut:spaces-request`, `lut:space-edit`, `lut:space-archive`, `lut:space-unarchive`, `lut:space-delete` (settings → main), `lut:spaces-list` (main → settings) | `modules/spaces/spaceEvents.ts`: main alone writes `lut-spaces.json` |
 
 ### Channels and URI schemes
 

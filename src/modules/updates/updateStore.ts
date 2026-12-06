@@ -10,7 +10,7 @@ type UpdateMetadata = ConstructorParameters<typeof Update>[0];
 export type UpdateStatus = 'idle' | 'checking' | 'upToDate' | 'available' | 'error';
 
 /**
- * Where the update dialog is (E25-06): closed, offering the release, downloading it, `ready` when the download is
+ * Where the update dialog is: closed, offering the release, downloading it, `ready` when the download is
  * done but restarting would lose work, installing, `installed` when only the restart failed, or `failed` with
  * nothing installed.
  */

@@ -15,8 +15,10 @@ export type SpaceMeta = {
   color?: string;
   createdAt: number;
   updatedAt: number;
-  /** Set on the ephemeral Space (E16-15), which is never saved; holds the name it started with. Save drops it. */
+  /** Set on the ephemeral Space, which is never saved; holds the name it started with. Save drops it. */
   ephemeral?: { name: string };
+  /** Set on an archived Space: hidden, its sessions closed, its saved state kept until it is unarchived. */
+  archived?: true;
 };
 
 export type SpaceState = {
@@ -53,9 +55,9 @@ export type SpacesLoad = {
 let writesBlocked = false;
 
 /**
- * Reads the saved Spaces, validated (E16-03). An unusable file is moved aside and the defaults are loaded; one that
- * cannot be read is left in place, and nothing is saved this session. A file with broken tabs is copied aside first,
- * since the next save drops them.
+ * Loads and validates the saved Spaces. Moves an unusable file aside and returns the defaults;
+ * blocks saving this session if it can't. Copies a file with broken tabs aside before they're
+ * dropped.
  */
 export async function loadAll(): Promise<SpacesLoad> {
   // Native checks the file before the store plugin opens it: the plugin ignores a file it cannot parse.
@@ -98,8 +100,6 @@ async function copyBrokenTabs(brokenTabs: BrokenTab[]): Promise<RecoveredFile | 
   if (!copy.backupPath) writesBlocked = true;
   return copy;
 }
-
-// The ephemeral Space is never written (E16-15): the list leaves it out, and no caller saves its active id or tabs.
 
 export async function saveSpacesList(spaces: SpaceMeta[]): Promise<void> {
   if (!writesBlocked)

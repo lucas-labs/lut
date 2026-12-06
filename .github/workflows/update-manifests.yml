@@ -1,4 +1,4 @@
-# Update manifests (E25-02, .docs/development/releasing.md): publishing a release brings the permanent `updater`
+# Update manifests (.docs/development/releasing.md): publishing a release brings the permanent `updater`
 # release, which installed lut reads, up to date. Every run looks at all published releases, not only the one that
 # started it: stable.json serves the newest stable release and beta.json the newest of all, each copied from that
 # release's latest.json with its notes and date, and each replaced only when that release is newer than the version it

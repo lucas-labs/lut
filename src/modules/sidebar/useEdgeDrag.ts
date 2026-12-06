@@ -1,6 +1,6 @@
 import { type PointerEvent, useRef } from 'react';
 
-/** How far in px a drag on the rail's edge must go before the rail hides or shows (E27-05). */
+/** How far in px a drag on the rail's edge must go before the rail hides or shows. */
 const EDGE_DRAG_THRESHOLD = 24;
 
 type Direction = 'left' | 'right';

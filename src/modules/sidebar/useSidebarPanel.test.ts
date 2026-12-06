@@ -26,7 +26,7 @@ describe('sidebarStartsCollapsed', () => {
 
 type Controls = ReturnType<typeof useSidebarPanel>;
 
-describe('useSidebarPanel in compact mode (E27-04)', () => {
+describe('useSidebarPanel in compact mode', () => {
   let host: HTMLDivElement;
   let root: Root;
   let controls: Controls;

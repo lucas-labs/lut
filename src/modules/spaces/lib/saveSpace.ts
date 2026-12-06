@@ -7,10 +7,8 @@ import { useSpaces } from './useSpaces';
 let saving: Promise<boolean> | null = null;
 
 /**
- * Saves the ephemeral Space as a common Space (E16-16), with its name, colour, root, Tools follow and tabs. Everything
- * is written now, not at the next debounced save, so quitting or restarting right after keeps it. Its tabs go first:
- * until the list names the Space, they are data nothing reads. When a write fails the Space stays ephemeral, so it can
- * be saved again: false, with an error shown. A Save asked for while one is running gets its result.
+ * Saves the ephemeral Space and its tabs to disk right away. Returns false, with a toast, if a
+ * write fails; concurrent calls share one save.
  */
 export function saveEphemeralSpace(id: string): Promise<boolean> {
   saving ??= save(id).finally(() => {

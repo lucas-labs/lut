@@ -60,7 +60,7 @@ describe('CompactRail', () => {
       'rail-views',
     ]);
     expect(slot('rail-views')?.querySelector('[data-testid="views"]')).not.toBeNull();
-    // The groups take the room left, so the view buttons sit at the bottom (E27-04).
+    // The groups take the room left, so the view buttons sit at the bottom.
     expect(slot('rail-groups')?.classList.contains('flex-1')).toBe(true);
   });
 
@@ -79,7 +79,7 @@ describe('CompactRail', () => {
     expect(slot('rail-traffic-lights')).toBeNull();
   });
 
-  it("leaves macOS's traffic lights a row above the logo that drags the window (E27-06)", () => {
+  it("leaves macOS's traffic lights a row above the logo that drags the window", () => {
     os.mac = true;
     renderRail(false);
     const lights = slot('rail-traffic-lights');
