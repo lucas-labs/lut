@@ -7,7 +7,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTabCloseGuards } from './useTabCloseGuards';
 
-const fake = vi.hoisted(() => ({ busy: true, dispose: vi.fn(), archive: vi.fn() }));
+const fake = vi.hoisted(() => ({
+  busy: true,
+  dispose: vi.fn(),
+  archive: vi.fn(),
+  onCheck: null as (() => void) | null,
+}));
 
 vi.mock('@/modules/terminal/lib/terminalSessionApi', async (original) => ({
   ...(await original<typeof import('@/modules/terminal/lib/terminalSessionApi')>()),
@@ -15,7 +20,12 @@ vi.mock('@/modules/terminal/lib/terminalSessionApi', async (original) => ({
 }));
 vi.mock('@/modules/terminal', async (original) => ({
   ...(await original<typeof import('@/modules/terminal')>()),
-  leafHasForegroundProcess: async () => fake.busy,
+  leafHasForegroundProcess: async () => {
+    const { busy, onCheck } = fake;
+    fake.onCheck = null;
+    onCheck?.();
+    return busy;
+  },
 }));
 
 type Guards = ReturnType<typeof useTabCloseGuards>;
@@ -55,6 +65,7 @@ beforeEach(async () => {
   fake.dispose.mockClear();
   fake.archive.mockClear();
   fake.busy = true;
+  fake.onCheck = null;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -148,6 +159,17 @@ describe('archiving a Space', () => {
     await act(async () => guards().handleArchiveSpace('b'));
     expect(guards().pendingCloseMany).toBeNull();
     expect(fake.archive).toHaveBeenCalledWith('b');
+  });
+
+  it('checks a tab moved into the Space during the check, and asks when it runs a process', async () => {
+    fake.busy = false;
+    fake.onCheck = () => {
+      store().newTabInSpace('b');
+      fake.busy = true;
+    };
+    await act(async () => guards().handleArchiveSpace('b'));
+    expect(guards().pendingCloseMany).toMatchObject({ kind: 'archive', spaceId: 'b' });
+    expect(fake.archive).not.toHaveBeenCalled();
   });
 
   it('does not ask for the last Space, which cannot be archived', async () => {

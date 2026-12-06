@@ -1,8 +1,15 @@
 import { useNavigationStore } from '@/modules/navigation';
 import { toast } from 'sonner';
 import { hydrateTabs } from './serialize';
-import { canSaveSpaces, flushSpacesStore, saveState, type SpaceState } from './store';
-import { spaceWrites } from './useSpacePersistence';
+import {
+  canSaveSpaces,
+  flushSpacesStore,
+  saveActiveId,
+  saveSpacesList,
+  saveState,
+  type SpaceState,
+} from './store';
+import { seedActiveTab, spaceWrites, writtenActiveTab } from './useSpacePersistence';
 import { canArchive, useSpaces } from './useSpaces';
 import { authorizeDirs } from './useSpacesBoot';
 
@@ -20,12 +27,16 @@ function stateNow(id: string): SpaceState {
     activeId,
     activeSpaceId: useSpaces.getState().activeId ?? id,
   };
-  const [write] = space ? spaceWrites(snap, [space], new Map()) : [];
+  const last = new Map([[id, { json: '', activeTabIndex: writtenActiveTab(id) }]]);
+  const [write] = space ? spaceWrites(snap, [space], last) : [];
 
   return write?.state ?? { tabs: [], activeTabIndex: 0 };
 }
 
-/** Saves the Space's tabs, archives it and closes its tabs. Returns false if it can't be archived. */
+/**
+ * Saves the Space's tabs, archives it and closes its tabs. Returns false, leaving the Space and its
+ * tabs as they were, if it can't be archived or saving fails.
+ */
 export async function archiveSpace(id: string): Promise<boolean> {
   if (unarchiving.delete(id)) return true;
   if (!canArchive(useSpaces.getState().spaces, id)) return false;
@@ -36,14 +47,26 @@ export async function archiveSpace(id: string): Promise<boolean> {
     return false;
   }
   const state = stateNow(id);
-  const nextSpaceId = useSpaces.getState().archive(id, state);
-  if (nextSpaceId) nav().removeTabsForSpace(id, nextSpaceId);
   try {
     await saveState(id, state);
+  } catch (error) {
+    toast.error('Could not archive the Space', { description: String(error) });
+    return false;
+  }
+  if (!canArchive(useSpaces.getState().spaces, id)) return false;
+  const before = useSpaces.getState();
+  const nextSpaceId = before.archive(id, state);
+  try {
     await flushSpacesStore();
   } catch (error) {
-    toast.error('Could not save the archived Space', { description: String(error) });
+    const { spaces, archived, activeId } = before;
+    useSpaces.setState({ spaces, archived, activeId });
+    void saveSpacesList([...spaces, ...archived.spaces]);
+    if (nextSpaceId !== activeId) void saveActiveId(activeId);
+    toast.error('Could not archive the Space', { description: String(error) });
+    return false;
   }
+  if (nextSpaceId) nav().removeTabsForSpace(id, nextSpaceId);
   return true;
 }
 
@@ -60,6 +83,7 @@ export async function unarchiveSpace(id: string): Promise<boolean> {
   if (unarchiving.get(id) !== token) return false;
   unarchiving.delete(id);
   if (!useSpaces.getState().unarchive(id)) return false;
+  seedActiveTab(id, saved?.activeTabIndex ?? 0);
   const { tabs, activeId, replaceTabs } = nav();
   replaceTabs([...tabs, ...restored], activeId);
   try {

@@ -18,6 +18,19 @@ type Params = {
 
 export type LastWrite = { json: string; activeTabIndex: number };
 
+/** Each saved Space's tabs and active tab as last written or loaded. */
+const lastWrites = new Map<string, LastWrite>();
+
+/** Returns the Space's active tab index as last written or loaded, or 0. */
+export function writtenActiveTab(id: string): number {
+  return lastWrites.get(id)?.activeTabIndex ?? 0;
+}
+
+/** Makes the next save write the Space with this active tab index. */
+export function seedActiveTab(id: string, index: number): void {
+  lastWrites.set(id, { json: '', activeTabIndex: index });
+}
+
 /**
  * What changed since the last writes (`last`, updated here): each Space's tabs and active tab. The ephemeral Space is
  * left out (E16-15); a saved Space whose tabs all moved to another Space is written empty, else its old tabs would
@@ -62,7 +75,6 @@ export function useSpacePersistence({ activeSpaceId, enabled }: Params) {
   const { tabs, activeId } = useNavigationStore(
     useShallow((s) => ({ tabs: s.tabs, activeId: s.activeId })),
   );
-  const last = useRef<Map<string, LastWrite>>(new Map());
   const seeded = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -74,12 +86,12 @@ export function useSpacePersistence({ activeSpaceId, enabled }: Params) {
     if (!enabled || seeded.current) return;
     seeded.current = true;
     for (const [id, idx] of Object.entries(useSpaces.getState().initialActiveIndex)) {
-      last.current.set(id, { json: '', activeTabIndex: idx });
+      seedActiveTab(id, idx);
     }
   }, [enabled]);
 
   const flush = useCallback((snap: Snapshot) => {
-    for (const { spaceId, state } of spaceWrites(snap, useSpaces.getState().spaces, last.current)) {
+    for (const { spaceId, state } of spaceWrites(snap, useSpaces.getState().spaces, lastWrites)) {
       void saveState(spaceId, state);
     }
   }, []);

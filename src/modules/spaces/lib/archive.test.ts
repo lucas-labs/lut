@@ -19,6 +19,7 @@ vi.mock('@/modules/workspace', async (importOriginal) => ({
 
 const { archiveSpace, unarchiveSpace } = await import('./archive');
 const { useSpaces } = await import('./useSpaces');
+const { seedActiveTab, writtenActiveTab } = await import('./useSpacePersistence');
 
 let next = 100;
 const allocId = () => ++next;
@@ -89,6 +90,39 @@ describe('archiving a Space', () => {
     expect(store.saveState).not.toHaveBeenCalled();
   });
 
+  it('keeps the saved active tab of a Space that is not the active one', async () => {
+    useSpaces.getState().setActive('a');
+    seedActiveTab('b', 1);
+    await archiveSpace('b');
+    expect(store.saveState).toHaveBeenCalledWith(
+      'b',
+      expect.objectContaining({ activeTabIndex: 1 }),
+    );
+  });
+
+  it('leaves the Space and its tabs when its state cannot be saved', async () => {
+    store.saveState.mockRejectedValueOnce(new Error('disk full'));
+    await expect(archiveSpace('b')).resolves.toBe(false);
+    expect(listed()).toEqual(['eph', 'a', 'b']);
+    expect(archivedIds()).toEqual([]);
+    expect(nav().tabs).toHaveLength(3);
+    expect(store.saveSpacesList).not.toHaveBeenCalled();
+  });
+
+  it('puts the Space back, listed and active, when the list cannot be written', async () => {
+    store.flushSpacesStore.mockRejectedValueOnce(new Error('disk full'));
+    await expect(archiveSpace('b')).resolves.toBe(false);
+    expect(listed()).toEqual(['eph', 'a', 'b']);
+    expect(archivedIds()).toEqual([]);
+    expect(useSpaces.getState().activeId).toBe('b');
+    expect(nav().tabs).toHaveLength(3);
+    expect(lastSavedList().map((s) => [s.id, s.archived])).toEqual([
+      ['eph', undefined],
+      ['a', undefined],
+      ['b', undefined],
+    ]);
+  });
+
   it('refuses when lut saves nothing this session, keeping the Space and its tabs', async () => {
     store.canSaveSpaces.mockReturnValueOnce(false);
     await expect(archiveSpace('b')).resolves.toBe(false);
@@ -107,6 +141,13 @@ describe('unarchiving a Space', () => {
     const restored = nav().tabs.filter((t) => t.spaceId === 'a');
     expect(restored).toEqual([expect.objectContaining({ kind: 'terminal', cwd: 'C:/a' })]);
     expect(lastSavedList().every((s) => s.archived === undefined)).toBe(true);
+  });
+
+  it('keeps its saved active tab for the next save', async () => {
+    await archiveSpace('b');
+    seedActiveTab('b', 0);
+    await unarchiveSpace('b');
+    expect(writtenActiveTab('b')).toBe(1);
   });
 
   it('stops when the Space is archived again before its restore finishes, leaving its saved state', async () => {

@@ -8,7 +8,14 @@ import { useEffect, useRef } from 'react';
 import { ephemeralRoot, ephemeralSpaceMeta } from './ephemeral';
 import { reportSpacesLoad } from './loadNotice';
 import { freshTerminalTab, hydrateTabs } from './serialize';
-import { loadAll, saveActiveId, saveSpacesList, type SpaceMeta, type SpaceState } from './store';
+import {
+  loadAll,
+  newSpaceId,
+  saveActiveId,
+  saveSpacesList,
+  type SpaceMeta,
+  type SpaceState,
+} from './store';
 import { TOOLS_FOLLOW_DEFAULT } from './toolsFollow';
 import { type ArchivedSpaces, useSpaces } from './useSpaces';
 
@@ -132,8 +139,12 @@ export async function bootSpaces({ launchCwd, home }: Omit<Params, 'ready'>): Pr
 
     if (lastSaved === null) {
       const root = launchCwd ?? home ?? null;
+      // An archived Space may already use the default id; two Spaces with one id break the file.
+      const id = archived.spaces.some((s) => s.id === DEFAULT_SPACE_ID)
+        ? newSpaceId()
+        : DEFAULT_SPACE_ID;
       const meta: SpaceMeta = {
-        id: DEFAULT_SPACE_ID,
+        id,
         name: 'Default',
         root,
         toolsFollow: TOOLS_FOLLOW_DEFAULT,
@@ -141,9 +152,14 @@ export async function bootSpaces({ launchCwd, home }: Omit<Params, 'ready'>): Pr
         updatedAt: Date.now(),
       };
       await saveSpacesList([meta, ...archived.spaces]);
-      await saveActiveId(DEFAULT_SPACE_ID);
-      setActiveSpaceForNewTabs(DEFAULT_SPACE_ID);
-      useSpaces.getState().hydrate([meta], DEFAULT_SPACE_ID, {}, archived);
+      await saveActiveId(id);
+      setActiveSpaceForNewTabs(id);
+      useSpaces.getState().hydrate([meta], id, {}, archived);
+      if (id !== DEFAULT_SPACE_ID) {
+        const { tabs, activeId: activeTab } = useNavigationStore.getState();
+        const moved = tabs.map((t) => (t.spaceId === DEFAULT_SPACE_ID ? { ...t, spaceId: id } : t));
+        replaceTabs(moved, activeTab);
+      }
       return;
     }
 

@@ -116,6 +116,10 @@ async function handleRequest(
           console.warn('[lut] could not focus control target:', error);
         }
       }
+      // The Space may have been archived or deleted while the window came to the front.
+      if (!useSpaces.getState().spaces.some((s) => s.id === context.space_id)) {
+        throw new RequestError('open_failed', 'the target Space is no longer available');
+      }
       const tabId = onOpen({ ...open, spaceId: context.space_id });
       if (tabId === null) {
         throw new RequestError('open_failed', 'lut could not create an editor tab');

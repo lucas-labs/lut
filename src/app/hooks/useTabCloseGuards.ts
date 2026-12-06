@@ -19,6 +19,10 @@ import {
 import { leafHasForegroundProcess, leafIds } from '@/modules/terminal';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
+function sameIds(a: number[], b: number[]): boolean {
+  return a.length === b.length && a.every((id, i) => id === b[i]);
+}
+
 function confirmRunningTerminal(): boolean {
   return usePreferencesStore.getState().confirmCloseRunningTerminal;
 }
@@ -154,14 +158,19 @@ export function useTabCloseGuards({
   /** Archives a Space, asking first when its tabs hold unsaved changes or running programs. */
   const handleArchiveSpace = useCallback(
     async (spaceId: string) => {
-      const { spaces } = useSpaces.getState();
-      if (!canArchive(spaces, spaceId)) return;
-      const closeIds = spaceTabIds(spaceId);
+      if (!canArchive(useSpaces.getState().spaces, spaceId)) return;
       const requestId = ++closeManyRequestRef.current;
-      const hazards = await evaluateCloseMany(closeIds);
+      let closeIds = spaceTabIds(spaceId);
+      let hazards = await evaluateCloseMany(closeIds);
       if (requestId !== closeManyRequestRef.current) return;
+      // A tab moved into the Space during the check would close unchecked, so it is checked too.
+      for (let now = spaceTabIds(spaceId); !sameIds(now, closeIds); now = spaceTabIds(spaceId)) {
+        closeIds = now;
+        hazards = await evaluateCloseMany(closeIds);
+        if (requestId !== closeManyRequestRef.current) return;
+      }
       if (hasCloseManyHazards(hazards)) {
-        const spaceName = spaces.find((s) => s.id === spaceId)?.name ?? '';
+        const spaceName = useSpaces.getState().spaces.find((s) => s.id === spaceId)?.name ?? '';
         setPendingCloseMany({ kind: 'archive', spaceId, spaceName, closeIds, ...hazards });
         return;
       }

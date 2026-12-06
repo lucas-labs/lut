@@ -247,6 +247,18 @@ describe('booting with archived Spaces', () => {
     expect(tabs.map((t) => t.spaceId)).toEqual(['sp-new', 'a']);
   });
 
+  it('gives "Default" a new id when an archived Space has the default one, and moves the first tab there', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    fake.saved = [{ ...savedSpace('default'), archived: true }];
+    const { spaces, tabs, activeTab } = await boot();
+    expect(spaces.spaces.map((s) => [s.id, s.name])).toEqual([['sp-new', 'Default']]);
+    expect(spaces.activeId).toBe('sp-new');
+    expect(spaces.archived.spaces.map((s) => s.id)).toEqual(['default']);
+    expect(tabs.map((t) => t.spaceId)).toEqual(['sp-new']);
+    expect(activeTab?.spaceId).toBe('sp-new');
+    expect(useNavigationStore.getState().activeSpaceId).toBe('sp-new');
+  });
+
   it('keeps them in the list it saves when only archived Spaces were saved', async () => {
     fake.prefs.ephemeralSpace.enabled = false;
     fake.saved = [{ ...savedSpace('b'), archived: true }];
