@@ -7,7 +7,7 @@
     - binary sizes (app executable, CLI sidecar, frontend dist);
     - startup: window visible, shell process spawned, window content settled (N runs, clean app data);
     - restore: the same, restarting into a saved Space with a three-pane terminal, an editor and a preview tab,
-      and the shells running once it settled (one per pane, none relaunched or duplicated);
+      and every shell process seen until it settled (one per pane, none relaunched or duplicated);
     - input latency: keystroke to screen change, from SendInput to the first changed pixels (P50/P95/P99);
     - output throughput: time to print a large file through the shell, and screen updates per second meanwhile;
     - memory (working set, private bytes, GPU dedicated memory) with 1 and 4 panes, after a long output run and after
@@ -257,12 +257,24 @@ function Get-CpuPercent([int] $rootPid, [int] $seconds) {
 
 function Stop-App { Get-Process $exeName -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 800 }
 
-function Get-ShellCount([int] $rootPid) {
-  @(Get-Tree $rootPid | Where-Object Name -match '^(pwsh|powershell|cmd|bash)\.exe$').Count
+$shellNames = 'pwsh', 'powershell', 'cmd', 'bash'
+
+# Ids of every shell process on the machine; cheap, unlike reading the process tree.
+function Get-ShellIds {
+  foreach ($n in $shellNames) { foreach ($p in [Diagnostics.Process]::GetProcessesByName($n)) { $p.Id } }
 }
 
-# Starts the app and waits until `$Shells` shells run and the window content settled.
+# Counts the app's shells running now and adds their ids to `$seen`.
+function Get-ShellCount([int] $rootPid, [System.Collections.Generic.HashSet[int]] $seen) {
+  $shells = @(Get-Tree $rootPid | Where-Object Name -match '^(pwsh|powershell|cmd|bash)\.exe$')
+  foreach ($s in $shells) { [void]$seen.Add([int]$s.ProcessId) }
+  $shells.Count
+}
+
+# Starts the app and waits until `$Shells` shells run and the window content settled. Records every shell process seen
+# meanwhile, so a shell that restarted or ran twice counts more than once.
 function Start-App([int] $Shells = 1) {
+  $seen = [System.Collections.Generic.HashSet[int]]::new()
   $sw = [Diagnostics.Stopwatch]::StartNew()
   $proc = Start-Process -FilePath $Exe -PassThru
   $r = [ordered]@{ pid = $proc.Id }
@@ -270,7 +282,7 @@ function Start-App([int] $Shells = 1) {
     if ($sw.ElapsedMilliseconds -gt 30000) { throw 'window did not appear in 30 s' }; Start-Sleep -Milliseconds 5
   }
   $r.windowVisibleMs = $sw.ElapsedMilliseconds
-  while ((Get-ShellCount $proc.Id) -lt $Shells) {
+  while ((Get-ShellCount $proc.Id $seen) -lt $Shells) {
     if ($sw.ElapsedMilliseconds -gt 30000) { throw "fewer than $Shells shell processes in 30 s" }; Start-Sleep -Milliseconds 20
   }
   $r.shellSpawnedMs = $sw.ElapsedMilliseconds
@@ -279,7 +291,17 @@ function Start-App([int] $Shells = 1) {
     if ($sw.ElapsedMilliseconds -gt 30000) { throw 'window has no client area after 30 s' }; Start-Sleep -Milliseconds 10
   }
   $last = [Lab]::Grab($rect); $lastChange = $sw.ElapsedMilliseconds
+  # Reading the process tree takes about 250 ms and listing the shells about 40 ms, so between screen captures the
+  # shells are listed every 100 ms at most, and the tree is read only when a shell the last read did not know appears.
+  $known = [System.Collections.Generic.HashSet[int]]::new([int[]]@(Get-ShellIds)); $lastPoll = $sw.ElapsedMilliseconds
   while ($sw.ElapsedMilliseconds - $lastChange -lt 1000 -and $sw.ElapsedMilliseconds -lt 30000) {
+    if ($sw.ElapsedMilliseconds - $lastPoll -ge 100) {
+      if (@(Get-ShellIds | Where-Object { -not $known.Contains($_) }).Count) {
+        [void](Get-ShellCount $proc.Id $seen)
+        foreach ($id in Get-ShellIds) { [void]$known.Add($id) }
+      }
+      $lastPoll = $sw.ElapsedMilliseconds
+    }
     $rect = [Lab]::Client($h)
     $now = [Lab]::Grab($rect)
     if ($now.Length -ne $last.Length) { $lastChange = $sw.ElapsedMilliseconds; $last = $now; continue }
@@ -287,7 +309,8 @@ function Start-App([int] $Shells = 1) {
     Start-Sleep -Milliseconds 10
   }
   $r.settledMs = $lastChange
-  $r.shells = Get-ShellCount $proc.Id
+  $r.shells = Get-ShellCount $proc.Id $seen
+  $r.shellsSeen = $seen.Count
   $r.handle = $h
   $r
 }
@@ -378,15 +401,15 @@ try {
     $spaces | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $dataDirs[0] 'lut-spaces.json') -Encoding utf8NoBOM
     $settings | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $dataDirs[0] 'lut-settings.json') -Encoding utf8NoBOM
     $s = Start-App 3; Stop-App
-    $restoreRuns += [ordered]@{ run = $i; windowVisibleMs = $s.windowVisibleMs; shellsSpawnedMs = $s.shellSpawnedMs; settledMs = $s.settledMs; shells = $s.shells }
-    Write-Host ("  run {0}: window {1} ms, 3 shells {2} ms, settled {3} ms, {4} shells running" -f $i, $s.windowVisibleMs, $s.shellSpawnedMs, $s.settledMs, $s.shells)
+    $restoreRuns += [ordered]@{ run = $i; windowVisibleMs = $s.windowVisibleMs; shellsSpawnedMs = $s.shellSpawnedMs; settledMs = $s.settledMs; shells = $s.shells; shellsSeen = $s.shellsSeen }
+    Write-Host ("  run {0}: window {1} ms, 3 shells {2} ms, settled {3} ms, {4} shells running, {5} seen" -f $i, $s.windowVisibleMs, $s.shellSpawnedMs, $s.settledMs, $s.shells, $s.shellsSeen)
   }
   $results.restore = [ordered]@{
     runs = $restoreRuns
     windowVisible = Stats ($restoreRuns | ForEach-Object windowVisibleMs)
     shellsSpawned = Stats ($restoreRuns | ForEach-Object shellsSpawnedMs)
     settled = Stats ($restoreRuns | ForEach-Object settledMs)
-    oneShellPerPane = -not ($restoreRuns | Where-Object shells -ne 3)
+    oneShellPerPane = -not ($restoreRuns | Where-Object { $_.shells -ne 3 -or $_.shellsSeen -ne 3 })
   }
   Write-Host ("  p50: window {0} ms, 3 shells {1} ms, settled {2} ms; one shell per pane: {3}" -f $results.restore.windowVisible.p50, $results.restore.shellsSpawned.p50, $results.restore.settled.p50, $results.restore.oneShellPerPane)
   }

@@ -326,8 +326,9 @@ outside:
   in the app's process tree (polled, ±50 ms), and to the window content settling (no change larger than a cursor cell
   for 1 s);
 - restore: the same steps, starting into a saved Space whose active tab has three panes, each in its own folder,
-  next to an editor and a preview tab; it waits for the three shells, and records how many shells run once the
-  window settled (one per pane: nothing relaunched or duplicated);
+  next to an editor and a preview tab; it waits for the three shells, and records every shell process it sees until
+  the window settled (one per pane: nothing relaunched or duplicated). Shells are polled, so one that ends within a few
+  hundred milliseconds of starting can be missed;
 - input latency: `SendInput` of a character into the prompt, then screen captures of the prompt row until it changes.
   Each capture takes about 6 ms, so that is the resolution; values include the compositor, as a user sees it;
 - throughput: `cmd /c type` of a 50 MB text file in pwsh, timed by the shell itself, with the number of screen changes
