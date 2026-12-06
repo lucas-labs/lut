@@ -4877,8 +4877,8 @@ size: M
 ```
 
 **Goal:** Decision 33: the easiest way to create a Space is `lut .`, which opens the ephemeral Space with that folder as
-its root, then rename it and save it. Renaming alone still saves nothing (E16-15); saving is an explicit action, and
-lut asks before a renamed ephemeral Space is lost.
+its root (by default; E26-26 adds a setting for where it opens), then rename it and save it. Renaming alone still
+saves nothing (E16-15); saving is an explicit action, and lut asks before a renamed ephemeral Space is lost.
 
 **Acceptance criteria:**
 
@@ -4951,7 +4951,8 @@ created. Either way every saved Space is restored, as today.
 - [ ] On, start in `lastSpace`: the ephemeral Space is in the list with its terminal, but the last active saved Space
       is active with its active tab; with no saved Space, the ephemeral Space is active.
 - [ ] Opening lut with a folder (`lut <folder>`) always opens the ephemeral Space, active, with that folder as its root
-      for the session and its terminal there, even when it is off or starts in `lastSpace`.
+      for the session and its terminal there, even when it is off or starts in `lastSpace`. (E26-26 later lets a setting
+      choose another place; the ephemeral Space stays the default.)
 - [ ] Settings › General, in the "Ephemeral Space" block, has a "Start in" selector under the switch with
       "Ephemeral Space" and "Last Space", with the existing settings controls. It applies at the next start.
 - [ ] Tests: the three combinations with and without saved Spaces, `lut <folder>` in each, an unknown value, and the
@@ -7201,7 +7202,8 @@ does not put anything on the PATH.
       with its size as a fraction), each with a profile, a start directory and a command line to run (everything
       after `--`).
 - [ ] Several actions can be chained in one call (`wt`'s `;`), so a split can be followed by moving the new pane.
-- [ ] `lut .` keeps its meaning (decision 33: the ephemeral Space with that folder as root), from any terminal.
+- [ ] `lut .` keeps its meaning from any terminal: the folder opens where the "Open a folder as" setting says
+      (E26-26; by default the ephemeral Space with that folder as root, decision 33).
 - [ ] Errors (no such profile, unknown option, lut not reachable) are printed and exit non-zero.
 - [ ] Tests: argument parsing for each action and chain; the control requests each action sends; the PATH entry
       written and removed by the installer hooks.
@@ -7517,7 +7519,8 @@ where inside it (a new tab in the ephemeral Space, a new tab in the active Space
       descriptor), it starts as today and opens the folder as the second setting says.
 - [ ] With "a new lut", two lut processes never overwrite each other's saved Spaces, and the second does not restore
       the Spaces the first one has open (the exact rule is designed with the user before implementing).
-- [ ] The same path serves `lut <folder>` from any launcher, so E26-16 reuses it to reach the running lut.
+- [ ] Both settings apply to every `lut <folder>`, from the Explorer verb or a terminal: one rule for opening a
+      folder in lut. The same path serves both, so E26-16 reuses it to reach the running lut.
 - [ ] Tests: the hand-off request and its validation; each value of the second setting; a stale descriptor starts a
       new lut; the two settings saved and read.
 
