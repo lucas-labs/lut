@@ -6,6 +6,8 @@
   Measures, on a release build:
     - binary sizes (app executable, CLI sidecar, frontend dist);
     - startup: window visible, shell process spawned, window content settled (N runs, clean app data);
+    - restore: the same, restarting into a saved Space with a three-pane terminal, an editor and a preview tab,
+      and every shell process seen until it settled (one per pane, none relaunched or duplicated);
     - input latency: keystroke to screen change, from SendInput to the first changed pixels (P50/P95/P99);
     - output throughput: time to print a large file through the shell, and screen updates per second meanwhile;
     - memory (working set, private bytes, GPU dedicated memory) with 1 and 4 panes, after a long output run and after
@@ -23,6 +25,9 @@
 
 .EXAMPLE
   pwsh scripts/baseline/measure.ps1 -Exe src-tauri/target/release/lut.exe -MemoryOnly -Out memory.json
+
+.EXAMPLE
+  pwsh scripts/baseline/measure.ps1 -Exe src-tauri/target/release/lut.exe -RestoreOnly -Out restore.json
 #>
 param(
   [Parameter(Mandatory)] [string] $Exe,
@@ -32,7 +37,9 @@ param(
   [int] $ThroughputMB = 50,
   [string] $Out = 'baseline-results.json',
   # Only the memory steps (start, 1 pane after output, 4 panes, long output, after closing the tab).
-  [switch] $MemoryOnly
+  [switch] $MemoryOnly,
+  # Only the sizes and the restore step.
+  [switch] $RestoreOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -250,7 +257,24 @@ function Get-CpuPercent([int] $rootPid, [int] $seconds) {
 
 function Stop-App { Get-Process $exeName -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 800 }
 
-function Start-App {
+$shellNames = 'pwsh', 'powershell', 'cmd', 'bash'
+
+# Ids of every shell process on the machine; cheap, unlike reading the process tree.
+function Get-ShellIds {
+  foreach ($n in $shellNames) { foreach ($p in [Diagnostics.Process]::GetProcessesByName($n)) { $p.Id } }
+}
+
+# Counts the app's shells running now and adds their ids to `$seen`.
+function Get-ShellCount([int] $rootPid, [System.Collections.Generic.HashSet[int]] $seen) {
+  $shells = @(Get-Tree $rootPid | Where-Object Name -match '^(pwsh|powershell|cmd|bash)\.exe$')
+  foreach ($s in $shells) { [void]$seen.Add([int]$s.ProcessId) }
+  $shells.Count
+}
+
+# Starts the app and waits until `$Shells` shells run and the window content settled. Records every shell process seen
+# meanwhile, so a shell that restarted or ran twice counts more than once.
+function Start-App([int] $Shells = 1) {
+  $seen = [System.Collections.Generic.HashSet[int]]::new()
   $sw = [Diagnostics.Stopwatch]::StartNew()
   $proc = Start-Process -FilePath $Exe -PassThru
   $r = [ordered]@{ pid = $proc.Id }
@@ -258,8 +282,8 @@ function Start-App {
     if ($sw.ElapsedMilliseconds -gt 30000) { throw 'window did not appear in 30 s' }; Start-Sleep -Milliseconds 5
   }
   $r.windowVisibleMs = $sw.ElapsedMilliseconds
-  while (-not (Get-Tree $proc.Id | Where-Object Name -match '^(pwsh|powershell|cmd|bash)\.exe$')) {
-    if ($sw.ElapsedMilliseconds -gt 30000) { throw 'no shell process in 30 s' }; Start-Sleep -Milliseconds 20
+  while ((Get-ShellCount $proc.Id $seen) -lt $Shells) {
+    if ($sw.ElapsedMilliseconds -gt 30000) { throw "fewer than $Shells shell processes in 30 s" }; Start-Sleep -Milliseconds 20
   }
   $r.shellSpawnedMs = $sw.ElapsedMilliseconds
   # Settled: no change bigger than a cursor cell for 1 s. The client area can be empty right after the window shows.
@@ -267,7 +291,17 @@ function Start-App {
     if ($sw.ElapsedMilliseconds -gt 30000) { throw 'window has no client area after 30 s' }; Start-Sleep -Milliseconds 10
   }
   $last = [Lab]::Grab($rect); $lastChange = $sw.ElapsedMilliseconds
+  # Reading the process tree takes about 250 ms and listing the shells about 40 ms, so between screen captures the
+  # shells are listed every 100 ms at most, and the tree is read only when a shell the last read did not know appears.
+  $known = [System.Collections.Generic.HashSet[int]]::new([int[]]@(Get-ShellIds)); $lastPoll = $sw.ElapsedMilliseconds
   while ($sw.ElapsedMilliseconds - $lastChange -lt 1000 -and $sw.ElapsedMilliseconds -lt 30000) {
+    if ($sw.ElapsedMilliseconds - $lastPoll -ge 100) {
+      if (@(Get-ShellIds | Where-Object { -not $known.Contains($_) }).Count) {
+        [void](Get-ShellCount $proc.Id $seen)
+        foreach ($id in Get-ShellIds) { [void]$known.Add($id) }
+      }
+      $lastPoll = $sw.ElapsedMilliseconds
+    }
     $rect = [Lab]::Client($h)
     $now = [Lab]::Grab($rect)
     if ($now.Length -ne $last.Length) { $lastChange = $sw.ElapsedMilliseconds; $last = $now; continue }
@@ -275,6 +309,8 @@ function Start-App {
     Start-Sleep -Milliseconds 10
   }
   $r.settledMs = $lastChange
+  $r.shells = Get-ShellCount $proc.Id $seen
+  $r.shellsSeen = $seen.Count
   $r.handle = $h
   $r
 }
@@ -319,6 +355,7 @@ try {
   $results.sizes | Format-Table | Out-String | Write-Host
 
   if (-not $MemoryOnly) {
+  if (-not $RestoreOnly) {
   Write-Step "Startup ($StartupRuns runs, clean data each time)"
   $runs = @()
   for ($i = 1; $i -le $StartupRuns; $i++) {
@@ -334,6 +371,49 @@ try {
     settled = Stats ($runs | ForEach-Object settledMs)
   }
   }
+
+  Write-Step "Restore a saved Space ($StartupRuns runs)"
+  # The ephemeral Space is off, so lut starts in the saved Space and opens its active tab: three panes, each in its
+  # own folder. The editor and preview tabs come back too, and open when activated.
+  $panes = 'api', 'web', 'tests' | ForEach-Object { $d = Join-Path $work "restore/$_"; New-Item -ItemType Directory -Force $d | Out-Null; $d.Replace('\', '/') }
+  $file = Join-Path $work 'restore/api/main.rs'; Set-Content $file 'fn main() {}'
+  $leaf = { param($cwd, [bool] $active) $n = [ordered]@{ kind = 'leaf'; cwd = $cwd }; if ($active) { $n.active = $true }; $n }
+  $spaces = [ordered]@{
+    spaces = @([ordered]@{ id = 'restore'; name = 'Restore'; root = $panes[0]; toolsFollow = 'pane'; createdAt = 1; updatedAt = 1 })
+    activeId = 'restore'
+    'state:restore' = [ordered]@{
+      activeTabIndex = 0
+      tabs = @(
+        [ordered]@{ kind = 'terminal'; tree = [ordered]@{ kind = 'split'; dir = 'row'; ratios = @(0.6, 0.4); children = @(
+              (& $leaf $panes[0] $true),
+              [ordered]@{ kind = 'split'; dir = 'col'; ratios = @(0.5, 0.5); children = @((& $leaf $panes[1] $false), (& $leaf $panes[2] $false)) }
+            ) } },
+        [ordered]@{ kind = 'editor'; path = $file.Replace('\', '/') },
+        [ordered]@{ kind = 'preview'; url = 'http://localhost:5173/' }
+      )
+    }
+  }
+  $settings = [ordered]@{ ephemeralSpace = [ordered]@{ enabled = $false; startIn = 'ephemeral'; name = 'Ephemeral'; color = $null; root = ''; toolsFollow = 'pane' } }
+  $restoreRuns = @()
+  for ($i = 1; $i -le $StartupRuns; $i++) {
+    foreach ($d in $dataDirs) { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
+    New-Item -ItemType Directory -Force $dataDirs[0] | Out-Null
+    $spaces | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $dataDirs[0] 'lut-spaces.json') -Encoding utf8NoBOM
+    $settings | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $dataDirs[0] 'lut-settings.json') -Encoding utf8NoBOM
+    $s = Start-App 3; Stop-App
+    $restoreRuns += [ordered]@{ run = $i; windowVisibleMs = $s.windowVisibleMs; shellsSpawnedMs = $s.shellSpawnedMs; settledMs = $s.settledMs; shells = $s.shells; shellsSeen = $s.shellsSeen }
+    Write-Host ("  run {0}: window {1} ms, 3 shells {2} ms, settled {3} ms, {4} shells running, {5} seen" -f $i, $s.windowVisibleMs, $s.shellSpawnedMs, $s.settledMs, $s.shells, $s.shellsSeen)
+  }
+  $results.restore = [ordered]@{
+    runs = $restoreRuns
+    windowVisible = Stats ($restoreRuns | ForEach-Object windowVisibleMs)
+    shellsSpawned = Stats ($restoreRuns | ForEach-Object shellsSpawnedMs)
+    settled = Stats ($restoreRuns | ForEach-Object settledMs)
+    oneShellPerPane = -not ($restoreRuns | Where-Object { $_.shells -ne 3 -or $_.shellsSeen -ne 3 })
+  }
+  Write-Host ("  p50: window {0} ms, 3 shells {1} ms, settled {2} ms; one shell per pane: {3}" -f $results.restore.windowVisible.p50, $results.restore.shellsSpawned.p50, $results.restore.settled.p50, $results.restore.oneShellPerPane)
+  }
+  if ($RestoreOnly) { return }
 
   Write-Step 'Session for the remaining measurements'
   foreach ($d in $dataDirs) { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }

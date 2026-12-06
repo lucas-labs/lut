@@ -3460,7 +3460,7 @@ size: M
 ```yaml
 id: E12-06
 depends-on: [E11-02, E11-08, E12-01]
-refs: [8.5:3, 16:23, .docs/plan/analysis/app-shell.md]
+refs: [16:23, .docs/plan/analysis/app-shell.md]
 covers: [app-shell/statusbar-ui, app-shell/diagnostics-badge, app-shell/os-icon]
 type: task
 scope: ui
@@ -5732,81 +5732,15 @@ size: XS
 
 **Goal:** Verify every item of this epic is delivered (validator coverage), run the epic's verification commands, and add any discovered work to plan.md (or state 'nothing new').
 
-## E21 — Agent resume and statusLine metrics
+## E21 — Agent statusLine metrics
 
 ```yaml
 id: E21
 depends-on: [E17, E19, E16, E20]
-refs: [PRJ-010, 8.6, 9.7, F5:7, .docs/plan/analysis/agents.md]
+refs: [9.7, F5:7, .docs/plan/analysis/agents.md]
 ```
 
-Resume agent conversations as an explicit action, separate from space restore, and an optional statusLine bridge for
-context/model metrics that never overrides the user's own statusLine. Version-dependent; may slip.
-
-### E21-01 — Spike: official resume options of Claude Code and Codex
-
-```yaml
-id: E21-01
-depends-on: []
-refs: [8.6, PRJ-010]
-covers: [8.6]
-type: spike
-scope: be
-size: S
-```
-
-**Goal:** Determine which official flags (`--continue`, `--resume`, specific session id) each CLI version supports and how the agent session id is obtained from hook events.
-
-**Acceptance criteria:**
-
-- [ ] Table per CLI/version: resume mechanism, required session id, docs URL (IR-56).
-- [ ] States clearly that opening `claude` in a new PTY is not restoring the old process (IR-20).
-- [ ] Follow-up issues added to plan.md if gaps appear.
-
-**Verification:** findings committed under `.docs/`.
-
-### E21-02 — Persist agent session ids per space pane and build resume commands
-
-```yaml
-id: E21-02
-depends-on: [E21-01, E16-05, E19-07]
-refs: [PRJ-010, 8.6]
-covers: [PRJ-010]
-type: task
-scope: ui
-size: M
-```
-
-**Goal:** Store the last agent session id per space pane (metadata only) and compute the official resume command for it.
-
-**Acceptance criteria:**
-
-- [ ] Session id taken from normalized SessionStart events (E19); no prompt or transcript stored (14.2:3).
-- [ ] Resume command built only for CLIs/versions validated in E21-01; others return "not supported".
-- [ ] Unit tests for each supported CLI.
-
-**Verification:** `pnpm test`, `pnpm check-types`.
-
-### E21-03 — Offer agent resume as an explicit action after space restore
-
-```yaml
-id: E21-03
-depends-on: [E21-02, E11-05, E11-06]
-refs: [PRJ-010, 8.6]
-covers: [PRJ-010]
-type: task
-scope: ui
-size: S
-```
-
-**Goal:** After a space is restored, panes that had an agent session offer a resume action; nothing resumes automatically.
-
-**Acceptance criteria:**
-
-- [ ] The resume action runs the command from E21-02 in that pane only after user action.
-- [ ] Restore without resume keeps working; unsupported CLIs show no action.
-
-**Verification:** `pnpm test`; manual: restore a space with a Claude pane and resume it.
+An optional statusLine bridge for context/model metrics that never overrides the user's own statusLine. Version-dependent; may slip.
 
 ### E21-04 — Spike: non-destructive statusLine bridge for Claude Code
 
@@ -5873,11 +5807,11 @@ size: S
 
 **Verification:** `pnpm test`; manual with the bridge enabled.
 
-### E21-07 — Close-out: Agent resume and metrics
+### E21-07 — Close-out: agent metrics
 
 ```yaml
 id: E21-07
-depends-on: [E21-01, E21-02, E21-03, E21-04, E21-05, E21-06]
+depends-on: [E21-04, E21-05, E21-06]
 refs: []
 covers: []
 type: closeout
@@ -8275,7 +8209,7 @@ add any discovered work to plan.md (or state 'nothing new').
 - `8.4:3` — Done: no Space has a second instance to resolve (decision 33).
 - `8.4:4` — Done: restored tabs and panes get new runtime ids, and no command runs at restore (E16-09, `spaces/lib/serialize.ts`).
 - `8.4:7` — Done: each pane's profile and cwd are resolved by the backend before its shell starts (E14-12, E14-14).
-- `8.4:10` — Done: Space persistence starts only after the Spaces are hydrated (`useSpacePersistence` with `enabled: spacesHydrated`).
+- `8.4:8` — Done: Space persistence starts only after the Spaces are hydrated (`useSpacePersistence` with `enabled: spacesHydrated`).
 - `16:8` — Done: every saved Space is restored after a restart with its tabs, splits, ratios, cwds and profiles (E16-03, E16-05).
 - `16:13` — Done: an unusable Spaces file is set aside and lut starts with defaults (E16-03); a failing pane offers recovery without blocking the app (E15-01).
 - `8.4:5` — Done: restored tabs are cold, and each tab's shell starts the first time it is shown (`selectLiveTerminals`, `navigation/store.ts`); tabs are validated to 4 panes (E16-03).
@@ -8286,24 +8220,16 @@ add any discovered work to plan.md (or state 'nothing new').
 - `F7:4` — Multiwindow (post-v1).
 - `F7:gate` — Multiwindow gate (post-v1).
 - `agents/decision-client` — Frontend permission-decision client belongs to AGT-011 (P2, post-v1); kept dormant.
-- `PRJ-004` — Command relaunch is out of scope (decision 34).
-- `PRJ-007` — Command relaunch is out of scope (decision 34).
-- `PRJ-008` — Command relaunch is out of scope (decision 34).
-- `F4:3` — Command relaunch is out of scope (decision 34).
-- `F4:5` — Command relaunch is out of scope (decision 34).
-- `8.4:6` — Command relaunch is out of scope (decision 34).
-- `8.4:8` — Command relaunch is out of scope (decision 34).
-- `8.4:9` — Command relaunch is out of scope (decision 34).
-- `8.5:1` — Command relaunch is out of scope (decision 34).
-- `8.5:2` — Command relaunch is out of scope (decision 34).
-- `8.5:3` — Command relaunch is out of scope (decision 34).
-- `8.5:4` — Command relaunch is out of scope (decision 34).
-- `8.5:5` — Command relaunch is out of scope (decision 34).
-- `8.5:6` — Command relaunch is out of scope (decision 34).
-- `13.2:18` — Command relaunch is out of scope (decision 34).
-- `13.5:8` — Command relaunch is out of scope (decision 34).
-- `14.1:2` — Command relaunch is out of scope (decision 34).
-- `14.1:3` — Command relaunch is out of scope (decision 34).
-- `16:7` — Command relaunch is out of scope (decision 34).
-- `16:12` — Command relaunch is out of scope (decision 34).
-- `16:14` — Command relaunch is out of scope (decision 34).
+- `PRJ-004` — Done: a restored pane opens an empty shell in its saved cwd and nothing is typed into it (decision 34, E17-17).
+- `F4:3` — Done: a restored pane opens an empty shell in its saved cwd and nothing is typed into it (decision 34, E17-17).
+- `F4:5` — Done: a restored tab opens one shell per pane, and none again on re-render or tab switch (E17-17).
+- `8.4:6` — Done: no command runs in a restored pane (decision 34, E17-17).
+- `8.5:1` — Done: restore, unarchive and Space switches type nothing into a shell (decision 34).
+- `8.5:2` — Done: the saved Spaces hold no command (`spaces/lib/serialize.ts`).
+- `13.2:18` — Done: a restarted pane opens an empty shell in its saved cwd; the command does not run (E17-17).
+- `13.5:8` — Done: restore waits for no prompt, so a shell that never shows one blocks nothing.
+- `14.1:2` — Done: the only command lut types into a shell is `cd`, quoted for that shell (`lib/shellQuote.ts`).
+- `14.1:3` — Done: restore, unarchive and Space switches type nothing into a shell (decision 34).
+- `16:7` — Done: tabs, splits, cwds and profiles are saved while working (E16).
+- `16:12` — Done: a restored pane opens an empty shell in its saved cwd (decision 34, E17-17).
+- `16:14` — Done: the saved Spaces hold no command, so an imported Space brings nothing for lut to relaunch.

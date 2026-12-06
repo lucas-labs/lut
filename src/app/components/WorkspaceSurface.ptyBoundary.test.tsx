@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
+import { initialNavigationData, useNavigationStore } from '@/modules/navigation';
 import { usePreferencesStore } from '@/modules/settings/preferences';
+import { hydrateTabs, serializeTabs } from '@/modules/spaces/lib/serialize';
 import type { Tab } from '@/modules/tabs';
 import { disposeGhosttySession } from '@/modules/terminal/ghostty/useGhosttyTerminalSession';
-import { detachLeaf, insertLeaf, type PaneNode, splitLeaf } from '@/modules/terminal/lib/panes';
+import { detachLeaf, insertLeaf, type PaneNode, splitLeaf, splitNode } from '@/modules/terminal/lib/panes';
 import * as themeModule from '@/modules/theme';
 import { act, type Context, createElement, createRef, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -32,6 +34,10 @@ const pty = vi.hoisted(() => ({
   exit: new Map<number, (code: number) => void>(),
   /** Panes the workspace was told to close after their process exited. */
   closedByExit: [] as { leaf: number; code: number }[],
+  /** The folder each PTY was opened in. */
+  cwds: new Map<number, string | undefined>(),
+  /** The panes whose PTY was written to, once per write. */
+  writes: [] as number[],
 }));
 /** One custom profile per close behaviour. */
 const CLOSE_BEHAVIORS: Record<string, string> = { asks: 'ask', closes: 'close', stays: 'keepOpen' };
@@ -118,9 +124,10 @@ vi.mock('@/modules/terminal/lib/pty-bridge', async (importOriginal) => ({
     _cols: number,
     _rows: number,
     handlers: { onData: (bytes: Uint8Array) => unknown; onExit?: (code: number) => void },
-    { paneId: leafId, profileId }: { paneId?: number; profileId?: string } = {},
+    { paneId: leafId, profileId, cwd }: { paneId?: number; profileId?: string; cwd?: string } = {},
   ) => {
     pty.requested.push({ leaf: leafId ?? -1, profileId });
+    pty.cwds.set(leafId ?? -1, cwd);
     const failure = pty.failures.get(leafId ?? -1);
     if (failure) {
       const { PtyLaunchError } = await import('@/modules/terminal/lib/launchError');
@@ -133,7 +140,9 @@ vi.mock('@/modules/terminal/lib/pty-bridge', async (importOriginal) => ({
       id: leafId ?? -1,
       // Native opens the default profile when none is asked for.
       profileId: profileId ?? 'detected:pwsh',
-      write: async () => {},
+      write: async () => {
+        pty.writes.push(leafId ?? -1);
+      },
       resize: async () => {},
       setColors: async () => {},
       close: async () => {
@@ -392,6 +401,8 @@ beforeEach(() => {
   pty.reported = [];
   pty.exit.clear();
   pty.closedByExit = [];
+  pty.cwds.clear();
+  pty.writes = [];
   listed.set({ ...CLOSE_BEHAVIORS });
   appearances.set({});
   usePreferencesStore.setState({ settled: true });
@@ -813,5 +824,63 @@ describe('each pane looks as its profile says', () => {
       ? terminal.fontSizes[terminal.fontSizes.length - 1]
       : terminal.startSizes[terminal.startSizes.length - 1];
     expect(drawn).toBe(23);
+  });
+});
+
+describe('a Space restored after a restart', () => {
+  /** Saves the tabs, reads them back with fresh ids and boots, which warms only the active one. */
+  function restart(saved: Tab[], activeIndex: number) {
+    const file = JSON.parse(JSON.stringify(serializeTabs(saved)));
+    const restored = hydrateTabs(file, 'default', () => nextId++ * 100);
+    useNavigationStore.setState(initialNavigationData());
+    const nav = useNavigationStore.getState();
+    nav.replaceTabs(restored, restored[activeIndex].id);
+    nav.markBooted();
+    return useNavigationStore.getState();
+  }
+
+  /** A tab with three panes, each in its own folder, two of them with a profile. */
+  function threePanes() {
+    const base = nextId * 100;
+    const tree = splitNode(base + 4, 'row', [
+      { kind: 'leaf', id: base + 1, cwd: 'C:/a/api', profileId: 'custom:node' },
+      splitNode(base + 5, 'col', [
+        { kind: 'leaf', id: base + 2, cwd: 'C:/a/web' },
+        { kind: 'leaf', id: base + 3, cwd: 'C:/a/tests', profileId: 'detected:wsl:Ubuntu' },
+      ]),
+    ]);
+    return term(tree);
+  }
+
+  it('opens one shell per pane, in its folder and profile, and types nothing into it', async () => {
+    const { tabs, activeId } = restart([threePanes(), term()], 0);
+    const [restored] = tabs;
+    await render(shell(tabs, activeId ?? -1));
+    await waitForOpens(3);
+    const opened = [...pty.opened].sort((a, b) => a - b);
+    expect(opened).toEqual(leaves([restored]));
+    expect(opened.map((leaf) => pty.cwds.get(leaf))).toEqual(['C:/a/api', 'C:/a/web', 'C:/a/tests']);
+    const profiles = new Map(pty.requested.map((r) => [r.leaf, r.profileId]));
+    expect(opened.map((leaf) => profiles.get(leaf))).toEqual(['custom:node', undefined, 'detected:wsl:Ubuntu']);
+    for (const leaf of opened) emit(leaf, 'PS> ');
+    for (let i = 0; i < 20; i++) await tick();
+    expect(pty.writes).toEqual([]);
+  });
+
+  it('opens no other tab until it is activated, and opens each pane once', async () => {
+    const { tabs, activeId } = restart([threePanes(), term()], 0);
+    const [first, second] = tabs;
+    await render(shell(tabs, activeId ?? -1));
+    await waitForOpens(3);
+    await render(shell(tabs, activeId ?? -1));
+    expect(pty.opened).toHaveLength(3);
+    useNavigationStore.getState().setActiveId(second.id);
+    const warm = useNavigationStore.getState().tabs;
+    await render(shell(warm, second.id));
+    await waitForOpens(4);
+    expect(pty.opened.slice(3)).toEqual(leaves([second]));
+    await render(shell(warm, first.id));
+    expect(pty.opened).toHaveLength(4);
+    expect(pty.closed).toEqual([]);
   });
 });
