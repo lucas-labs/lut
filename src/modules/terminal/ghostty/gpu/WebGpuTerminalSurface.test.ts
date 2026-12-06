@@ -672,6 +672,23 @@ describe('WebGPU surface resource lifecycle', () => {
     expect(vi.getTimerCount()).toBe(1);
   });
 
+  it('keeps the cursor steady while output arrives and blinks a full period after it', async () => {
+    vi.useFakeTimers();
+    const h = await harness();
+    h.cursor.blinking = true;
+    h.surface.setFocused(true);
+    h.render();
+    vi.advanceTimersByTime(400);
+    h.damage();
+    h.render();
+    h.schedule.mockClear();
+    // The blink that was due 600 ms after the first frame starts over from the output.
+    vi.advanceTimersByTime(599);
+    expect(h.schedule).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(h.schedule).toHaveBeenCalledTimes(1);
+  });
+
   it('prioritizes wheel interaction without scheduling idle or hidden work', async () => {
     const h = await harness();
     h.schedule.mockClear();

@@ -217,12 +217,11 @@ export class WebGlTerminalSurface implements TerminalSurface, WebGlRuntimeSurfac
     });
     this.unsubscribeDamage = options.model.subscribeDamage(() => {
       if (!this.visible || this.documentSuspended || !this.host) return;
-      this.cursorVisible = true;
+      this.restartCursorBlink();
       this.textBlinkVisible = true;
       this.links.invalidate();
       this.search.invalidate();
       if (!this.applyingFit) this.runtime.schedule(this);
-      this.armCursorBlink();
     });
     this.unsubscribeResizeInteraction = subscribeTerminalResizeInteraction((active) => {
       this.resizeInteractionActive = active;
@@ -753,6 +752,13 @@ export class WebGlTerminalSurface implements TerminalSurface, WebGlRuntimeSurfac
       this.options.model,
       this.metrics.cellHeight,
     );
+  }
+
+  /** Shows the cursor and starts its blink over, so a pane receiving output keeps a steady cursor. */
+  private restartCursorBlink(): void {
+    this.cursorVisible = true;
+    this.clearCursorTimer();
+    this.armCursorBlink();
   }
 
   private armCursorBlink(): void {
