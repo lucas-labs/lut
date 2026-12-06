@@ -118,13 +118,11 @@ replaces that (E14-12).
 3. If an instance is already running: focus it, create another or cancel.
 4. Build the visual structure with separate preset and runtime ids, without running commands.
 5. Create the PTY sessions within the renderer limits.
-6. Wait for the shell-ready event, never a fixed delay.
-7. Apply profile overrides and pane cwd.
-8. Apply the startup policy (`manual`, `auto`, `confirm`), asking where needed and never running a command twice.
-9. Record the result per pane, with retry and "open shell without command" actions.
-10. Enable autosave only after hydration succeeded.
+6. Run no command in a restored pane: each opens an empty shell in its saved cwd (decision 34).
+7. Apply profile overrides and pane cwd when the pane's session is created.
+8. Enable autosave only after hydration succeeded.
 
-In the first version restore covers layout and cwd; commands start manually (decision 8). E17 implements the rest.
+Restore covers the layout and each pane's profile and cwd; it never relaunches a command (decision 34).
 
 ### Agent events (§9.2)
 

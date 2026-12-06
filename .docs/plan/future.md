@@ -93,26 +93,4 @@ must keep data across an update.
 
 Relaunching the commands still running in each pane when a Space is saved, with consent per Space and command, a
 global switch and per-pane restore results. Not wanted: restored panes open an empty shell in their saved cwd
-(decision 34).
-
-- `PRJ-004` — P0 Relanzar comandos
-- `PRJ-007` — P1 Confirmación de relanzamiento
-- `PRJ-008` — P1 Estados de inicio por pane
-- `F4:3` — Confirmación para relanzar comandos (ejecutar / siempre en este space / no ejecutar).
-- `F4:5` — Ejecutar restauración con estado, confirmación y guardas contra duplicados.
-- `8.4:6` — Esperar evento de sesión lista / prompt reconocido; no usar un simple `sleep(500)` como contrato de shell-ready.
-- `8.4:8` — Para cada pane con comando a relanzar: si no está aprobado en el space, preguntar “Ejecutar”, “Ejecutar siempre en este space” o “No ejecutar”; evitar doble ejecución.
-- `8.4:9` — Registrar resultado por pane, errores y acciones “Reintentar” y “Abrir shell sin ejecutar comando”.
-- `8.5:1` — Permiso por space y comando (“Ejecutar siempre en este space”).
-- `8.5:2` — Modal de previsualización de los comandos a relanzar.
-- `8.5:3` — Indicadores de contexto: directorio, shell/WSL y variables relevantes.
-- `8.5:4` — Detección de perfil inaccesible y comandos fallidos.
-- `8.5:5` — Posibilidad de desactivar autoarranque globalmente.
-- `8.5:6` — Prohibición de ejecutar comandos automáticamente al simplemente previsualizar un space.
-- `13.2:18` — Reiniciar con comando peligroso a relanzar | Exige confirmación antes de ejecutar
-- `13.5:8` — Comando de startup que jamás devuelve prompt.
-- `14.1:2` — Si los comandos de space se ejecutan dentro de shell, usar un mecanismo de entrada/quoting de la shell activa, no construir una línea no escapada.
-- `14.1:3` — Mostrar claramente qué se va a relanzar y con qué cwd/entorno.
-- `16:7` — Mi entorno de trabajo (tabs, splits, cwd, perfiles y procesos) se guarda solo mientras trabajo.
-- `16:12` — Los comandos relanzados arrancan una sola vez y sólo con confirmación o aprobación previa.
-- `16:14` — Un space importado no relanza comandos sin consentimiento.
+(decision 34), and the proposal no longer asks for it.

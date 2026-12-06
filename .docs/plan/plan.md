@@ -3460,7 +3460,7 @@ size: M
 ```yaml
 id: E12-06
 depends-on: [E11-02, E11-08, E12-01]
-refs: [8.5:3, 16:23, .docs/plan/analysis/app-shell.md]
+refs: [16:23, .docs/plan/analysis/app-shell.md]
 covers: [app-shell/statusbar-ui, app-shell/diagnostics-badge, app-shell/os-icon]
 type: task
 scope: ui
@@ -8275,7 +8275,7 @@ add any discovered work to plan.md (or state 'nothing new').
 - `8.4:3` — Done: no Space has a second instance to resolve (decision 33).
 - `8.4:4` — Done: restored tabs and panes get new runtime ids, and no command runs at restore (E16-09, `spaces/lib/serialize.ts`).
 - `8.4:7` — Done: each pane's profile and cwd are resolved by the backend before its shell starts (E14-12, E14-14).
-- `8.4:10` — Done: Space persistence starts only after the Spaces are hydrated (`useSpacePersistence` with `enabled: spacesHydrated`).
+- `8.4:8` — Done: Space persistence starts only after the Spaces are hydrated (`useSpacePersistence` with `enabled: spacesHydrated`).
 - `16:8` — Done: every saved Space is restored after a restart with its tabs, splits, ratios, cwds and profiles (E16-03, E16-05).
 - `16:13` — Done: an unusable Spaces file is set aside and lut starts with defaults (E16-03); a failing pane offers recovery without blocking the app (E15-01).
 - `8.4:5` — Done: restored tabs are cold, and each tab's shell starts the first time it is shown (`selectLiveTerminals`, `navigation/store.ts`); tabs are validated to 4 panes (E16-03).
@@ -8286,24 +8286,16 @@ add any discovered work to plan.md (or state 'nothing new').
 - `F7:4` — Multiwindow (post-v1).
 - `F7:gate` — Multiwindow gate (post-v1).
 - `agents/decision-client` — Frontend permission-decision client belongs to AGT-011 (P2, post-v1); kept dormant.
-- `PRJ-004` — Command relaunch is out of scope (decision 34).
-- `PRJ-007` — Command relaunch is out of scope (decision 34).
-- `PRJ-008` — Command relaunch is out of scope (decision 34).
-- `F4:3` — Command relaunch is out of scope (decision 34).
-- `F4:5` — Command relaunch is out of scope (decision 34).
-- `8.4:6` — Command relaunch is out of scope (decision 34).
-- `8.4:8` — Command relaunch is out of scope (decision 34).
-- `8.4:9` — Command relaunch is out of scope (decision 34).
-- `8.5:1` — Command relaunch is out of scope (decision 34).
-- `8.5:2` — Command relaunch is out of scope (decision 34).
-- `8.5:3` — Command relaunch is out of scope (decision 34).
-- `8.5:4` — Command relaunch is out of scope (decision 34).
-- `8.5:5` — Command relaunch is out of scope (decision 34).
-- `8.5:6` — Command relaunch is out of scope (decision 34).
-- `13.2:18` — Command relaunch is out of scope (decision 34).
-- `13.5:8` — Command relaunch is out of scope (decision 34).
-- `14.1:2` — Command relaunch is out of scope (decision 34).
-- `14.1:3` — Command relaunch is out of scope (decision 34).
-- `16:7` — Command relaunch is out of scope (decision 34).
-- `16:12` — Command relaunch is out of scope (decision 34).
-- `16:14` — Command relaunch is out of scope (decision 34).
+- `PRJ-004` — Done: a restored pane opens an empty shell in its saved cwd and nothing is typed into it (decision 34, E17-17).
+- `F4:3` — Done: a restored pane opens an empty shell in its saved cwd and nothing is typed into it (decision 34, E17-17).
+- `F4:5` — Done: a restored tab opens one shell per pane, and none again on re-render or tab switch (E17-17).
+- `8.4:6` — Done: no command runs in a restored pane (decision 34, E17-17).
+- `8.5:1` — Done: restore, unarchive and Space switches type nothing into a shell (decision 34).
+- `8.5:2` — Done: the saved Spaces hold no command (`spaces/lib/serialize.ts`).
+- `13.2:18` — Done: a restarted pane opens an empty shell in its saved cwd; the command does not run (E17-17).
+- `13.5:8` — Done: restore waits for no prompt, so a shell that never shows one blocks nothing.
+- `14.1:2` — Done: the only command lut types into a shell is `cd`, quoted for that shell (`lib/shellQuote.ts`).
+- `14.1:3` — Done: restore, unarchive and Space switches type nothing into a shell (decision 34).
+- `16:7` — Done: tabs, splits, cwds and profiles are saved while working (E16).
+- `16:12` — Done: a restored pane opens an empty shell in its saved cwd (decision 34, E17-17).
+- `16:14` — Done: the saved Spaces hold no command, so an imported Space runs nothing.

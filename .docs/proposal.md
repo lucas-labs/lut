@@ -141,7 +141,7 @@ Usar identificadores estables para tareas, pruebas y trazabilidad. Las prioridad
 | PRO-009 | P1        | Perfil en cada pane                 | Diferentes panes del mismo space pueden usar perfiles distintos                                                                                           |
 | PRO-010 | P1        | Validación de perfiles              | Explicar ausencia de executable/entorno/workingDir, con opción de reparar                                                                                 |
 
-Ejemplos de perfiles: PowerShell 7 normal; PowerShell sin perfil; Ubuntu WSL; CMD; Bash; shell para scripts; perfil de terminal de alto contraste; perfil con tema nocturno. **Perfiles no equivalen a agentes**: un perfil puede iniciar `pwsh`; un space puede pedir al shell que ejecute `claude` cuando esté listo.
+Ejemplos de perfiles: PowerShell 7 normal; PowerShell sin perfil; Ubuntu WSL; CMD; Bash; shell para scripts; perfil de terminal de alto contraste; perfil con tema nocturno. **Perfiles no equivalen a agentes**: un perfil inicia `pwsh`, y `claude` es un programa que se ejecuta en esa shell.
 
 ## 3.3. Spaces y workspaces persistentes
 
@@ -150,11 +150,9 @@ Ejemplos de perfiles: PowerShell 7 normal; PowerShell sin perfil; Ubuntu WSL; CM
 | PRJ-001 | P0        | Lista de spaces                           | Crear, renombrar, duplicar, archivar/borrar                                                                                                                                                                                                                                                                                                                                                                                               |
 | PRJ-002 | P0        | Guardar tabs y splits                     | Cerrar aplicación y restaurar árbol y tabs en siguiente inicio                                                                                                                                                                                                                                                                                                                                                                            |
 | PRJ-003 | P0        | Directorio por pane                       | Mantener cwd específico, no solo raíz del space                                                                                                                                                                                                                                                                                                                                                                                           |
-| PRJ-004 | P0        | Relanzar comandos                         | Al restaurar, relanzar a pedido (P0) o con confirmación (P1) los comandos que seguían corriendo en cada pane                                                                                                                                                                                                                                                                                                                              |
+| PRJ-004 | P0        | Restaurar sin relanzar comandos           | Al restaurar, cada pane abre una shell vacía en su cwd guardado; nunca se relanza un comando que seguía corriendo (decisión 34)                                                                                                                                                                                                                                                                                                           |
 | PRJ-005 | P0        | Distintos perfiles en un space            | Por ejemplo PowerShell, WSL y shell de scripts                                                                                                                                                                                                                                                                                                                                                                                            |
 | PRJ-006 | P1        | Ratios de splits                          | Guardar proporciones reales, no sólo la topología                                                                                                                                                                                                                                                                                                                                                                                         |
-| PRJ-007 | P1        | Confirmación de relanzamiento             | Ejecutar / ejecutar siempre en este space / no ejecutar, por comando                                                                                                                                                                                                                                                                                                                                                                      |
-| PRJ-008 | P1        | Estados de inicio por pane                | Pending, starting, ready, running, failed, exited                                                                                                                                                                                                                                                                                                                                                                                         |
 | PRJ-009 | P1        | Reabrir space existente                   | Todos los spaces no archivados están siempre abiertos: reabrir uno es cambiar a él, sin segunda instancia (decisión 33)                                                                                                                                                                                                                                                                                                                   |
 | PRJ-010 | P1        | Reanudar agentes                          | Mecanismo específico y opcional según CLI, sin prometer persistencia de procesos                                                                                                                                                                                                                                                                                                                                                          |
 | PRJ-011 | P1        | Varios spaces activos                     | Cambiar entre ellos sin terminar sesiones existentes                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -162,11 +160,11 @@ Ejemplos de perfiles: PowerShell 7 normal; PowerShell sin perfil; Ubuntu WSL; CM
 | PRJ-013 | P1        | Estado vivo, sin presets                  | El space es su último estado de sesión; no hay plantillas separadas                                                                                                                                                                                                                                                                                                                                                                       |
 | PRJ-014 | P1        | Migraciones de esquema                    | Actualizar formatos persistidos conservando datos y rollback                                                                                                                                                                                                                                                                                                                                                                              |
 | PRJ-015 | P1        | Exportar/importar spaces                  | Formato portable, sin incluir secretos inadvertidamente                                                                                                                                                                                                                                                                                                                                                                                   |
-| PRJ-016 | P0        | Restaurar la última sesión al iniciar lut | Al abrir la app se restauran todos los spaces guardados no archivados con su layout; los comandos a relanzar piden confirmación (§8.4). Ajuste de inicio: el último space activo o el space efímero (PRJ-018, por defecto); abrir lut con una carpeta abre siempre el efímero (decisión 33)                                                                                                                                               |
+| PRJ-016 | P0        | Restaurar la última sesión al iniciar lut | Al abrir la app se restauran todos los spaces guardados no archivados con su layout; cada pane abre una shell vacía en su cwd guardado, sin relanzar comandos (decisión 34). Ajuste de inicio: el último space activo o el space efímero (PRJ-018, por defecto); abrir lut con una carpeta abre siempre el efímero (decisión 33)                                                                                                          |
 | PRJ-017 | P0        | Abrir otros spaces desde la app           | Desde el navegador de spaces o la command palette, sin cerrar los ya abiertos (ver PRJ-011)                                                                                                                                                                                                                                                                                                                                               |
 | PRJ-018 | P0        | Space efímero                             | Un space como cualquier otro que nunca se guarda (decisión 31). Con el inicio en el efímero (por defecto) o al abrir lut con una carpeta, se crea primero con una terminal del perfil por defecto en la carpeta con que se abrió lut (su root en esa sesión), en la de su ajuste o en la del perfil. Al cerrar la app se pierde con todo su contenido, salvo que se guarde como space (acción Save; si se renombró, se pregunta al salir) |
 
-**Definición fundamental:** un _Space_ es el contexto de trabajo nombrado; su _estado guardado_ (tabs, splits, perfiles, cwd y comandos que seguían corriendo) es lo que se reconstruye; un _Running Workspace_ representa las sesiones activas. No hay presets: el space es su estado vivo, que se guarda mientras se trabaja (decisión 26 de `.docs/plan/analysis/decisions.md`).
+**Definición fundamental:** un _Space_ es el contexto de trabajo nombrado; su _estado guardado_ (tabs, splits, perfiles y cwd) es lo que se reconstruye; un _Running Workspace_ representa las sesiones activas. No hay presets: el space es su estado vivo, que se guarda mientras se trabaja (decisión 26 de `.docs/plan/analysis/decisions.md`).
 
 ## 3.4. Interfaz y personalización
 
@@ -497,7 +495,7 @@ Se recomienda diferenciar los siguientes dominios lógicos:
 - `navigation`: tabs, orientación, selección, orden y grupos. **No** crea el PTY por sí mismo.
 - `layouts`: árboles de split y ratios; operaciones puras con identificadores estables.
 - `profiles`: configuración y validación de procesos/estilo de sesión.
-- `spaces`: metadatos, estado guardado, lifecycle de restauración y relanzamiento de comandos.
+- `spaces`: metadatos, estado guardado y lifecycle de restauración.
 - `agents`: eventos normalizados, estados, plugins/adaptadores, notificaciones.
 - `optional-tools`: editor, Git, explorer, diff como capabilities con carga bajo demanda.
 - `settings`: preferencias globales y overrides por perfil/space.
@@ -565,7 +563,7 @@ Cada entidad debe tener identificadores estables, separados:
 - El PTY es recurso vivo y no debe almacenarse en JSON.
 - El space se guarda como su **estado vivo**; no hay plantillas declarativas (presets).
 - Un snapshot captura estructura visual y configuración de reinicio.
-- Un comando a relanzar se guarda como texto mientras sigue corriendo, nunca como estado del proceso, y se borra cuando termina.
+- El estado guardado no incluye los comandos que seguían corriendo: restaurar nunca los relanza (decisión 34).
 - Las migraciones de esquema requieren `schemaVersion` y transformaciones probadas.
 - Los IDs de recursos de runtime deben regenerarse y reconciliarse durante hidratación.
 - El cierre de space activo debe definir política: cerrar PTY, suspender presentación o mantener recursos en memoria.
@@ -650,7 +648,7 @@ En Windows conservar cuidadosamente scripts de PowerShell y el sourcing de perfi
 
 ---
 
-# 8. Diseño de spaces: estado guardado, restauración y relanzamiento
+# 8. Diseño de spaces: estado guardado y restauración
 
 ## 8.1. Semántica: space, estado guardado y sesión
 
@@ -658,7 +656,7 @@ En Windows conservar cuidadosamente scripts de PowerShell y el sourcing de perfi
 carpeta fija opcional (`pinnedFolder`). Las herramientas (archivos, Git, editor, LSP) usan esa carpeta si está fijada;
 si no, la ubicación del pane de terminal con foco (o el último que lo tuvo), en su propio sistema de archivos. El entorno
 (Windows o una distro WSL) lo da el perfil de cada pane, no el space (decisión 29).  
-**Estado guardado:** ventanas/tabs/splits con ratios y, por pane, perfil, cwd y el comando que seguía corriendo; se guarda
+**Estado guardado:** ventanas/tabs/splits con ratios y, por pane, perfil y cwd; se guarda
 solo mientras se trabaja (no hay presets ni editor de presets).  
 **Running Workspace:** instancia con sesiones reales, estado de ejecución y errores.
 
@@ -672,7 +670,6 @@ type PaneState = {
   id: string;                     // ID estable del pane guardado, no ptyId
   profileId: string;
   cwd?: string;
-  runningCommand?: string;        // comando que seguía corriendo al guardar, tal como se escribió
   resume?: {
     tool: "claude" | "codex" | "other";
     mode: "none" | "continue" | "specific-session";
@@ -704,12 +701,10 @@ type WindowState = {
 };
 
 type SpaceState = {
-  schemaVersion: 2;               // v1: Spaces migrados (layout y cwd); v2 agrega runningCommand y relaunchApprovals
+  schemaVersion: 1;               // layout, perfil y cwd por pane; nunca comandos (decisión 34)
   spaceId: string;
   windows: WindowState[];
   panes: Record<string, PaneState>;
-  // "Ejecutar siempre en este space": cada aprobación vale para ese comando, cwd y perfil.
-  relaunchApprovals: { command: string; cwd?: string; profileId: string }[];
 };
 ```
 
@@ -717,7 +712,7 @@ type SpaceState = {
 
 ## 8.3. Ejemplo de space “Reforge”
 
-Concepto (nombres de rutas y comandos ficticios, adaptar a cada máquina):
+Concepto (nombres de rutas ficticios, adaptar a cada máquina):
 
 ```yaml
 space:
@@ -731,19 +726,14 @@ space:
         split: horizontal
         panes:
           - profile: pwsh7
-            cwd: 'D:\dev\ayi\reforge' # el último comando ya terminó: no se relanza nada
+            cwd: 'D:\dev\ayi\reforge' # al restaurar, cada pane abre una shell vacía en su cwd
           - profile: pwsh7
             cwd: 'D:\dev\ayi\reforge'
-            runningCommand: 'pnpm dev'
       - title: Agents
         split: vertical
         panes:
           - profile: pwsh7
-            runningCommand: 'claude'
           - profile: pwsh7
-            runningCommand: 'codex'
-  relaunchApprovals:
-    - { command: 'pnpm dev', cwd: 'D:\dev\ayi\reforge', profile: pwsh7 }
 ```
 
 Este YAML es sólo un ejemplo legible. La implementación puede persistir en JSON mediante Tauri Store, con esquema versionado.
@@ -753,24 +743,19 @@ Este YAML es sólo un ejemplo legible. La implementación puede persistir en JSO
 1. Cargar metadatos y estado guardado del space, validar `schemaVersion` y existencia de perfiles.
 2. Resolver disponibilidad de entornos (WSL distro, cwd, ejecutables) y mostrar correcciones si faltan.
 3. Resolver si hay una instancia viva: enfocar, crear otra o cancelar.
-4. Crear **estructura visual** con IDs guardados y de runtime separados, sin ejecutar todavía comandos.
+4. Crear **estructura visual** con IDs guardados y de runtime separados, sin ejecutar comandos.
 5. Crear sesiones PTY, respetando límites del renderer y carga progresiva. Conservar sesión oculta si está activa.
-6. Esperar evento de sesión lista / prompt reconocido; no usar un simple `sleep(500)` como contrato de shell-ready.
-7. Aplicar overrides del perfil y cwd de pane antes de ejecutar startup.
-8. Para cada pane con comando a relanzar: si no está aprobado en el space, preguntar “Ejecutar”, “Ejecutar siempre en este space” o “No ejecutar”; evitar doble ejecución.
-9. Registrar resultado por pane, errores y acciones “Reintentar” y “Abrir shell sin ejecutar comando”.
-10. Sólo después de hidratar correctamente, habilitar la persistencia automática para evitar sobreescribir datos guardados con un estado parcial.
+6. No ejecutar ningún comando en los panes restaurados: cada uno abre una shell vacía en su cwd guardado (decisión 34).
+7. Aplicar overrides del perfil y cwd de pane al crear su sesión.
+8. Sólo después de hidratar correctamente, habilitar la persistencia automática para evitar sobreescribir datos guardados con un estado parcial.
 
-## 8.5. Riesgos del autoarranque
+## 8.5. Sin relanzamiento de comandos
 
-Nunca relanzar sin confirmación un comando que no fue aprobado en este space, incluido un space importado de otro equipo o descargado de Internet (las aprobaciones no se exportan). Comandos como `git reset --hard`, `rm`, `del`, despliegues, scripts de infraestructura o `npm run ...` pueden tener efectos secundarios. Ofrecer:
+lut nunca relanza los comandos que seguían corriendo al guardar (decisión 34): comandos como `git reset --hard`, `rm`,
+despliegues o `npm run ...` pueden tener efectos secundarios, y un space puede venir de otro equipo.
 
-- Permiso por space y comando (“Ejecutar siempre en este space”).
-- Modal de previsualización de los comandos a relanzar.
-- Indicadores de contexto: directorio, shell/WSL y variables relevantes.
-- Detección de perfil inaccesible y comandos fallidos.
-- Posibilidad de desactivar autoarranque globalmente.
-- Prohibición de ejecutar comandos automáticamente al **simplemente previsualizar** un space.
+- Ningún comando se ejecuta al restaurar, al desarchivar ni al cambiar de space.
+- El estado guardado no incluye comandos: un space importado o copiado de otro equipo no ejecuta nada al abrirse.
 
 ## 8.6. Reanudar Claude/Codex
 
@@ -1077,15 +1062,15 @@ El rebranding visual (títulos, About, iconos, textos) no es parte de la Fase 0.
 
 1. Modelo versionado de `Space`, su estado guardado y `RunningWorkspace`.
 2. Migrar `Spaces` actual conservando datos.
-3. Confirmación para relanzar comandos (ejecutar / siempre en este space / no ejecutar).
-4. Guardar árbol, orden, ratios, cwd, perfil, active tab y comandos que siguen corriendo.
-5. Ejecutar restauración con estado, confirmación y guardas contra duplicados.
+3. Restaurar cada pane con una shell vacía en su cwd guardado, sin relanzar comandos (decisión 34).
+4. Guardar árbol, orden, ratios, cwd, perfil y active tab.
+5. Ejecutar restauración con estado y guardas contra duplicados.
 6. Soporte multi-space activo y reglas de foco/instancia; abrir otros spaces desde la app (PRJ-017).
 7. Restauración de la última sesión al iniciar lut (PRJ-016): persistir qué spaces estaban abiertos y cuál era el activo; al arrancar, reabrirlos con el algoritmo de §8.4.
 8. Export/import de esquema portable (sin secretos).
 9. Tests unitarios de serialización e integración de arranque, incluida la restauración de la última sesión.
 
-**Gate:** reiniciar app, abrir space de tres panes y recuperar su estructura; iniciar sólo comandos autorizados, informar errores y no duplicar procesos.
+**Gate:** reiniciar app, abrir space de tres panes y recuperar su estructura; no ejecutar ningún comando, informar errores y no duplicar procesos.
 
 ## Fase 5 — Experiencia avanzada de agentes
 
@@ -1213,9 +1198,9 @@ Estos comandos deben ejecutarse en un entorno con dependencias instaladas y tool
 | Desinstalar hooks                            | Preserva hooks ajenos                                                                                            |
 | Hooks ausentes                               | Terminal funciona; degradación de badges explícita                                                               |
 | Proveedor BYOK sin key                       | Terminal y agentes CLI funcionan igual                                                                           |
-| Reiniciar con comando peligroso a relanzar   | Exige confirmación antes de ejecutar                                                                             |
+| Reiniciar con un comando corriendo           | El pane vuelve con una shell vacía en su cwd; el comando no se ejecuta                                           |
 | Cambiar tema/fuente                          | Presentación se actualiza sin reiniciar proceso                                                                  |
-| Cerrar y reabrir lut con dos spaces abiertos | Se restauran ambos spaces, el activo y sus layouts; comandos según política                                      |
+| Cerrar y reabrir lut con dos spaces abiertos | Se restauran ambos spaces, el activo y sus layouts; sin ejecutar comandos                                        |
 | Terax instalado en la misma máquina          | lut no lee ni escribe datos, stores, hooks ni variables de Terax; desinstalar hooks de lut preserva los de Terax |
 | Comprobación de actualizaciones              | Sólo consulta el endpoint de lut; rechaza binarios sin firma válida de lut                                       |
 
@@ -1250,7 +1235,7 @@ No fijar cifras absolutas sin baseline. Registrar inicialmente:
 - Cerrar space mientras se restauran panes.
 - Desconexión de webview durante stream PTY.
 - `cwd` no accesible, disco/montaje ausente, distro WSL desinstalada.
-- Comando de startup que jamás devuelve prompt.
+- Shell restaurada que nunca muestra el prompt.
 - Corrupción/parcialidad de archivo de settings; migración con rollback.
 - Cambiar tabs con editor secundario cerrado.
 - Fallback WebGPU → WebGL.
@@ -1262,8 +1247,8 @@ No fijar cifras absolutas sin baseline. Registrar inicialmente:
 ## 14.1. Seguridad de ejecución
 
 - Ejecutar programas mediante argv cuando sea posible; separar argumentos en arrays y no interpolar rutas en strings de shell.
-- Si los comandos de space se ejecutan dentro de shell, usar un mecanismo de entrada/quoting de la shell activa, no construir una línea no escapada.
-- Mostrar claramente qué se va a relanzar y con qué cwd/entorno.
+- Si lut escribe un comando en una shell (por ejemplo `cd` a una carpeta), usar el quoting de la shell activa, no construir una línea no escapada.
+- Nunca ejecutar un comando al restaurar, desarchivar o cambiar de space (decisión 34).
 - Nunca registrar tokens de auth ni variables de entorno secretas.
 - Mantener restricciones de workspace authorization existentes hasta que se evalúe su modelo de amenaza.
 - Evitar puertos de control abiertos a otras máquinas; autenticar solicitudes locales.
@@ -1277,9 +1262,6 @@ El space debe funcionar totalmente local para terminal/sesiones/spaces y no envi
 
 - **Permitido por defecto:** IDs, agente, estado, tiempo, PTY, tab, space, metadatos mínimos.
 - **Opt-in explícito:** comandos, nombres de herramientas, previews, mensajes, errores detallados, timeline persistente.
-  El opt-in para guardar los comandos que siguen corriendo (para relanzarlos, §8) es la opción de inicio “restaurar la
-  última sesión” con el relanzamiento activado, que advierte que esas líneas se guardan localmente y pueden contener
-  secretos (decisión 28).
 - **No guardar por defecto:** prompts completos, contenido leído/escrito, transcripciones, variables de entorno, tokens.
 
 ## 14.3. Licenciamiento y atribuciones
@@ -1338,14 +1320,14 @@ Al terminar la Fase 0, exigir estos artefactos dentro del repo. **Toda la docume
 
 ## Spaces y perfiles
 
-- [ ] Mi entorno de trabajo (tabs, splits, cwd, perfiles y procesos) se guarda solo mientras trabajo.
+- [ ] Mi entorno de trabajo (tabs, splits, cwd y perfiles) se guarda solo mientras trabajo.
 - [ ] Puedo restaurarlo después de reiniciar la aplicación.
 - [ ] Al abrir lut se restaura la última sesión (spaces abiertos, space activo y layouts).
 - [ ] Puedo abrir otros spaces guardados sin cerrar los que ya están abiertos.
 - [ ] Cada pane puede tener shell/cwd/perfil propios.
-- [ ] Los comandos relanzados arrancan una sola vez y sólo con confirmación o aprobación previa.
+- [ ] Al reiniciar no se relanza ningún comando: cada pane abre una shell vacía en su cwd.
 - [ ] Los errores de configuración no bloquean toda la aplicación.
-- [ ] Un space importado no relanza comandos sin consentimiento.
+- [ ] Un space importado no ejecuta ningún comando al abrirse.
 
 ## Agentes
 

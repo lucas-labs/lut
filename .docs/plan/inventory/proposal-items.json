@@ -191,7 +191,7 @@
       "id": "PRJ-004",
       "section": "3",
       "kind": "requirement",
-      "text": "P0 Relanzar comandos"
+      "text": "P0 Restaurar sin relanzar comandos"
     },
     {
       "id": "PRJ-005",
@@ -204,18 +204,6 @@
       "section": "3",
       "kind": "requirement",
       "text": "P1 Ratios de splits"
-    },
-    {
-      "id": "PRJ-007",
-      "section": "3",
-      "kind": "requirement",
-      "text": "P1 Confirmación de relanzamiento"
-    },
-    {
-      "id": "PRJ-008",
-      "section": "3",
-      "kind": "requirement",
-      "text": "P1 Estados de inicio por pane"
     },
     {
       "id": "PRJ-009",
@@ -641,7 +629,7 @@
       "id": "6.2:6",
       "section": "6.2",
       "kind": "list-item",
-      "text": "`spaces`: metadatos, estado guardado, lifecycle de restauración y relanzamiento de comandos."
+      "text": "`spaces`: metadatos, estado guardado y lifecycle de restauración."
     },
     {
       "id": "6.2:7",
@@ -695,7 +683,7 @@
       "id": "6.5:4",
       "section": "6.5",
       "kind": "list-item",
-      "text": "Un comando a relanzar se guarda como texto mientras sigue corriendo, nunca como estado del proceso, y se borra cuando termina."
+      "text": "El estado guardado no incluye los comandos que seguían corriendo: restaurar nunca los relanza (decisión 34)."
     },
     {
       "id": "6.5:5",
@@ -755,7 +743,7 @@
       "id": "8.4:4",
       "section": "8.4",
       "kind": "list-item",
-      "text": "Crear estructura visual con IDs guardados y de runtime separados, sin ejecutar todavía comandos."
+      "text": "Crear estructura visual con IDs guardados y de runtime separados, sin ejecutar comandos."
     },
     {
       "id": "8.4:5",
@@ -767,28 +755,16 @@
       "id": "8.4:6",
       "section": "8.4",
       "kind": "list-item",
-      "text": "Esperar evento de sesión lista / prompt reconocido; no usar un simple `sleep(500)` como contrato de shell-ready."
+      "text": "No ejecutar ningún comando en los panes restaurados: cada uno abre una shell vacía en su cwd guardado (decisión 34)."
     },
     {
       "id": "8.4:7",
       "section": "8.4",
       "kind": "list-item",
-      "text": "Aplicar overrides del perfil y cwd de pane antes de ejecutar startup."
+      "text": "Aplicar overrides del perfil y cwd de pane al crear su sesión."
     },
     {
       "id": "8.4:8",
-      "section": "8.4",
-      "kind": "list-item",
-      "text": "Para cada pane con comando a relanzar: si no está aprobado en el space, preguntar “Ejecutar”, “Ejecutar siempre en este space” o “No ejecutar”; evitar doble ejecución."
-    },
-    {
-      "id": "8.4:9",
-      "section": "8.4",
-      "kind": "list-item",
-      "text": "Registrar resultado por pane, errores y acciones “Reintentar” y “Abrir shell sin ejecutar comando”."
-    },
-    {
-      "id": "8.4:10",
       "section": "8.4",
       "kind": "list-item",
       "text": "Sólo después de hidratar correctamente, habilitar la persistencia automática para evitar sobreescribir datos guardados con un estado parcial."
@@ -797,37 +773,13 @@
       "id": "8.5:1",
       "section": "8.5",
       "kind": "list-item",
-      "text": "Permiso por space y comando (“Ejecutar siempre en este space”)."
+      "text": "Ningún comando se ejecuta al restaurar, al desarchivar ni al cambiar de space."
     },
     {
       "id": "8.5:2",
       "section": "8.5",
       "kind": "list-item",
-      "text": "Modal de previsualización de los comandos a relanzar."
-    },
-    {
-      "id": "8.5:3",
-      "section": "8.5",
-      "kind": "list-item",
-      "text": "Indicadores de contexto: directorio, shell/WSL y variables relevantes."
-    },
-    {
-      "id": "8.5:4",
-      "section": "8.5",
-      "kind": "list-item",
-      "text": "Detección de perfil inaccesible y comandos fallidos."
-    },
-    {
-      "id": "8.5:5",
-      "section": "8.5",
-      "kind": "list-item",
-      "text": "Posibilidad de desactivar autoarranque globalmente."
-    },
-    {
-      "id": "8.5:6",
-      "section": "8.5",
-      "kind": "list-item",
-      "text": "Prohibición de ejecutar comandos automáticamente al simplemente previsualizar un space."
+      "text": "El estado guardado no incluye comandos: un space importado o copiado de otro equipo no ejecuta nada al abrirse."
     },
     {
       "id": "8.6",
@@ -1415,19 +1367,19 @@
       "id": "F4:3",
       "section": "F4",
       "kind": "phase-task",
-      "text": "Confirmación para relanzar comandos (ejecutar / siempre en este space / no ejecutar)."
+      "text": "Restaurar cada pane con una shell vacía en su cwd guardado, sin relanzar comandos (decisión 34)."
     },
     {
       "id": "F4:4",
       "section": "F4",
       "kind": "phase-task",
-      "text": "Guardar árbol, orden, ratios, cwd, perfil, active tab y comandos que siguen corriendo."
+      "text": "Guardar árbol, orden, ratios, cwd, perfil y active tab."
     },
     {
       "id": "F4:5",
       "section": "F4",
       "kind": "phase-task",
-      "text": "Ejecutar restauración con estado, confirmación y guardas contra duplicados."
+      "text": "Ejecutar restauración con estado y guardas contra duplicados."
     },
     {
       "id": "F4:6",
@@ -1457,7 +1409,7 @@
       "id": "F4:gate",
       "section": "F4",
       "kind": "phase-gate",
-      "text": "reiniciar app, abrir space de tres panes y recuperar su estructura; iniciar sólo comandos autorizados, informar errores y no duplicar procesos."
+      "text": "reiniciar app, abrir space de tres panes y recuperar su estructura; no ejecutar ningún comando, informar errores y no duplicar procesos."
     },
     {
       "id": "F5:1",
@@ -1721,7 +1673,7 @@
       "id": "13.2:18",
       "section": "13.2",
       "kind": "table-row",
-      "text": "Reiniciar con comando peligroso a relanzar | Exige confirmación antes de ejecutar"
+      "text": "Reiniciar con un comando corriendo | El pane vuelve con una shell vacía en su cwd; el comando no se ejecuta"
     },
     {
       "id": "13.2:19",
@@ -1733,7 +1685,7 @@
       "id": "13.2:20",
       "section": "13.2",
       "kind": "table-row",
-      "text": "Cerrar y reabrir lut con dos spaces abiertos | Se restauran ambos spaces, el activo y sus layouts; comandos según política"
+      "text": "Cerrar y reabrir lut con dos spaces abiertos | Se restauran ambos spaces, el activo y sus layouts; sin ejecutar comandos"
     },
     {
       "id": "13.2:21",
@@ -1865,7 +1817,7 @@
       "id": "13.5:8",
       "section": "13.5",
       "kind": "list-item",
-      "text": "Comando de startup que jamás devuelve prompt."
+      "text": "Shell restaurada que nunca muestra el prompt."
     },
     {
       "id": "13.5:9",
@@ -1895,13 +1847,13 @@
       "id": "14.1:2",
       "section": "14.1",
       "kind": "list-item",
-      "text": "Si los comandos de space se ejecutan dentro de shell, usar un mecanismo de entrada/quoting de la shell activa, no construir una línea no escapada."
+      "text": "Si lut escribe un comando en una shell (por ejemplo `cd` a una carpeta), usar el quoting de la shell activa, no construir una línea no escapada."
     },
     {
       "id": "14.1:3",
       "section": "14.1",
       "kind": "list-item",
-      "text": "Mostrar claramente qué se va a relanzar y con qué cwd/entorno."
+      "text": "Nunca ejecutar un comando al restaurar, desarchivar o cambiar de space (decisión 34)."
     },
     {
       "id": "14.1:4",
@@ -2093,7 +2045,7 @@
       "id": "16:7",
       "section": "16",
       "kind": "list-item",
-      "text": "Mi entorno de trabajo (tabs, splits, cwd, perfiles y procesos) se guarda solo mientras trabajo."
+      "text": "Mi entorno de trabajo (tabs, splits, cwd y perfiles) se guarda solo mientras trabajo."
     },
     {
       "id": "16:8",
@@ -2123,7 +2075,7 @@
       "id": "16:12",
       "section": "16",
       "kind": "list-item",
-      "text": "Los comandos relanzados arrancan una sola vez y sólo con confirmación o aprobación previa."
+      "text": "Al reiniciar no se relanza ningún comando: cada pane abre una shell vacía en su cwd."
     },
     {
       "id": "16:13",
@@ -2135,7 +2087,7 @@
       "id": "16:14",
       "section": "16",
       "kind": "list-item",
-      "text": "Un space importado no relanza comandos sin consentimiento."
+      "text": "Un space importado no ejecuta ningún comando al abrirse."
     },
     {
       "id": "16:15",
