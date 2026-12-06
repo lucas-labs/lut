@@ -58,7 +58,7 @@ beforeEach(() => {
     );
 });
 
-describe('editing a Space from Settings (E18-02)', () => {
+describe('editing a Space from Settings', () => {
   it('renames, recolours and points its tools at the root', () => {
     applySpaceEdit({ id: 'a', patch: { name: '  App ', color: null, toolsFollow: 'space' } });
     expect(find('a')).toMatchObject({ name: 'App', color: undefined, toolsFollow: 'space' });

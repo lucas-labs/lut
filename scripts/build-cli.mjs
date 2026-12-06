@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const tauriDir = join(root, 'src-tauri');
 // `--release` builds the release CLI, except under `tauri build --debug` (Tauri sets TAURI_ENV_DEBUG for its
-// before-commands): the CLI takes the app's profile, so both pick the same identity and runtime folder (E25-10).
+// before-commands): the CLI takes the app's profile, so both pick the same identity and runtime folder.
 const release = process.argv.includes('--release') && process.env.TAURI_ENV_DEBUG !== 'true';
 
 function run(command, args, { capture = false } = {}) {

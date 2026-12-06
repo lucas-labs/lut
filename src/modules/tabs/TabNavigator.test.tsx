@@ -177,7 +177,7 @@ describe('TabNavigator', () => {
     expect(actions.close).toHaveBeenCalledWith(items()[1].id);
   });
 
-  it("closes a space's only tab on a middle click too (E16-14)", async () => {
+  it("closes a space's only tab on a middle click too", async () => {
     const [only] = items();
     await render('horizontal', [only]);
     await act(async () => {
@@ -186,7 +186,7 @@ describe('TabNavigator', () => {
     expect(actions.close).toHaveBeenCalledWith(only.id);
   });
 
-  it("offers a new tab where the column's tabs would be while the space has none (E16-14)", async () => {
+  it("offers a new tab where the column's tabs would be while the space has none", async () => {
     const onNew = vi.fn();
     const placeholder = () => host.querySelector<HTMLButtonElement>('[data-variant="dashed"]');
     await render('vertical', items(), { onNew });
@@ -310,7 +310,7 @@ describe('TabNavigator', () => {
   });
 });
 
-describe('TabNavigator on the compact sidebar (E27-02)', () => {
+describe('TabNavigator on the compact sidebar', () => {
   const pointerY = (el: HTMLElement, type: string, clientY: number) =>
     el.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: 0, clientY }));
 
@@ -325,7 +325,7 @@ describe('TabNavigator on the compact sidebar (E27-02)', () => {
     expect(host.querySelector('[role="tablist"]')?.getAttribute('aria-orientation')).toBe('vertical');
   });
 
-  it('scrolls 30 tabs on its own, with no scrollbar, and keeps the active one in view (E27-12)', async () => {
+  it('scrolls 30 tabs on its own, with no scrollbar, and keeps the active one in view', async () => {
     for (let i = 0; i < 27; i++) store().newTab();
     const scrolled: Element[] = [];
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
@@ -363,7 +363,7 @@ describe('TabNavigator on the compact sidebar (E27-02)', () => {
     await act(async () => {
       tabs()[0].dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowDown' }));
     });
-    // The arrows only move the focus (E27-13): selecting would hand it to the terminal.
+    // The arrows only move the focus: selecting would hand it to the terminal.
     expect(document.activeElement).toBe(tabs()[1]);
     expect(actions.select).toHaveBeenLastCalledWith(items()[0].id);
     // Enter or Space click the focused tab, which selects it.
@@ -418,7 +418,7 @@ describe('TabNavigator on the compact sidebar (E27-02)', () => {
     );
   });
 
-  it("puts each tab's state on its button as a dot and in its tooltip as words (E27-03)", async () => {
+  it("puts each tab's state on its button as a dot and in its tooltip as words", async () => {
     await render('compact');
     const dots = tabs().map((t) => t.querySelector(':scope > [data-status]'));
     expect(dots.map((d) => d?.getAttribute('data-look'))).toEqual(items().map(() => 'dot'));
@@ -462,7 +462,7 @@ describe('TabNavigator on the compact sidebar (E27-02)', () => {
     expect(tabs()[0].getAttribute('aria-label')).toBe(list[0].title);
   });
 
-  it("opens the new-tab menu from the rail's + (E27-08)", async () => {
+  it("opens the new-tab menu from the rail's +", async () => {
     await render('compact');
     const plus = host.querySelector<HTMLElement>('[aria-label="New tab"]');
     expect(plus?.getAttribute('data-variant')).toBe('rail');

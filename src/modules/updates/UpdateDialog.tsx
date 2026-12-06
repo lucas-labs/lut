@@ -15,7 +15,7 @@ import { type ConfirmRestart, type DownloadProgress, type RestartBlocker, useUpd
 type Props = {
   /** What restarting would lose (the app's close guard); asked when the dialog opens and after the download. */
   restartBlocker: RestartBlocker;
-  /** Asked before restarting: a renamed ephemeral Space would be lost (E16-16). */
+  /** Asked before restarting: a renamed ephemeral Space would be lost. */
   confirmRestart: ConfirmRestart;
 };
 
@@ -29,7 +29,7 @@ function progressLabel({ downloaded, total }: DownloadProgress): string {
   return total ? `${formatBytes(downloaded)} of ${formatBytes(total)}` : formatBytes(downloaded);
 }
 
-/** The update dialog of the main window (E25-06): offer, download, restart. */
+/** The update dialog of the main window: offer, download, restart. */
 export function UpdateDialog({ restartBlocker, confirmRestart }: Props) {
   const update = useUpdateStore((s) => s.update);
   const phase = useUpdateStore((s) => s.phase);

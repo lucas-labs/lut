@@ -236,7 +236,7 @@ describe('SpacesView', () => {
     expect(useSpaces.getState().spaces.find((s) => s.id === 'b')?.color).toBeUndefined();
   });
 
-  it('opens a saved Space in Settings › Spaces, and the ephemeral one in General (E18-02)', async () => {
+  it('opens a saved Space in Settings › Spaces, and the ephemeral one in General', async () => {
     await render();
     await openMenu('b');
     await chooseItem('Space settings…');
@@ -269,7 +269,7 @@ describe('SpacesView', () => {
     expect(row('b')?.textContent).toBe('Beta');
   });
 
-  it('saves the ephemeral Space from its menu, which then shows it as any other (E16-16)', async () => {
+  it('saves the ephemeral Space from its menu, which then shows it as any other', async () => {
     await render();
     await openMenu('b');
     expect(menuItem('Save space')).toBeUndefined();
@@ -301,7 +301,7 @@ describe('SpacesView in a narrowed sidebar', () => {
   });
 });
 
-describe('SpacesView on the compact sidebar (E27-01)', () => {
+describe('SpacesView on the compact sidebar', () => {
   const menuItems = () => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
 
   it('shows each Space by its initial and name, marks the active one, and switches on a click', async () => {
@@ -318,7 +318,7 @@ describe('SpacesView on the compact sidebar (E27-01)', () => {
     expect(useSpaces.getState().activeId).toBe('b');
   });
 
-  it("puts each Space's state, over its own tabs, on its button as a dot and in its tooltip as words (E27-03)", async () => {
+  it("puts each Space's state, over its own tabs, on its button as a dot and in its tooltip as words", async () => {
     const Status: SpacesViewProps['Status'] = ({ tabs, as }) => (
       <span data-look={as} data-tabs={tabs.map((t) => t.id).join(',')} />
     );
@@ -427,7 +427,7 @@ describe('SpacesView on the compact sidebar (E27-01)', () => {
   });
 });
 
-describe('SpacesView on the compact sidebar with many spaces (E27-12)', () => {
+describe('SpacesView on the compact sidebar with many spaces', () => {
   it('scrolls the 15 spaces on its own, with no scrollbar, and keeps the active one in view', async () => {
     useSpaces.getState().hydrate(
       Array.from({ length: 15 }, (_, i) => ({

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
-// ADR-010: Microsoft.Windows.Console.ConPTY 1.25.261109001 (src-tauri/vendor/conpty/README.md).
+// The bundled ConPTY: Microsoft.Windows.Console.ConPTY 1.25.261109001 (src-tauri/vendor/conpty/README.md).
 const FILES = [
   {
     file: 'conpty.dll',

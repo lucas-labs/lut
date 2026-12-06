@@ -5,7 +5,7 @@ import { AdaptedGhosttyTerminalModel } from './AdaptedGhosttyTerminalModel';
 
 const encoder = new TextEncoder();
 
-// A pane's padding goes while a full-screen program runs (E14-21): the model says when the terminal
+// A pane's padding goes while a full-screen program runs: the model says when the terminal
 // enters and leaves the alternate screen.
 describe('the alternate screen', () => {
   let core: LutGhostty;

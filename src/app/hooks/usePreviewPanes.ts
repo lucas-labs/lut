@@ -5,13 +5,10 @@ import { useCallback, useRef } from 'react';
 /** The navigation store's current state, for callbacks that must not close over a render's. */
 const nav = () => useNavigationStore.getState();
 
-/**
- * The web preview panes as the shell sees them (E09-08): their handles, and opening a preview tab, whose address bar
- * takes the focus when it opens empty, even if the preview code is still loading (E07-04).
- */
+/** Tracks the preview panes' handles and opens a preview tab, focusing its address bar when it opens empty. */
 export function usePreviewPanes() {
   const previewRefs = useRef<Map<number, PreviewPaneHandle>>(new Map());
-  // A new empty preview tab wants its address bar focused; the preview code may still be loading (E07-04).
+  // A new empty preview tab wants its address bar focused; the preview code may still be loading.
   const pendingPreviewFocusRef = useRef<number | null>(null);
 
   /** Focuses a pending preview's address bar once its pane exists, if its tab is still active. */

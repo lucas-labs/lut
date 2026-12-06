@@ -7,7 +7,7 @@ fn main() {
     tauri_build::build()
 }
 
-/// The bundled ConPTY (ADR-010) is copied next to the executable by tauri-build on every run of this script. In
+/// The bundled ConPTY is copied next to the executable by tauri-build on every run of this script. In
 /// development lut dev keeps `OpenConsole.exe` running and `conpty.dll` loaded, so copying them again fails ("file in
 /// use") and breaks `cargo check`, clippy and tests while lut dev is open. Outside release builds they are left out;
 /// `scripts/dev-conpty.mjs` puts them next to the dev executable instead. The installer takes them from the config.

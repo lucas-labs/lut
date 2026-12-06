@@ -1,4 +1,4 @@
-//! The update check (E25-05, `.docs/development/releasing.md`). The updater plugin's own JS `check()` cannot change
+//! The update check (`.docs/development/releasing.md`). The updater plugin's own JS `check()` cannot change
 //! the endpoint, so the channel's manifest is chosen here; the found update goes into the webview's resource table as
 //! the plugin's `check` does, so the plugin's JS `Update` downloads and installs it.
 

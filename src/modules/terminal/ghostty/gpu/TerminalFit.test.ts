@@ -184,7 +184,7 @@ describe('snapOffsetCss', () => {
   });
 });
 
-describe('fitPaddedViewport (E14-21)', () => {
+describe('fitPaddedViewport', () => {
   const NONE = { top: 0, right: 0, bottom: 0, left: 0 };
 
   it('fits the grid in the host less its padding', () => {

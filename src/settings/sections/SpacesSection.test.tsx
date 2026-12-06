@@ -91,7 +91,7 @@ afterEach(() => {
   host.remove();
 });
 
-describe('Settings › Spaces (E18-02)', () => {
+describe('Settings › Spaces', () => {
   it('lists the saved Spaces and shows the first, or the one a deep link names', async () => {
     await render();
     expect(listed()).toEqual([

@@ -1,7 +1,7 @@
 import { IS_WINDOWS } from '@/modules/platform';
 
 /**
- * Host paths (ADR-009): every path lut keeps or hands the backend is the path as the host OS sees it, in one
+ * Host paths: every path lut keeps or hands the backend is the path as the host OS sees it, in one
  * spelling, so it names its folder on its own: `C:/dev/x`, `//wsl.localhost/Ubuntu/home/u/x`, `/home/u/x` on macOS
  * and Linux. The backend applies the same rule (`host_paths::normalize_host_path`).
  */

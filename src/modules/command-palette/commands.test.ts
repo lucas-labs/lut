@@ -135,7 +135,7 @@ describe('createCommandItems', () => {
     expect(reasonById({ tabs, activeId: 1 }, 'pane.moveToPrevTab')).toBe('No terminal tab there');
   });
 
-  it("closes a space's last tab too (E16-14)", () => {
+  it("closes a space's last tab too", () => {
     expect(reasonById({}, 'tab.close')).toBeUndefined();
   });
 

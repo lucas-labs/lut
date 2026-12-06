@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { wslDistroOf } from './paths';
 
 /**
- * Where tools run (ADR-009): git, an external formatter and a language server run on the host or inside a WSL
+ * Where tools run: git, an external formatter and a language server run on the host or inside a WSL
  * distro. A host path says which folder it is, not where its tools live: a WSL shell in `/mnt/c/dev/x` sits in
  * `C:/dev/x`, yet its git is the distro's.
  */

@@ -4,7 +4,7 @@ type Chrome = {
   mac: boolean;
   verticalTabs: boolean;
   focusMode: boolean;
-  /** The compact sidebar (E27-01). */
+  /** The compact sidebar. */
   compact: boolean;
   /** The sidebar, or in compact mode the rail, is hidden. */
   sidebarHidden: boolean;
@@ -15,9 +15,8 @@ type Chrome = {
 };
 
 /**
- * How the title bar sits. Vertical tabs and focus mode float it over the window, shown from the top edge (E11-02,
- * E12-10). On macOS the compact sidebar keeps it in place with vertical tabs too (E27-06): the traffic lights stay
- * shown, and the bar gives them their row beside the rail. `corner` is what lies left of an inline bar.
+ * Computes the title bar's layout: it floats in focus mode, and with vertical tabs unless it's macOS with the compact
+ * sidebar. `corner` is what lies left of an inline bar.
  */
 export function titleBarLayout(c: Chrome): {
   placement: TitleBarPlacement;

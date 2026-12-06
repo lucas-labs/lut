@@ -20,11 +20,7 @@ type Drag = {
   moved: boolean
 }
 
-/**
- * lut's switch (E13-07 design): 34×20, an outlined track with a 12 px knob that turns accent when on. It behaves like
- * Windows 11's: the knob grows on hover, stretches toward the middle while pressed, and follows the pointer when
- * dragged; releasing past the middle switches it. A plain click and the keyboard toggle it as usual.
- */
+/** Toggles on click or keyboard; its knob can also be dragged, switching when released past the middle. */
 function Switch({
   className,
   onPointerDown,

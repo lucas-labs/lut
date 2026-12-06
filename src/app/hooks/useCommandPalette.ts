@@ -40,9 +40,7 @@ type CommandPaletteArgs = {
   switchSpace: (id: string) => void;
 };
 
-/**
- * The command palette's state and its command list (E09-08), built from the window's commands only while it is open.
- */
+/** Holds the command palette's open state; builds its command list only while it's open. */
 export function useCommandPalette({
   tabs,
   activeId,

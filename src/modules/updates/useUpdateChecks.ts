@@ -9,14 +9,14 @@ export const FIRST_CHECK_DELAY_MS = 10_000;
 /** How often lut asks whether a check is due; the interval itself is `CHECK_INTERVAL_MS`. */
 export const CHECK_TICK_MS = 60 * 60 * 1000;
 
-/** The automatic update checks of the main window (E25-05). Off means no timer and no request. */
+/** The automatic update checks of the main window. Off means no timer and no request. */
 export function useUpdateChecks(): void {
   const settled = usePreferencesStore((s) => s.settled);
   const enabled = usePreferencesStore((s) => s.updatesEnabled);
   const channel = usePreferencesStore((s) => s.updateChannel);
   const checkedChannel = useRef<UpdateChannel | null | undefined>(undefined);
 
-  // Check now and the status shown in the settings window (E25-06).
+  // Check now and the status shown in the settings window.
   useEffect(() => bridgeUpdateEvents(), []);
 
   useEffect(() => {

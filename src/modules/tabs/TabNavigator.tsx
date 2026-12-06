@@ -30,7 +30,7 @@ import { TAB_AREA_MIN_WIDTH, TAB_GAP, tabMinWidth, useVisibleTabs } from './lib/
 import { NewTabMenu, type NewTabMenuActions } from './NewTabMenu';
 
 /**
- * How the tabs are drawn: the tab orientation's strip or column, or the compact sidebar's rail (E27-02), a column of
+ * How the tabs are drawn: the tab orientation's strip or column, or the compact sidebar's rail, a column of
  * numbered buttons that behaves as the column does.
  */
 export type TabNavigatorLayout = TabNavigatorOrientation | 'compact';
@@ -65,10 +65,7 @@ export function tabMark(index: number): string {
   return index < 9 ? String(index + 1) : '…';
 }
 
-/**
- * The tabs of the active space, per the E11-02 design: a strip (horizontal) or a column (vertical); or, on the compact
- * sidebar (E27-02), a column of buttons with the tabs' numbers.
- */
+/** Renders the active space's tabs as a strip, a column, or numbered buttons on the compact sidebar. */
 export function TabNavigator({
   items,
   actions,
@@ -87,7 +84,7 @@ export function TabNavigator({
   const jumpHint = useShortcutLabel('tab.selectByIndex');
   const scrollRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
-  // One Tab stop on the active tab; the arrow keys move the focus, Enter or Space selects (E27-13). Selecting gives
+  // One Tab stop on the active tab; the arrow keys move the focus, Enter or Space selects. Selecting gives
   // the focus to the tab's content, so the arrows must not select or the keys would land in the terminal.
   // The column's and the compact list's background, below the tabs, drags the window.
   const backgroundDrag = useDragRegion();
@@ -313,7 +310,7 @@ export function TabNavigator({
                 <TabStatus id={t.id} />
               </span>
             </span>
-            {/* The agent's state, on the button's corner (E27-03). */}
+            {/* The agent's state, on the button's corner. */}
             <TabStatus id={t.id} as="dot" />
           </>
         ) : iconOnly ? (
@@ -557,9 +554,8 @@ export function TabNavigator({
 }
 
 /**
- * Where the column's tabs would be while the Space has none (E16-14 design): opens a terminal. Its parts sit on one
- * wrapping line one key high, so whatever does not fit wraps out of sight: the shortcut first, then the words, keeping
- * the +. The words grow to fill their line, so the + alone is the only time the line has room to centre.
+ * Renders a New tab button in place of the tabs while the Space has none. When narrow, it hides the
+ * shortcut, then the label, keeping the +.
  */
 function NewTabPlaceholder({ onNew }: { onNew: () => void }) {
   const shortcut = useShortcutLabel('tab.new');

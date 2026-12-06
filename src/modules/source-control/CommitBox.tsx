@@ -19,7 +19,7 @@ function syncLabel(ahead: number, behind: number, upstream: string | null | unde
   return parts.join(' ');
 }
 
-/** The commit message, the staged and sync state, and the Commit and Push actions (E10-14 design). */
+/** Renders the commit message with the staged and sync state, and the Commit and Push actions. */
 export function CommitBox({ scm, blocked }: { scm: SourceControlPanelState; blocked: boolean }) {
   // Plain text for the tooltips; the hint under the message draws the keys.
   const shortcut = IS_MAC ? '⌘↩' : 'Ctrl+Enter';

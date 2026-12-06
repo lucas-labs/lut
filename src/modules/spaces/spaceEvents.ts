@@ -8,10 +8,9 @@ import { isToolsFollow, type ToolsFollow } from './lib/toolsFollow';
 import { canArchive } from './lib/useSpaces';
 import { useSpaces } from './lib/useSpaces';
 
-/**
- * The Spaces live in the main window, which alone writes `lut-spaces.json`; the settings window is another webview, so
- * it reads the saved Spaces and asks for edits through these events (E18-02).
- */
+// This module carries the Spaces between windows: only the main window writes `lut-spaces.json`, and the Settings
+// window reads and changes the Spaces through these events.
+
 const LIST_EVENT = 'lut:spaces-list';
 const LIST_REQUEST_EVENT = 'lut:spaces-request';
 const EDIT_EVENT = 'lut:space-edit';
@@ -48,7 +47,7 @@ function savedSpaces(): SavedSpaces {
   };
 }
 
-/** Main window: applies an edit from Settings, checking each field as the sidebar's own actions would. */
+/** Applies a Space edit, checking each field as the sidebar's actions do. */
 export function applySpaceEdit({ id, patch }: SpaceEdit): void {
   const state = useSpaces.getState();
   // An archived Space is edited too: Settings shows its settings with Unarchive.
@@ -96,7 +95,7 @@ export function bridgeSpaceEvents(deleteSpace: (id: string) => void): () => void
   };
 }
 
-/** Settings window: changes a saved Space, through the main window. */
+/** Asks the main window to change a saved Space. */
 export function editSpace(id: string, patch: SpacePatch): Promise<void> {
   return emit(EDIT_EVENT, { id, patch } satisfies SpaceEdit);
 }

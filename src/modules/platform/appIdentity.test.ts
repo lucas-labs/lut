@@ -12,7 +12,7 @@ beforeEach(() => {
   getIdentifier.mockReset();
 });
 
-describe('appName (E25-10)', () => {
+describe('appName', () => {
   it('says lut (dev) for the dev identity, whatever mode the frontend was built in', async () => {
     getIdentifier.mockResolvedValue('dev.lucode.lut.dev');
     expect(await (await load())()).toBe('lut (dev)');

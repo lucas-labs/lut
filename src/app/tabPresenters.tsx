@@ -71,7 +71,7 @@ const DOT_COLOR: Record<ShownState, string> = {
 };
 
 /**
- * An agent state on a compact sidebar button (E27-03), as its dot. A working agent's dot blinks, and holds still under
+ * An agent state on a compact sidebar button, as its dot. A working agent's dot blinks, and holds still under
  * reduced motion.
  */
 function StateDot({ state }: { state: ShownState }) {
@@ -127,7 +127,7 @@ function spacePtyIds(tabs: readonly Tab[]): number[] {
 }
 
 /**
- * A space's agent state on the compact sidebar (E27-03): a dot on its button and words in its tooltip, when one of its
+ * A space's agent state on the compact sidebar: a dot on its button and words in its tooltip, when one of its
  * agents needs attention or finished a response. A string from the store, so only this space re-renders when it
  * changes.
  */

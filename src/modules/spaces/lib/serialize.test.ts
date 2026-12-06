@@ -111,7 +111,7 @@ describe('hydrateTabs', () => {
     expect(restored.cwd).toBe('/b');
   });
 
-  it('round-trips the profile and cwd of each pane, and a pane without a profile (E14-17)', () => {
+  it('round-trips the profile and cwd of each pane, and a pane without a profile', () => {
     const tree: PaneNode = {
       kind: 'split',
       id: 10,
@@ -216,7 +216,7 @@ describe('tab colours', () => {
   });
 });
 
-describe('split ratios (E16-05)', () => {
+describe('split ratios', () => {
   function restoredTree(saved: SerializedNode): PaneNode {
     const tab = { kind: 'terminal', tree: saved } as const;
     const [restored] = hydrateTabs([tab], 's1', counter());

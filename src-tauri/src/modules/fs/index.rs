@@ -489,9 +489,8 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    // Upper bound for an event that must happen. Generous on purpose: the full suite can load the machine enough to
-    // slow a cold index build past a few seconds (E01-21). A correct run never waits this long; a regression fails
-    // after it.
+    // Upper bound for an event that must happen. Long because a loaded machine can slow a cold index build past a few
+    // seconds; a correct run never waits this long.
     const WAIT: Duration = Duration::from_secs(30);
 
     #[test]

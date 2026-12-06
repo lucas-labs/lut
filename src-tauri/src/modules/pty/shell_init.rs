@@ -935,7 +935,7 @@ mod unix {
     }
 
     fn integration_root() -> Result<PathBuf, String> {
-        // lut's runtime dir, never Terax's `~/.cache/terax` (E02-10).
+        // lut's runtime dir, never Terax's `~/.cache/terax`.
         let cache = dirs::cache_dir().ok_or_else(|| "could not resolve cache dir".to_string())?;
         let root = lut_control_protocol::runtime_dir(&cache).join("shell-integration");
         fs::create_dir_all(&root).map_err(|e| format!("create {}: {e}", root.display()))?;
@@ -1623,7 +1623,7 @@ mod windows {
     }
 
     fn integration_root() -> Result<PathBuf, String> {
-        // lut's runtime dir, never Terax's `~/.cache/terax` (E02-10).
+        // lut's runtime dir, never Terax's `~/.cache/terax`.
         let cache = dirs::cache_dir().ok_or_else(|| "could not resolve cache dir".to_string())?;
         let root = lut_control_protocol::runtime_dir(&cache).join("shell-integration");
         fs::create_dir_all(&root).map_err(|e| format!("create {}: {e}", root.display()))?;
@@ -2598,7 +2598,7 @@ mod tests {
     fn an_absolute_path_must_be_a_file() {
         let exe = std::env::current_exe().unwrap();
         assert_eq!(resolve_program(&exe.to_string_lossy()), Ok(exe.clone()));
-        let missing = exe.with_file_name("no-such-shell-e14-07");
+        let missing = exe.with_file_name("no-such-shell");
         let missing = missing.to_string_lossy().into_owned();
         assert_eq!(
             resolve_program(&missing),

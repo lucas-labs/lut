@@ -50,7 +50,7 @@ describe('SidebarViewHeader', () => {
     expect(row.className).toContain('h-7');
     expect(row.className).toContain('pl-20');
     expect(row.getAttribute('data-tauri-drag-region')).toBe('deep');
-    // Beside the 32 px rail (E27-06): the rest of the 80 px.
+    // Beside the 32 px rail: the rest of the 80 px.
     row = header('rail');
     expect(row.className).toContain('pl-12');
     expect(row.getAttribute('data-tauri-drag-region')).toBe('deep');

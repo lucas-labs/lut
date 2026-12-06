@@ -3,10 +3,6 @@ import { Slider as SliderPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 
-/**
- * lut's slider (E13-07): a 4 px track filled with the accent up to a round knob. Like Windows 11's, the knob is a 20 px
- * disc with an accent dot that grows on hover and shrinks while pressed.
- */
 function Slider({
   className,
   defaultValue,

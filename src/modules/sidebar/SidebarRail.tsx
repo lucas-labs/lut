@@ -22,17 +22,14 @@ type Props = {
   changedCount: number;
 };
 
-/**
- * The sidebar's view switcher, at its bottom (E11-02 design). A narrowed sidebar drops the labels (each view's name in
- * its tooltip), then stacks the buttons.
- */
+/** Renders the sidebar's view switcher. As the sidebar narrows, it drops the labels, then stacks the buttons. */
 export function SidebarRail({ layout = 'labels', activeView, onSelectView, changedCount }: Props) {
   const items: RailItem[] = [
     { id: 'spaces', label: 'Spaces', icon: SpacesIcon },
     { id: 'explorer', label: 'Files', icon: FolderIcon },
     { id: 'source-control', label: 'Git', icon: GitBranchIcon, badge: changedCount },
   ];
-  // One Tab stop, the arrow keys move between the views (E27-13).
+  // One Tab stop, the arrow keys move between the views.
   const roving = useRovingFocus(
     items.map((item) => item.id),
     activeView,

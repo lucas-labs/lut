@@ -1,4 +1,4 @@
-//! Opening a terminal by profile id (decision 10): the UI names a profile and the backend picks
+//! Opening a terminal by profile id: the UI names a profile and the backend picks
 //! the listed one and turns it into a launch, so no executable ever comes from the UI.
 
 use super::detect::ProfileEntry;

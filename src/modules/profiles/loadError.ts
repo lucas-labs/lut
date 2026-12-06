@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 
-/** A profiles store lut could not use at startup, so it started with the defaults (E14-04). */
+/** A profiles store lut could not use at startup, so it started with the defaults. */
 export type ProfilesLoadError = {
   /** Where the unusable file was moved; empty when it could not be read and was left in place. */
   backupPath: string;

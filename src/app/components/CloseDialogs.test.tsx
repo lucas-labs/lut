@@ -105,7 +105,7 @@ describe('the app close dialog', () => {
   });
 });
 
-describe('the renamed ephemeral Space question (E16-16)', () => {
+describe('the renamed ephemeral Space question', () => {
   const base = { root: null, toolsFollow: 'pane' as const, createdAt: 0, updatedAt: 0 };
   const hydrate = (name: string) =>
     useSpaces.getState().hydrate([{ ...base, id: 'eph', name, ephemeral: { name: 'Scratch' } }], 'eph');

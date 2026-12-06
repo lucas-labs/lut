@@ -211,7 +211,7 @@ describe('Windows and Linux defaults', () => {
   };
   /**
    * Deliberately unbound: Ctrl+K is readline's kill-line; moving a pane has no default; the compact sidebar is bound
-   * in Settings (E27-01).
+   * in Settings.
    */
   const UNBOUND: ReadonlySet<ShortcutId> = new Set([
     'terminal.clear',

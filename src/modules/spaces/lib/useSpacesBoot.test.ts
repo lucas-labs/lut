@@ -98,7 +98,7 @@ beforeEach(() => {
   useNavigationStore.setState(initialNavigationData());
 });
 
-describe('booting with the ephemeral Space on (E16-15)', () => {
+describe('booting with the ephemeral Space on', () => {
   it('creates only the ephemeral Space, active, with one terminal, and no "Default"', async () => {
     const { spaces, tabs, activeTab } = await boot();
     expect(spaces.spaces.map((s) => [s.id, s.name])).toEqual([['sp-new', 'Scratch']]);
@@ -133,7 +133,7 @@ describe('booting with the ephemeral Space on (E16-15)', () => {
   });
 });
 
-describe('booting with the ephemeral Space on, starting in the last Space (E17-07)', () => {
+describe('booting with the ephemeral Space on, starting in the last Space', () => {
   const twoSaved = () => {
     fake.prefs.ephemeralSpace.startIn = 'lastSpace';
     fake.saved = [savedSpace('a'), savedSpace('b')];
@@ -173,7 +173,7 @@ describe('booting with the ephemeral Space on, starting in the last Space (E17-0
 });
 
 describe('booting with the ephemeral Space off', () => {
-  it('still opens it, active, when lut is opened with a folder (E17-07)', async () => {
+  it('still opens it, active, when lut is opened with a folder', async () => {
     fake.prefs.ephemeralSpace.enabled = false;
     fake.launchArgDir = 'C:/launch';
     let booted = await boot();
@@ -205,7 +205,7 @@ describe('booting with the ephemeral Space off', () => {
     expect(spaces.spaces.map((s) => s.id)).toEqual(['a']);
     expect(activeTab?.spaceId).toBe('a');
   });
-  it('restores an active Space saved empty as empty (E16-14)', async () => {
+  it('restores an active Space saved empty as empty', async () => {
     fake.prefs.ephemeralSpace.enabled = false;
     fake.saved = [savedSpace('a'), savedSpace('b')];
     fake.states.set('a', { tabs: [], activeTabIndex: 0 });

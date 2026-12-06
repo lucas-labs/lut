@@ -83,7 +83,7 @@ export function settledLayout(
 /**
  * The width in px a side panel goes back to when the layout moved it as a side effect. The sidebar's panel follows
  * whether its views are open, which the other mode may have changed since its width was cached (in full mode the
- * sidebar's shared open state; in compact mode the views beside the rail, E27-04), at its own width.
+ * sidebar's shared open state; in compact mode the views beside the rail), at its own width.
  */
 export function restoreWidth(
   id: string,

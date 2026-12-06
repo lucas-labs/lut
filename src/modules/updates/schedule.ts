@@ -1,6 +1,6 @@
 import type { UpdateChannel } from '@/modules/settings/store';
 
-/** How often lut checks for an update on its own (E25-05). */
+/** How often lut checks for an update on its own. */
 export const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 /** The channel to check: the chosen one, or the installed version's (a `-beta.N` lut is on beta). */

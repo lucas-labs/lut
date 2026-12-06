@@ -1,4 +1,4 @@
-// Third-party notices (E25-03): writes `dist/licenses/third-party.txt`, the licenses of every Rust crate and npm
+// Third-party notices: writes `dist/licenses/third-party.txt`, the licenses of every Rust crate and npm
 // package lut ships, so each bundle carries the license texts and copyright notices they ask for. Runs after
 // `pnpm build` in `beforeBuildCommand`; `pnpm tauri dev` never needs it.
 //

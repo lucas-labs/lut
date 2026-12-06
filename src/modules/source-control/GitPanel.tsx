@@ -41,7 +41,6 @@ type Props = {
   onFollowRepositoryContext: () => void;
 };
 
-/** The sidebar's Git view (E10-13, E10-14 design): sync actions, repository and commit box, then the changes. */
 export const GitPanel = memo(function GitPanel({
   open,
   sourceControl,

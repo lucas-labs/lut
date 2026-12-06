@@ -20,6 +20,7 @@ type CreateInput = {
 export type ArchivedSpaces = { spaces: SpaceMeta[]; states: Map<string, SpaceState> };
 
 type State = {
+  /** The Spaces in the list, the rail and the palette; the archived ones are kept apart, in `archived`. */
   spaces: SpaceMeta[];
   archived: ArchivedSpaces;
   activeId: string | null;
@@ -45,10 +46,7 @@ type State = {
   /** Moves an archived Space to the end of the list and saves it. Returns null if it isn't archived. */
   unarchive: (id: string) => SpaceMeta | null;
   setActive: (id: string) => void;
-  /**
-   * Saves the ephemeral Space (E16-16): it becomes a common Space, saved from then on, written to the file now. When a
-   * write fails it is marked again, so it can be saved again and quitting still asks, and the error is thrown.
-   */
+  /** Turns the ephemeral Space into a saved one and writes the file. On failure it stays ephemeral and throws. */
   save: (id: string) => Promise<void>;
 };
 

@@ -38,7 +38,7 @@ async function requestClose() {
   await act(async () => harness.listener?.({ preventDefault: () => {} }));
 }
 
-it('asks about a renamed ephemeral Space first, then quits (E16-16)', async () => {
+it('asks about a renamed ephemeral Space first, then quits', async () => {
   await requestClose();
   expect(harness.confirm).toHaveBeenCalledTimes(1);
   expect(harness.close).toHaveBeenCalledTimes(1);

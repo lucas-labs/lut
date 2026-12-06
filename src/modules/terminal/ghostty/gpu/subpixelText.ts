@@ -1,13 +1,10 @@
-/**
- * Subpixel (ClearType-style) terminal text (E13-17): on while the `terminalSubpixelText` preference
- * is, in the colour order of the screen's stripes that the backend reads from Windows' ClearType
- * setting (RGB elsewhere). Only the WebGPU renderer draws it, and only where text is hinted
- * (`hintedGlyphs.ts`) and the GPU can blend each colour channel on its own (`dual-source-blending`).
- */
 import { IS_MAC } from '@/modules/platform';
 import { usePreferencesStore } from '@/modules/settings/preferences';
 import type { TerminalRendererSetting } from '@/modules/settings/store';
 import { invoke } from '@tauri-apps/api/core';
+
+// This module implements subpixel terminal text: WebGPU only, with hinted glyphs and
+// `dual-source-blending`. The stripe order comes from Windows' ClearType setting, RGB elsewhere.
 
 export type SubpixelOrder = 'rgb' | 'bgr';
 

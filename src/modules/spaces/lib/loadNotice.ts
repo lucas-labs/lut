@@ -1,7 +1,7 @@
 import { toast } from 'sonner';
 import type { SpacesLoad } from './store';
 
-/** Tells the user what lut could not restore from the saved Spaces (E16-03). */
+/** Tells the user what lut could not restore from the saved Spaces. */
 export function reportSpacesLoad({
   data,
   recovered,

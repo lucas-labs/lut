@@ -898,7 +898,7 @@ const StreamHandler = struct {
                 // A shell that draws its prompt again on each keystroke (nushell's reedline) sends
                 // 133;A each time. Through ConPTY the marker can arrive before the cursor moves back
                 // to the prompt's first column, and its fresh-line then scrolls the screen one row
-                // per key (E14-20). An A inside an open prompt only marks the prompt (133;P) and keeps
+                // per key. An A inside an open prompt only marks the prompt (133;P) and keeps
                 // the rest of what an A sets, as Ghostty's `Terminal.semanticPrompt` applies it.
                 var prompt = value;
                 const redrawn = prompt.action == .fresh_line_new_prompt and self.prompt_open;

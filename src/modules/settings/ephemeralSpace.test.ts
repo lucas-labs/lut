@@ -9,7 +9,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 
 const { coerceEphemeralSpace, DEFAULT_PREFERENCES } = await import('./store');
 
-describe('the ephemeral Space preference (E16-15)', () => {
+describe('the ephemeral Space preference', () => {
   it('is on by default, starts in it, named "Ephemeral", with no colour and no root, its tools following the pane', () => {
     expect(DEFAULT_PREFERENCES.ephemeralSpace).toEqual({
       enabled: true,

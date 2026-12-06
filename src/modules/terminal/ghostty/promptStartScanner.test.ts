@@ -42,7 +42,7 @@ describe.each(['ghostty-vt', 'ghostty-vt-scalar'])(
       ]);
     });
 
-    it('reports a prompt drawn again where it is, without a fresh line (E14-20)', () => {
+    it('reports a prompt drawn again where it is, without a fresh line', () => {
       expect(markers(['out\r\n\x1b]133;A\x07new> typed\x1b]133;A\x07'])).toEqual([
         { line: 1, column: 0 },
         { line: 1, column: 10 },

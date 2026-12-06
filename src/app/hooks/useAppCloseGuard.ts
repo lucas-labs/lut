@@ -29,7 +29,7 @@ export function canOptOutOfAppClosePrompt(blocker: AppCloseBlocker): boolean {
 
 /**
  * What quitting now would lose: unsaved editors, and a running process unless the user opted out of that prompt.
- * `null` when nothing. Used when the window closes and before an update restarts lut (E25-06).
+ * `null` when nothing. Used when the window closes and before an update restarts lut.
  */
 async function currentAppCloseBlocker(): Promise<AppCloseBlocker | null> {
   // Opting out skips the per-leaf IPC entirely; it never relaxes the unsaved-changes guard below.
@@ -92,7 +92,7 @@ export function useAppCloseGuard() {
     return onWindowCloseRequested(async (event) => {
       if (forceClose.current) return;
       event.preventDefault();
-      // A renamed ephemeral Space is asked about first (E16-16); the quit confirmation follows as before.
+      // A renamed ephemeral Space is asked about first; the quit confirmation follows as before.
       if (!(await confirmEphemeralSpace())) return;
       const blocker = await currentAppCloseBlocker();
       if (blocker) setPendingAppClose(blocker);

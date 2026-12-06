@@ -68,10 +68,7 @@ function CrumbMenu({
   );
 }
 
-/**
- * Where focus mode is (E12-10 design): the active space and its active tab, each a menu that switches to another one,
- * since the sidebar and the tabs are hidden.
- */
+/** Renders the active space and tab as breadcrumbs, each a menu to switch to another. */
 export function FocusCrumbs({ spaces, activeSpaceId, onSwitchSpace, tabs, onSelectTab }: Props) {
   const space = spaces.find((s) => s.id === activeSpaceId);
   const tab = tabs.find((t) => t.active);

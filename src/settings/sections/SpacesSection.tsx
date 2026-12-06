@@ -100,12 +100,12 @@ function SpaceForm({ space, canRemove }: { space: SpaceMeta; canRemove: boolean 
   );
 }
 
-/** The saved Spaces (E18-02): the list on the left, the chosen one's settings on the right. */
+/** Lists the saved Spaces, then the archived ones, and shows the chosen one's settings. */
 export function SpacesSection({ openTab, item }: SectionProps) {
   const saved = useSavedSpaces();
   const spaces = saved?.spaces ?? null;
   const [chosenId, setChosenId] = useState<string | null>(null);
-  // A deep link (the Space menu's "Space settings…") picks the Space, until another one is chosen here.
+  // A deep link picks the Space, until another one is chosen here.
   const [linked, setLinked] = useState(item);
   if (item !== linked) {
     setLinked(item);

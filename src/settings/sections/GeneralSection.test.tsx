@@ -119,7 +119,7 @@ describe('GeneralSection', () => {
     expect(sound?.closest('[data-slot="setting-expander-body"]')?.hasAttribute('inert')).toBe(true);
   });
 
-  it("saves the ephemeral Space colour picked from a tab's swatches (E16-15)", () => {
+  it("saves the ephemeral Space colour picked from a tab's swatches", () => {
     const swatches = [...host.querySelectorAll('[data-slot="radio-group-swatch-item"]')];
     expect(swatches.map((s) => s.getAttribute('aria-label'))).toEqual([
       'No color',
@@ -144,7 +144,7 @@ describe('GeneralSection', () => {
     });
   });
 
-  it('switches the sidebar to the compact rail from the Layout group (E27-01)', async () => {
+  it('switches the sidebar to the compact rail from the Layout group', async () => {
     const row = [...host.querySelectorAll('[data-slot="setting-row"]')].find(
       (r) => r.querySelector('.font-medium')?.textContent === 'Sidebar mode',
     );
@@ -161,7 +161,7 @@ describe('GeneralSection', () => {
     expect(setSidebarMode).toHaveBeenCalledWith('compact');
   });
 
-  it('chooses which Space lut starts in, under the ephemeral Space switch (E17-07)', async () => {
+  it('chooses which Space lut starts in, under the ephemeral Space switch', async () => {
     const row = [...host.querySelectorAll('[data-slot="setting-row"]')].find(
       (r) => r.querySelector('.font-medium')?.textContent === 'Start in',
     );
@@ -179,7 +179,7 @@ describe('GeneralSection', () => {
     expect(setEphemeralSpace).toHaveBeenCalledWith(expect.objectContaining({ startIn: 'lastSpace' }));
   });
 
-  it("points the ephemeral Space's tools at its root (E16-13)", async () => {
+  it("points the ephemeral Space's tools at its root", async () => {
     const rows = [...host.querySelectorAll('[data-slot="setting-row"]')];
     const title = (r: Element) => r.querySelector('.font-medium')?.textContent;
     expect(rows.some((r) => title(r) === 'Root')).toBe(true);

@@ -32,9 +32,8 @@ export function seedActiveTab(id: string, index: number): void {
 }
 
 /**
- * What changed since the last writes (`last`, updated here): each Space's tabs and active tab. The ephemeral Space is
- * left out (E16-15); a saved Space whose tabs all moved to another Space is written empty, else its old tabs would
- * come back at the next start.
+ * Returns the saved Spaces whose tabs or active tab changed since `last`, and updates `last`. A
+ * Space left without tabs is written empty; ephemeral and unlisted (archived) Spaces are skipped.
  */
 export function spaceWrites(
   snap: Snapshot,

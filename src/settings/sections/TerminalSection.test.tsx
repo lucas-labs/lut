@@ -163,7 +163,7 @@ describe('TerminalSection', () => {
     }
   });
 
-  it('sets the padding of every pane, both sides of an axis at once (E14-21)', () => {
+  it('sets the padding of every pane, both sides of an axis at once', () => {
     render({ terminalPadding: { top: 4, right: 8, bottom: 4, left: 8 } });
     const row = rowOf('Padding');
     expect(groupOf('Padding')).toBe('Text');

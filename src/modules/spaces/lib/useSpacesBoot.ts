@@ -69,7 +69,7 @@ function lastActiveSpace(spaces: SpaceMeta[], activeId: string | null): string |
   return spaces[0]?.id ?? null;
 }
 
-/** A Space's saved active tab among the restored ones; null for a Space saved empty (E16-14). */
+/** A Space's saved active tab among the restored ones; null for a Space saved empty. */
 function activeTabIn(
   restored: Tab[],
   spaceId: string,
@@ -100,10 +100,8 @@ function splitArchived(
 }
 
 /**
- * Restores the saved spaces and their tabs. The ephemeral Space (E16-15) is created first, with one terminal, while it
- * is on and whenever lut is opened with a folder; it is active unless it starts in the last Space (E17-07) and a saved
- * Space exists. Without it, the default space is created on first run or when the saved file was unusable. What could
- * not be restored is reported. Other failures are logged: the app still starts, with the launch tab.
+ * Loads the saved Spaces and restores their tabs, skipping archived ones. Creates the ephemeral
+ * Space when it's on or lut opens a folder, else "Default" when nothing is saved.
  */
 export async function bootSpaces({ launchCwd, home }: Omit<Params, 'ready'>): Promise<void> {
   const { allocId, replaceTabs, setActiveSpaceForNewTabs } = useNavigationStore.getState();

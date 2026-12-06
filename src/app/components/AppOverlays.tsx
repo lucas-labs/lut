@@ -46,10 +46,7 @@ type Props = {
   appClose: ReturnType<typeof useAppCloseGuard>;
 };
 
-/**
- * What the window shows over the shell (E09-08): the window bridges, notifications and toasts, the Ctrl+Tab
- * switcher, the command palette, the new-file dialog, the close confirmations and the update dialog (E25-06).
- */
+/** Renders the dialogs, menus and notifications shown over the window. */
 export function AppOverlays({
   tabs,
   activeId,

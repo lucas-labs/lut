@@ -6,12 +6,8 @@ function logWindowError(action: string) {
 }
 
 /**
- * Focus mode (E12-10, §10.4): only the terminal area shows, in OS full screen. The chrome's own state (sidebar,
- * tab column, orientation) is never touched, so leaving shows it exactly as it was. Leaving also leaves full screen,
- * unless the window was already full screen on the way in.
- *
- * `toggleFullScreen` is the separate full-screen toggle (F11), with or without focus mode. Once it is used, full
- * screen is the user's choice: leaving focus mode no longer changes it.
+ * Toggles focus mode: hides the chrome and goes full screen. Leaving exits full screen unless the
+ * window was already full screen, or the user toggled it (`toggleFullScreen`) meanwhile.
  */
 export function useFocusMode() {
   const [focusMode, setFocusMode] = useState(false);

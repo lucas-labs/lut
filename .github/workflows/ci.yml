@@ -1,8 +1,8 @@
-# Quality gate (E01-05): every PR to master and every push to master runs lint, format, type checks, tests and the
-# build. The frontend checks don't depend on the OS and run on Ubuntu (E01-24); the backend runs on Windows, the primary
-# platform, and on Linux (E24-01); macOS builds only in the release workflow (E25-02). On a pull request each job runs
-# only when files it depends on changed (E01-25); a push to master runs every job. Every pull request starts the
-# workflow, even a docs-only one (its jobs are skipped), so the checks master requires always report (E04-09).
+# Quality gate: every PR to master and every push to master runs lint, format, type checks, tests and the
+# build. The frontend checks don't depend on the OS and run on Ubuntu; the backend runs on Windows, the primary
+# platform, and on Linux; macOS builds only in the release workflow. On a pull request each job runs
+# only when files it depends on changed; a push to master runs every job. Every pull request starts the
+# workflow, even a docs-only one (its jobs are skipped), so the checks master requires always report.
 name: ci
 
 on:
@@ -123,7 +123,7 @@ jobs:
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --workspace --all-targets -- -D warnings
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --workspace
 
-  # The same checks on Linux (E24-01): the cfg(unix) and cfg(target_os = "linux") code, and the bash, zsh and fish
+  # The same checks on Linux: the cfg(unix) and cfg(target_os = "linux") code, and the bash, zsh and fish
   # integration scripts run in real shells. A job of its own, not a matrix leg: a matrix job skipped by its `if` reports
   # an unexpanded name, which never satisfies a required check. Ubuntu 22.04 is the release's oldest glibc.
   backend-linux:

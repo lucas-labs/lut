@@ -106,7 +106,7 @@ function closeManyMessage(pending: CloseManyPending, tabs: Tab[]): string {
     : `${process} running in ${busyCount === 1 ? 'another tab' : 'other tabs'}. Closing will terminate ${busyCount === 1 ? 'it' : 'them'}. Close anyway?`;
 }
 
-/** Before lut closes or restarts with a renamed ephemeral Space (E16-16): save it, lose it, or stay. */
+/** Before lut closes or restarts with a renamed ephemeral Space: save it, lose it, or stay. */
 function EphemeralSpaceDialog() {
   const pending = useEphemeralSpacePrompt((s) => s.pending);
   return (

@@ -72,7 +72,7 @@ describe('ScreenUniform', () => {
       1400, 900,
     ]);
     expect([u[at(SCREEN_OFFSET.origin)], u[at(SCREEN_OFFSET.origin, 1)]]).toEqual([1005, 33]);
-    // The grid starts inside the pane's padding (E14-21).
+    // The grid starts inside the pane's padding.
     expect([u[at(SCREEN_OFFSET.grid)], u[at(SCREEN_OFFSET.grid, 1)]]).toEqual([12, 6]);
     expect([u[at(SCREEN_OFFSET.cellSize)], u[at(SCREEN_OFFSET.cellSize, 1)]]).toEqual([11, 21]);
     expect([u[at(SCREEN_OFFSET.dims)], u[at(SCREEN_OFFSET.dims, 1)]]).toEqual([120, 40]);
@@ -246,7 +246,7 @@ describe('shader uniform layout', () => {
     expect(GLYPH_SHADER).toMatch(/origin: vec2i,\s+clip: vec2u,/);
   });
 
-  it('starts the grid inside the padding in both passes, and paints the padding in the background (E14-21)', () => {
+  it('starts the grid inside the padding in both passes, and paints the padding in the background', () => {
     expect(BACKGROUND_SHADER).toMatch(
       /if \(grid_position\.x < 0\.0 \|\| grid_position\.y < 0\.0\) \{\s*return vec4f\(screen\.theme_background\.rgb, 1\.0\);/,
     );

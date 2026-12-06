@@ -1,4 +1,4 @@
-// ESLint flat config. Replaces the Biome linter (E01-16) with the same scope `pnpm lint` had (`src/`), plus the
+// ESLint flat config. Replaces the Biome linter with the same scope `pnpm lint` had (`src/`), plus the
 // lut-icons package's TypeScript.
 //
 // Rules that report pre-existing violations are warnings, with their counts recorded in
@@ -80,7 +80,7 @@ export default tseslint.config(
       'jsx-a11y/label-has-associated-control': 'warn',
       'jsx-a11y/no-autofocus': 'warn',
 
-      // Hooks and React Compiler checks (E09-10): every component compiles. An intentional exception, such as a
+      // Hooks and React Compiler checks: every component compiles. An intentional exception, such as a
       // third-party hook the compiler cannot memoize, is an `eslint-disable-next-line` with its reason.
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',

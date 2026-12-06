@@ -4,12 +4,6 @@ import type { SerializedNode, SerializedTab } from './serialize';
 import type { LoadedSpaces, SpaceMeta, SpaceState } from './store';
 import { TOOLS_FOLLOW_DEFAULT, type ToolsFollow } from './toolsFollow';
 
-/**
- * Reads the Spaces store back (E16-03): the Space list, the active Space and each listed Space's saved state. A broken
- * tab is skipped and reported, and the rest of its Space is restored; anything else that does not match makes the
- * whole file unusable, with a `ShapeError` naming the field.
- */
-
 const { fail, dict, text, flag, count, optional, oneOf, list } = shapeReaders('saved Spaces data');
 const toolsFollow = oneOf<ToolsFollow>(['pane', 'space']);
 
@@ -136,8 +130,8 @@ function space(value: unknown, path: string): SpaceMeta {
 }
 
 /**
- * Reads the store's entries. Keys it does not know, and the state of a Space no longer listed, are ignored. Throws a
- * `ShapeError` when the file is unusable.
+ * Validates the store's entries. Skips and reports broken tabs and ignores unknown keys; throws a
+ * `ShapeError` naming the field when anything else doesn't match.
  */
 export function parseSpacesStore(entries: Iterable<[string, unknown]>): ParsedSpaces {
   const byKey = new Map(entries);

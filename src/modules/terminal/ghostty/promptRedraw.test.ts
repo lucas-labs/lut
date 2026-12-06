@@ -11,7 +11,7 @@ const END = '\x1b]133;B\x1b\\';
 
 // nushell (reedline) prints its whole prompt again on every keystroke, OSC 133;A included. Through
 // the Windows console (ConPTY) the marker can arrive before the cursor move back to the prompt's
-// first column, so it lands at the end of the typed text (E14-20).
+// first column, so it lands at the end of the typed text.
 describe.each(['ghostty-vt', 'ghostty-vt-scalar'])('a prompt drawn again (%s)', (artifact) => {
   let core: LutGhostty;
   beforeAll(async () => {

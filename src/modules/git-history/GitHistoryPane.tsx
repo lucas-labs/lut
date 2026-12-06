@@ -51,7 +51,6 @@ type GraphCache = {
   maxLaneCount: number;
 };
 
-/** The Git history tab (E10-15 design): scope, filter and Fetch, then the commit graph and table. */
 export function GitHistoryPane({ repoRoot, onOpenCommitFile, onSearchHandle }: Props) {
   const [scope, setScope] = useState<GitLogScope>({ kind: 'head' });
   const {

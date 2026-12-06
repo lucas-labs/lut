@@ -1,4 +1,4 @@
-//! Keeps WebView2's browser features out of lut's windows (E13-14).
+//! Keeps WebView2's browser features out of lut's windows.
 //!
 //! WebView2 behaves like a browser wherever the page does not take over:
 //! - a key the page leaves unhandled runs its browser action: `Ctrl+P` prints, `Ctrl+F` finds on the page, `Ctrl+R`

@@ -36,7 +36,7 @@ function readSidebarView(): SidebarViewId {
   return 'explorer';
 }
 
-/** lut starts with terminals only: the sidebar stays collapsed until the user opens it once (E07-04). */
+/** Returns true unless the stored value says the user left the sidebar open. */
 export function sidebarStartsCollapsed(stored: string | null): boolean {
   return stored !== '0';
 }
@@ -68,11 +68,11 @@ const isOpen = (panel: PanelImperativeHandle | null) =>
   panel ? panel.getSize().asPercentage > 0 : false;
 
 /**
- * The sidebar's panel and its views, and in compact mode (E27-01) the rail that stands in for it.
+ * The sidebar's panel and its views, and in compact mode the rail that stands in for it.
  *
  * Two states: whether the sidebar is hidden, or in compact mode the rail (stored, shared by both modes), and whether
  * the views are closed. They are one in full mode. In compact mode the rail comes first and the views open on demand
- * beside it (E27-04), from its buttons or the sidebar's commands: their panel exists only while they are open, it
+ * beside it, from its buttons or the sidebar's commands: their panel exists only while they are open, it
  * starts closed, and it never stays open without the rail.
  */
 export function useSidebarPanel(explorerRef: RefObject<FocusableExplorer | null>, compact = false) {

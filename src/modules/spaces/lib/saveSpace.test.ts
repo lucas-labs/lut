@@ -52,7 +52,7 @@ beforeEach(() => {
 
 const mark = () => useSpaces.getState().spaces[0].ephemeral;
 
-it('saves its tabs, then the list and the active id, then writes the file (E16-16)', async () => {
+it('saves its tabs, then the list and the active id, then writes the file', async () => {
   await expect(saveEphemeralSpace('eph')).resolves.toBe(true);
   expect(mark()).toBeUndefined();
   expect(order).toEqual(['tabs:eph', 'list', 'active', 'flush']);

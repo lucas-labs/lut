@@ -14,10 +14,7 @@ type TabClosingArgs = {
   forgetPreview: (id: number) => void;
 };
 
-/**
- * Closing tabs (E09-08): the close guards, which ask before losing unsaved changes or a running program, and the
- * disposal of what a closed tab leaves behind.
- */
+/** Closes tabs, asking first when unsaved changes or a running program would be lost, and frees what they held. */
 export function useTabClosing({ tabs, activeId, forgetEditor, forgetPreview }: TabClosingArgs) {
   const disposeTab = useCallback(
     (id: number) => {

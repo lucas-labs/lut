@@ -48,14 +48,11 @@ type Props = {
   onMoveTabToSpace: (tabId: number, spaceId: string) => void;
   onReorderTab: (tabId: number, targetTabId: number, edge: 'top' | 'bottom') => void;
   onReorderSpaces: (orderedIds: string[]) => void;
-  /**
-   * The compact sidebar's spaces (E27-01): a button per space with its initial, the name in a tooltip, under no
-   * heading and over a +. The same menu (less Expand, as no space lists its tabs), rename and drag.
-   */
+  /** Shows each Space as a button with its initial, without its tabs. */
   compact?: boolean;
   /** The full sidebar narrowed to about the rail's width: the Spaces show as the compact sidebar's buttons. */
   narrow?: boolean;
-  /** A compact button's live state (its agents', E27-03): a dot on the button and words in its tooltip. */
+  /** Draws a compact button's agent state: a dot on the button and a line in its tooltip. */
   Status?: ComponentType<{ tabs: Tab[]; as: SpaceStatusLook }>;
 };
 
@@ -72,7 +69,7 @@ export function spaceInitial(name: string): string {
   return first ? first.toUpperCase() : '?';
 }
 
-/** Why the ephemeral Space carries its mark (E16-15). */
+/** Why the ephemeral Space carries its mark. */
 const EPHEMERAL_SPACE_HINT = "This Space isn't saved: it starts fresh each time lut opens.";
 
 type DragState = {
@@ -102,7 +99,7 @@ function subtitleFor(tab: Tab): string | null {
   return null;
 }
 
-/** The Spaces view of the sidebar (E07-06): every space with its tabs; drag to reorder spaces or move tabs. */
+/** Lists every Space with its tabs; dragging reorders Spaces or moves tabs between them. */
 export function SpacesView({
   tabs,
   onNewSpace,
@@ -130,18 +127,18 @@ export function SpacesView({
   const setColor = useSpaces((s) => s.setColor);
   const shortcut = useShortcutLabel('space.overview');
   const [editingId, setEditingId] = useState<string | null>(null);
-  // Every Space starts collapsed; its menu expands it (E18-09).
+  // Every Space starts collapsed; its menu expands it.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
   const drag = useRef<DragState | null>(null);
   const dropRef = useRef<DropTarget | null>(null);
-  // The spaces are one Tab stop, the arrow keys move between them (E27-13); the + is its own stop.
+  // The spaces are one Tab stop, the arrow keys move between them; the + is its own stop.
   const roving = useRovingFocus(
     spaces.map((sp) => sp.id),
     activeId,
     'vertical',
   );
-  // The rail's spaces scroll on their own (E27-12): the active one is kept in view, also when a narrowing sidebar
+  // The rail's spaces scroll on their own: the active one is kept in view, also when a narrowing sidebar
   // switches to this list.
   const railRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -550,7 +547,7 @@ function SpaceRow({
           row
         )}
       </ContextMenuTrigger>
-      {/* The row stays clean; its actions live here (E18-09). */}
+      {/* The row stays clean; its actions live here. */}
       <ContextMenuContent
         onCloseAutoFocus={(e) => {
           if (!renaming.current) return;

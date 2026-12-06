@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Phase 0 performance baseline on Windows (E01-10 to E01-12): drives the real release app from outside.
+  Performance baseline on Windows: drives the real release app from outside.
 
 .DESCRIPTION
   Measures, on a release build:

@@ -16,7 +16,7 @@ type AgentLaunchArgs = {
   ) => { leafIds: number[] };
 };
 
-/** Opens an agent group tab and starts the agent in each of its terminals (E09-03). */
+/** Opens an agent group tab and starts the agent in each of its terminals. */
 export function useAgentLaunch({ newTabCwd, newAgentGroupTab }: AgentLaunchArgs) {
   return useCallback(
     (request: AgentLaunchRequest) => {

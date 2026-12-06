@@ -256,7 +256,7 @@ fn launch_env(spec: &mut LaunchSpec) -> Result<ToolRuntime, LaunchError> {
 }
 
 /// Opens a terminal with the profile `profile_id`, or the default profile when `None`; `cwd`
-/// overrides the profile's starting directory. The profile is resolved here (decision 10).
+/// overrides the profile's starting directory. The profile is resolved here.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn pty_open(

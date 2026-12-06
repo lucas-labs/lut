@@ -78,17 +78,11 @@ function closeAfterDrag(panel: RefObject<PanelImperativeHandle | null>, close: (
 }
 
 type Props = {
-  /**
-   * Focus mode (E12-10): only the workspace shows, and the title bar as an overlay; the side panels keep their own
-   * state for when they come back.
-   */
+  /** Shows only the workspace, with the title bar as an overlay; the side panels keep their state. */
   focusMode: boolean;
   /** The window is in OS full screen: nothing drags it. */
   fullScreen: boolean;
-  /**
-   * Compact sidebar (E27-01): `rail`, fixed at 32 px, leads the window and hides and shows like the sidebar; the tab
-   * column is out. The sidebar's panel exists only while its views are open beside the rail (E27-04).
-   */
+  /** Shows `rail` instead of the sidebar and the tab column; the views open beside it. */
   compact: boolean;
   rail: ReactNode;
   /** In compact mode, whether the sidebar's views are open beside the rail. */
@@ -96,12 +90,8 @@ type Props = {
   /** In compact mode, the views closing from their edge; in full mode that is `onSidebarHiddenChange`. */
   onCompactPanelChange: (open: boolean) => void;
   titleBar: ReactNode;
-  /**
-   * `inline`: above the workspace, beside the sidebar (horizontal tabs). `overlay`: over the whole window, laid
-   * out by the bar itself (vertical tabs).
-   */
   titleBarPlacement: TitleBarPlacement;
-  /** Vertical tab column right of the sidebar; null when the tabs are in the title bar (E07-05). */
+  /** Vertical tab column right of the sidebar; null when the tabs are in the title bar. */
   tabsColumn: ReactNode;
   tabsColumnRef: RefObject<PanelImperativeHandle | null>;
   /** The tab column's width in px as the app keeps it; 0 is collapsed. */
@@ -130,9 +120,8 @@ type Props = {
 };
 
 /**
- * The window layout: chrome regions around one workspace whose position in the tree never changes, so showing,
- * hiding or rearranging the chrome never remounts the terminals (F1, E07-03). Every region keeps its slot even when
- * empty: a region that comes and goes must not shift the workspace to another place in the tree.
+ * Lays out the chrome around the workspace. Every region keeps its slot even when empty, so the
+ * workspace never moves in the tree and the terminals never remount.
  */
 export function AppShell({
   focusMode,
@@ -171,7 +160,7 @@ export function AppShell({
   const sidebarMountWidth = compact ? sidebarWidth : sidebarInitialWidth;
   const viewsOpen = compact ? compactPanelOpen : sidebarOpen;
   // The rail's edge hides it, or with the rail hidden shows it, in one jump once a drag passes the threshold; back over
-  // it before the release, the drag undoes that. A rail that ends hidden closes the views beside it (E27-05).
+  // it before the release, the drag undoes that. A rail that ends hidden closes the views beside it.
   const railEdge = useEdgeDrag({
     direction: sidebarOpen ? 'left' : 'right',
     onChange: (passed, direction) => onSidebarHiddenChange((direction === 'left') === passed),
@@ -310,7 +299,7 @@ export function AppShell({
               <div className="flex h-full min-h-0 flex-col">
                 {/* macOS draws its traffic lights over the window's top-left corner, the sidebar's: with horizontal
                     tabs they share the views' header row, with vertical tabs they get a row of their own. In
-                    compact mode they reach past the rail into the views' header row (E27-06). */}
+                    compact mode they reach past the rail into the views' header row. */}
                 {IS_MAC && !compact && titleBarPlacement === 'overlay' ? (
                   <div data-tauri-drag-region className="h-7 shrink-0" />
                 ) : null}
@@ -354,7 +343,7 @@ export function AppShell({
           </ResizablePanel>
         </ResizablePanelGroup>
         {/* The rail's edge, a line like a side panel's handle; with the rail hidden, an 8 px strip at the window's
-            left edge (E27-05). */}
+            left edge. */}
         {showRail ? (
           <div
             aria-hidden

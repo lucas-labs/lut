@@ -456,7 +456,7 @@ describe('the real session hook keeps every PTY open', () => {
     expect(pty.closed).toEqual([]);
   });
 
-  it('moving a pane to another tab opens and closes no PTY and keeps its output (E08-07)', async () => {
+  it('moving a pane to another tab opens and closes no PTY and keeps its output', async () => {
     const a = term();
     const b = term();
     const leaf = a.activeLeafId;
@@ -506,7 +506,7 @@ describe('the real session hook keeps every PTY open', () => {
     expect(pty.closed).toEqual([]);
   });
 
-  it('a hidden tab keeps receiving output and has all of it when shown again (E07-09)', async () => {
+  it('a hidden tab keeps receiving output and has all of it when shown again', async () => {
     const [a, b] = [term(), term()];
     await render(shell([a, b], a.id));
     await waitForOpens(2);
@@ -520,7 +520,7 @@ describe('the real session hook keeps every PTY open', () => {
     expect(pty.closed).toEqual([]);
   });
 
-  it('falls back to a working WebGL terminal when WebGPU is unavailable (E07-08)', async () => {
+  it('falls back to a working WebGL terminal when WebGPU is unavailable', async () => {
     Object.defineProperty(navigator, 'gpu', { configurable: true, value: {} });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
@@ -541,7 +541,7 @@ describe('the real session hook keeps every PTY open', () => {
   });
 });
 
-describe('each pane opens with its own profile (E14-14)', () => {
+describe('each pane opens with its own profile', () => {
   /** Waits until `count` opens were asked for, failed ones included. */
   async function waitForRequests(count: number) {
     for (let i = 0; i < 400 && pty.requested.length < count; i++) await tick();
@@ -592,7 +592,7 @@ describe('each pane opens with its own profile (E14-14)', () => {
   });
 });
 
-describe('the profile decides what a pane does when its process exits (E14-15)', () => {
+describe('the profile decides what a pane does when its process exits', () => {
   /** A button by its label; the exit bar's buttons also show their key. */
   const button = (name: string) =>
     [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith(name)) as HTMLButtonElement | undefined;
@@ -661,7 +661,7 @@ describe('the profile decides what a pane does when its process exits (E14-15)',
   });
 });
 
-describe('each pane looks as its profile says (E14-16)', () => {
+describe('each pane looks as its profile says', () => {
   it('waits for the saved preferences before starting the terminal', async () => {
     usePreferencesStore.setState({ settled: false });
     const tab = term();
@@ -717,7 +717,7 @@ describe('each pane looks as its profile says (E14-16)', () => {
     expect(pty.opened).toEqual([tab.activeLeafId]);
   });
 
-  it('pads the pane as its profile says, and not while a full-screen program runs (E14-21)', async () => {
+  it('pads the pane as its profile says, and not while a full-screen program runs', async () => {
     const padded = { top: 8, right: 12, bottom: 8, left: 12 };
     const none = { top: 0, right: 0, bottom: 0, left: 0 };
     appearances.set({ 'detected:pwsh': { padding: padded } });

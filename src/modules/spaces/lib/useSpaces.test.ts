@@ -27,7 +27,7 @@ beforeEach(() => {
   useSpaces.getState().hydrate([ephemeral, space('a'), space('b')], 'a');
 });
 
-describe('the ephemeral Space in the Spaces store (E16-15)', () => {
+describe('the ephemeral Space in the Spaces store', () => {
   it('is never saved as the active Space, nor its tabs deleted', () => {
     useSpaces.getState().setActive('eph');
     expect(store.saveActiveId).not.toHaveBeenCalled();
@@ -41,7 +41,7 @@ describe('the ephemeral Space in the Spaces store (E16-15)', () => {
   });
 });
 
-describe('saving the ephemeral Space (E16-16)', () => {
+describe('saving the ephemeral Space', () => {
   it('drops the mark and saves it in the list, keeping its settings', async () => {
     await useSpaces.getState().save('eph');
     const saved = useSpaces.getState().spaces[0];

@@ -165,7 +165,7 @@ describe('loadAll', () => {
   });
 });
 
-describe('the ephemeral Space (E16-15)', () => {
+describe('the ephemeral Space', () => {
   it('is left out of the saved Space list', async () => {
     const store = await loadStore();
     const ephemeral = { ...space, id: 'eph', name: 'Ephemeral', ephemeral: { name: 'Ephemeral' } };

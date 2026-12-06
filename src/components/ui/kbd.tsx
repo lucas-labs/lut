@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils"
 
-/** One key of a shortcut (E13-09 design): a 22 px bordered chip in the monospace font. */
+/** One key of a shortcut: a 22 px bordered chip in the monospace font. */
 function Kbd({ className, ...props }: React.ComponentProps<"kbd">) {
   return (
     <kbd

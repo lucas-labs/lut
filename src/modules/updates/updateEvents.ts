@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import { type UpdateStatus, useUpdateStore } from './updateStore';
 
 /**
- * The update state lives in the main window (E25-05); the settings window is another webview, so it asks for a check
- * and reads the status through these events (E25-06).
+ * The update state lives in the main window; the settings window is another webview, so it asks for a check
+ * and reads the status through these events.
  */
 const CHECK_EVENT = 'lut:updates-check';
 const STATUS_EVENT = 'lut:updates-status';

@@ -37,7 +37,7 @@ afterEach(() => {
   host.remove();
 });
 
-describe('CompactViewButtons (E27-04)', () => {
+describe('CompactViewButtons', () => {
   it('shows the open view pressed, and none while the views are closed', () => {
     render('source-control', 0);
     expect(button('Files')?.getAttribute('aria-pressed')).toBe('false');
@@ -66,7 +66,7 @@ describe('CompactViewButtons (E27-04)', () => {
     expect(button('Git')?.getAttribute('aria-label')).toBe('Git, 1 change');
   });
 
-  it('is one named Tab stop, on the open view, and the arrows move between the two (E27-13)', () => {
+  it('is one named Tab stop, on the open view, and the arrows move between the two', () => {
     render('source-control', 0);
     expect(host.querySelector('legend')?.textContent).toBe('Sidebar views');
     expect(button('Files')?.tabIndex).toBe(-1);

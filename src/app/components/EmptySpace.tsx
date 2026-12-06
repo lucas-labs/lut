@@ -40,10 +40,8 @@ type Props = {
 const FULL_PADDING_Y = 56 + 40;
 
 /**
- * What the workspace shows while the active Space has no tabs (E16-14 design): a pattern behind, the Space's root, and
- * what to open next: a terminal with the default profile, an agent, or another profile. When that does not fit the
- * workspace's height, a short version takes its place, centred: the title, the root, then a new tab and a new agent,
- * each with a menu for the others.
+ * Renders the workspace of a Space with no tabs: its root and buttons to open a terminal, an agent
+ * or another profile. Switches to a compact layout when the full one doesn't fit.
  */
 export function EmptySpace({
   spaceName = 'This Space',

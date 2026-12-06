@@ -203,11 +203,9 @@ export function isAppShortcutDisabled(
   return false;
 }
 
-/**
- * Registers the app's global shortcuts (E09-01). `useGlobalShortcuts` reads the latest handlers on every key, so
- * building them on each render is enough.
- */
+/** Registers the app's global shortcuts. */
 export function useAppShortcuts(args: AppShortcutArgs): void {
+  // No memo needed: `useGlobalShortcuts` reads the latest handlers on every key.
   useGlobalShortcuts(createAppShortcutHandlers(args), {
     isDisabled: (id, e) => isAppShortcutDisabled(id, e, args.activeTab),
   });

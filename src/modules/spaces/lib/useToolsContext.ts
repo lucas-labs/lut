@@ -46,17 +46,12 @@ export function contextLeaf(
   return null;
 }
 
-/**
- * The folder the tools (Files, Git, editor, LSP) look at (E16-13): a Space whose tools follow it uses its root; else
- * the context pane's folder (the focused one, or the Space's last focused one for a tab without a terminal), else the
- * root. Home when there is none.
- */
+/** Picks the folder the tools look at: the Space's root or the pane's folder, per `toolsFollow`; else home. */
 export function toolsFolder({
   space,
   leaf,
   home,
 }: {
-  /** The active tab's Space. */
   space: SpaceMeta | undefined;
   leaf: LeafNode | null;
   home: string | null;
@@ -67,7 +62,7 @@ export function toolsFolder({
 }
 
 /**
- * The tools' context (ADR-009), derived from the active tab every time: its Space decides whether the tools follow
+ * The tools' context, derived from the active tab every time: its Space decides whether the tools follow
  * the pane or the root, and the context pane sets where they run. Nothing carries over from another Space.
  */
 export function useToolsContext(activeTab: Tab | undefined, tabs: Tab[], home: string | null) {

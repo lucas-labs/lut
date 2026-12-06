@@ -6,10 +6,7 @@ import { useTabsColumn } from '@/modules/tabs';
 import { useCallback, useRef } from 'react';
 import { useFocusMode } from './useFocusMode';
 
-/**
- * The window's chrome around the workspace (E09-08): the sidebar and its views, the vertical tab column, the tab
- * orientation and focus mode, with the commands that show, hide and switch them.
- */
+/** Holds the sidebar, tab column, tab orientation and focus mode state, with commands to show, hide and switch them. */
 export function useSidePanels() {
   const explorerRef = useRef<FileExplorerHandle>(null);
   const sidebarMode = usePreferencesStore((s) => s.sidebarMode);
@@ -63,7 +60,7 @@ export function useSidePanels() {
     sidePanelsOpen: !sidebar.sidebarHidden || (withTabsColumn && !tabsColumn.tabsColumnCollapsed),
     toggleSidePanels,
     toggleTabOrientation,
-    /** The sidebar and the vertical tab column are one rail (E27-01). */
+    /** The sidebar and the vertical tab column are one rail. */
     compactSidebar: sidebarMode === 'compact',
     toggleCompactSidebar,
     toggleHiddenFiles,

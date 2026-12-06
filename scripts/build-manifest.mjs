@@ -1,4 +1,4 @@
-// The updater manifest of a release (E25-02, `.docs/development/releasing.md`): one `latest.json` written once, after
+// The updater manifest of a release (`.docs/development/releasing.md`): one `latest.json` written once, after
 // every target's job, from the updater bundles and their `.sig` files.
 //
 // CLI:  node scripts/build-manifest.mjs build <dir> <tag> <owner/repo>   writes <dir>/latest.json

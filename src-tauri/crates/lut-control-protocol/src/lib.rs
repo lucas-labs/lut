@@ -6,7 +6,7 @@ pub mod hook;
 /// The identifier of a released lut (`tauri.conf.json`).
 pub const PRODUCT_IDENTIFIER: &str = "dev.lucode.lut";
 
-/// The identifier of a development build, so it never shares data with an installed lut (E25-10).
+/// The identifier of a development build, so it never shares data with an installed lut.
 pub const DEV_IDENTIFIER: &str = "dev.lucode.lut.dev";
 
 /// The identifier for a build profile: a debug build (`pnpm tauri dev` builds the app and the CLI

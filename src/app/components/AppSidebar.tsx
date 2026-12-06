@@ -18,7 +18,7 @@ import { SpaceAgentStatus } from '../tabPresenters';
 const nav = () => useNavigationStore.getState();
 
 type Props = {
-  /** Compact mode (E27-04): the rail's buttons switch the views, so the view switcher is out. */
+  /** Compact mode: the rail's buttons switch the views, so the view switcher is out. */
   compact: boolean;
   tabs: Tab[];
   activeTab: Tab | undefined;
@@ -40,7 +40,6 @@ type Props = {
   archiveSpace: (id: string) => void;
 };
 
-/** The sidebar (E09-08): the spaces, explorer or Git view, and the rail that switches them. */
 export function AppSidebar({
   compact,
   tabs,

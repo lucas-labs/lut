@@ -13,10 +13,7 @@ type WorkspaceCoordinatorArgs = {
   activeCwd: string | null;
 };
 
-/**
- * The window's spaces (E09-04): resolves home and the launch directory, boots and persists the spaces, follows the
- * active space with the active tab, and the actions that change spaces or move tabs between them.
- */
+/** Boots and persists the spaces, keeps the active tab in the active space, and returns the space actions. */
 export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs) {
   const { home, launchCwd, launchCwdResolved } = useHostDirs();
 

@@ -114,7 +114,7 @@ describe('closing a terminal tab with a running process', () => {
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it("asks for a space's last tab too, and leaves the space empty on accept (E16-14)", async () => {
+  it("asks for a space's last tab too, and leaves the space empty on accept", async () => {
     await act(async () => guards().handleClose(1));
     expect(guards().pendingTerminalCloseTab).toBe(1);
     await act(async () => guards().confirmTerminalClose());
