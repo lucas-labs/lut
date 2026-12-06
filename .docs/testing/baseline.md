@@ -325,6 +325,9 @@ outside:
 - startup: from `Start-Process` to the main window being visible with a real client area, to a shell process existing
   in the app's process tree (polled, ±50 ms), and to the window content settling (no change larger than a cursor cell
   for 1 s);
+- restore: the same steps, starting into a saved Space whose active tab has three panes, each in its own folder,
+  next to an editor and a preview tab; it waits for the three shells, and records how many shells run once the
+  window settled (one per pane: nothing relaunched or duplicated);
 - input latency: `SendInput` of a character into the prompt, then screen captures of the prompt row until it changes.
   Each capture takes about 6 ms, so that is the resolution; values include the compositor, as a user sees it;
 - throughput: `cmd /c type` of a 50 MB text file in pwsh, timed by the shell itself, with the number of screen changes
@@ -341,6 +344,7 @@ Commands:
 pnpm tauri build --no-bundle
 pwsh scripts/baseline/measure.ps1 -Exe src-tauri/target/release/lut.exe -Out results.json
 pwsh scripts/baseline/measure.ps1 -Exe src-tauri/target/release/lut.exe -MemoryOnly -Out memory.json
+pwsh scripts/baseline/measure.ps1 -Exe src-tauri/target/release/lut.exe -RestoreOnly -Out restore.json
 ```
 
 Do not touch the keyboard or mouse while it runs: it types into the app and reads the screen.
