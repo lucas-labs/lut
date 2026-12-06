@@ -123,6 +123,44 @@ describe('archiving a Space', () => {
     ]);
   });
 
+  it('saves again when a tab moves into the Space during the save, and closes it saved', async () => {
+    store.saveState.mockImplementationOnce(async () => {
+      nav().newTabInSpace('b', 'C:/b3');
+    });
+    await expect(archiveSpace('b')).resolves.toBe(true);
+    expect(store.saveState).toHaveBeenCalledTimes(2);
+    expect((store.saveState.mock.lastCall?.[1] as { tabs: unknown[] }).tabs).toHaveLength(3);
+    expect(useSpaces.getState().archived.states.get('b')?.tabs).toHaveLength(3);
+    expect(nav().tabs.map((t) => t.spaceId)).toEqual(['a']);
+  });
+
+  it('keeps Spaces created and choices made while the list was written when it fails', async () => {
+    store.flushSpacesStore.mockImplementationOnce(async () => {
+      useSpaces.getState().create({ name: 'C', root: null });
+      useSpaces.getState().setActive('a');
+      throw new Error('disk full');
+    });
+    await expect(archiveSpace('b')).resolves.toBe(false);
+    expect(listed()).toEqual(['eph', 'a', 'b', 'sp-new']);
+    expect(archivedIds()).toEqual([]);
+    expect(useSpaces.getState().activeId).toBe('a');
+    expect(nav().tabs).toHaveLength(3);
+  });
+
+  it('refuses to unarchive the Space until its archive ends', async () => {
+    let release = () => {};
+    store.flushSpacesStore.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (release = resolve)),
+    );
+    const archiving = archiveSpace('b');
+    await vi.waitFor(() => expect(archivedIds()).toEqual(['b']));
+    await expect(unarchiveSpace('b')).resolves.toBe(false);
+    release();
+    await expect(archiving).resolves.toBe(true);
+    expect(archivedIds()).toEqual(['b']);
+    expect(nav().tabs.map((t) => t.spaceId)).toEqual(['a']);
+  });
+
   it('refuses when lut saves nothing this session, keeping the Space and its tabs', async () => {
     store.canSaveSpaces.mockReturnValueOnce(false);
     await expect(archiveSpace('b')).resolves.toBe(false);
