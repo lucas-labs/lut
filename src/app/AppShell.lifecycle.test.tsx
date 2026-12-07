@@ -3,7 +3,7 @@ import { SidebarViewHeader } from '@/modules/sidebar';
 import { act, createElement, createRef, type ReactNode, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { PanelImperativeHandle } from 'react-resizable-panels';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from './AppShell';
 
 /** Each panel's distinct `defaultSize` values, in the order the library's `Panel` received them. */
@@ -52,6 +52,8 @@ function shell(props: {
   sidebarOpen?: boolean;
   onSidebarHiddenChange?: (hidden: boolean) => void;
   onCompactPanelChange?: (open: boolean) => void;
+  railWidth?: number;
+  onRailWidthChange?: (width: number) => void;
   tabsColumn?: ReactNode;
   tabsColumnWidth?: number;
 }) {
@@ -60,6 +62,8 @@ function shell(props: {
     fullScreen: props.fullScreen ?? false,
     compact: props.compact ?? false,
     rail: createElement('nav', { 'data-chrome': 'rail' }),
+    railWidth: props.railWidth ?? 32,
+    onRailWidthChange: props.onRailWidthChange ?? (() => {}),
     sidebarWidth: 260,
     sidebarMinWidth: 200,
     compactPanelOpen: props.views ?? false,
@@ -189,62 +193,162 @@ it('swaps the side panels for the compact rail and back without remounting the w
   expect(unmounts).toEqual([]);
 });
 
-it('keeps the rail out of the panel group, at its fixed width, and hides it without unmounting it', () => {
-  render(shell({ compact: true, sidebar: createElement('aside') }));
+it('keeps the rail out of the panel group, at its width, and hides it without unmounting it', () => {
+  render(shell({ compact: true, sidebar: createElement('aside'), railWidth: 120 }));
   const railBox = () => host.querySelector<HTMLElement>('[data-chrome-rail]');
-  expect(railBox()?.style.width).toBe('32px');
+  // A narrow window draws it narrower, leaving the title bar its narrowest.
+  expect(railBox()?.style.width).toBe('120px');
+  expect(railBox()?.style.minWidth).toBe('32px');
+  expect(railBox()?.style.maxWidth).toBe('calc(100% - 360px)');
   expect(railBox()?.closest('[data-panel]')).toBeNull();
-  expect(host.querySelector('[data-rail-edge]')?.getAttribute('role')).toBeNull();
+  const edge = host.querySelector('[data-rail-edge]');
+  expect(edge?.getAttribute('role')).toBe('separator');
+  expect(edge?.getAttribute('aria-controls')).toBe(railBox()?.id);
+  expect(edge?.getAttribute('aria-valuenow')).toBe('120');
+  // Tab reaches it right after the rail's buttons, before the views and the workspace.
+  expect(edge?.getAttribute('tabindex')).toBe('0');
+  expect(railBox()?.nextElementSibling).toBe(edge);
   render(shell({ compact: true, sidebar: createElement('aside'), sidebarOpen: false }));
   expect(railBox()?.classList.contains('hidden')).toBe(true);
+  expect(edge?.getAttribute('aria-valuenow')).toBe('0');
   expect(host.querySelector('[data-chrome="rail"]')).not.toBeNull();
   expect(mounts).toEqual(['workspace']);
 });
 
-it('hides the rail from its edge, and shows it from the window edge, in one jump past 24 px', () => {
+describe('the rail edge', () => {
   const hidden = vi.fn();
   const viewsOpen = vi.fn();
+  const width = vi.fn();
+  let mainWidth = 1200;
+  const offsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+
+  beforeEach(() => {
+    hidden.mockReset();
+    viewsOpen.mockReset();
+    width.mockReset();
+    mainWidth = 1200;
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.tagName === 'MAIN' ? mainWidth : 0;
+      },
+    });
+  });
+
+  afterEach(() => {
+    if (offsetWidth) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', offsetWidth);
+  });
+
   const edge = () => host.querySelector('[data-rail-edge]') as HTMLElement;
+  const railWidth = () => host.querySelector<HTMLElement>('[data-chrome-rail]')?.style.width;
+  const edgeValue = () => edge().getAttribute('aria-valuenow');
   const pointer = (type: string, clientX: number) =>
     act(() => {
       edge().dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX, pointerId: 1 }));
     });
-  const shown = (sidebarOpen: boolean) =>
-    render(shell({ compact: true, sidebarOpen, onSidebarHiddenChange: hidden, onCompactPanelChange: viewsOpen }));
+  const key = (k: string) =>
+    act(() => {
+      edge().dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: k }));
+    });
+  const shown = (sidebarOpen: boolean, railWidth = 100) =>
+    render(
+      shell({
+        compact: true,
+        sidebarOpen,
+        railWidth,
+        onSidebarHiddenChange: hidden,
+        onCompactPanelChange: viewsOpen,
+        onRailWidthChange: width,
+      }),
+    );
 
-  shown(true);
-  pointer('pointerdown', 32);
-  pointer('pointermove', 9);
-  expect(hidden).not.toHaveBeenCalled();
-  pointer('pointermove', 7);
-  expect(hidden).toHaveBeenLastCalledWith(true);
-  // Back over the threshold before the release: the rail comes back, and the views beside it stay.
-  pointer('pointermove', 20);
-  expect(hidden).toHaveBeenLastCalledWith(false);
-  pointer('pointerup', 20);
-  expect(viewsOpen).not.toHaveBeenCalled();
-  // Released hidden, the rail closes the views.
-  pointer('pointerdown', 32);
-  pointer('pointermove', 0);
-  pointer('pointerup', 0);
-  expect(hidden).toHaveBeenLastCalledWith(true);
-  expect(viewsOpen).toHaveBeenCalledWith(false);
+  it('resizes the rail as it is dragged, up to the widest, and saves the width at the release', () => {
+    shown(true);
+    pointer('pointerdown', 100);
+    pointer('pointermove', 300);
+    expect(railWidth()).toBe('300px');
+    expect(edgeValue()).toBe('300');
+    expect(width).not.toHaveBeenCalled();
+    pointer('pointermove', 700);
+    expect(railWidth()).toBe('480px');
+    pointer('pointerup', 700);
+    expect(width).toHaveBeenCalledWith(480);
+    expect(hidden).not.toHaveBeenCalled();
+  });
 
-  shown(false);
-  pointer('pointerdown', 0);
-  pointer('pointermove', 25);
-  pointer('pointerup', 25);
-  expect(hidden).toHaveBeenLastCalledWith(false);
+  it('leaves the title bar its narrowest in a narrow window', () => {
+    mainWidth = 500;
+    shown(true);
+    pointer('pointerdown', 100);
+    pointer('pointermove', 300);
+    pointer('pointerup', 300);
+    expect(width).toHaveBeenCalledWith(140);
+  });
+
+  it('hides the rail 24 px past its narrowest, in one jump, and a drag back shows it before the release', () => {
+    shown(true);
+    pointer('pointerdown', 100);
+    pointer('pointermove', 9);
+    expect(railWidth()).toBe('32px');
+    expect(hidden).not.toHaveBeenCalled();
+    pointer('pointermove', 7);
+    expect(hidden).toHaveBeenLastCalledWith(true);
+    pointer('pointermove', 20);
+    expect(hidden).toHaveBeenLastCalledWith(false);
+    pointer('pointerup', 20);
+    expect(viewsOpen).not.toHaveBeenCalled();
+    expect(width).toHaveBeenCalledWith(32);
+  });
+
+  it('closes the views and keeps the width when the drag ends with the rail hidden', () => {
+    shown(true);
+    pointer('pointerdown', 100);
+    pointer('pointermove', 0);
+    pointer('pointerup', 0);
+    expect(hidden).toHaveBeenLastCalledWith(true);
+    expect(viewsOpen).toHaveBeenCalledWith(false);
+    expect(width).not.toHaveBeenCalled();
+  });
+
+  it('shows the hidden rail from the window edge past 24 px', () => {
+    shown(false);
+    pointer('pointerdown', 0);
+    pointer('pointermove', 24);
+    expect(hidden).not.toHaveBeenCalled();
+    pointer('pointermove', 25);
+    pointer('pointerup', 25);
+    expect(hidden).toHaveBeenLastCalledWith(false);
+    expect(width).not.toHaveBeenCalled();
+  });
+
+  it('takes the keys of a side panel handle', () => {
+    shown(true);
+    // 5 % of the window's width.
+    key('ArrowRight');
+    key('ArrowLeft');
+    key('Home');
+    key('End');
+    expect(width.mock.calls).toEqual([[160], [40], [32], [480]]);
+    key('Enter');
+    expect(hidden).toHaveBeenLastCalledWith(true);
+    expect(viewsOpen).toHaveBeenCalledWith(false);
+    width.mockReset();
+    shown(false);
+    key('ArrowRight');
+    expect(width).not.toHaveBeenCalled();
+    key('Enter');
+    expect(hidden).toHaveBeenLastCalledWith(false);
+  });
 });
 
 it('has the sidebar panel only while the views are open beside the rail', () => {
   const sidebar = createElement('aside', { 'data-chrome': 'sidebar' });
   render(shell({ compact: true, sidebar }));
   expect(host.querySelector('[data-chrome="sidebar"]')).toBeNull();
-  expect(host.querySelectorAll('[role="separator"]')).toHaveLength(0);
+  expect(host.querySelectorAll('[data-slot="resizable-handle"]')).toHaveLength(0);
   render(shell({ compact: true, sidebar, views: true }));
   expect(host.querySelector('[data-chrome="sidebar"]')).not.toBeNull();
-  expect(host.querySelectorAll('[role="separator"]')).toHaveLength(1);
+  expect(host.querySelectorAll('[data-slot="resizable-handle"]')).toHaveLength(1);
   // They open at the sidebar's stored width.
   expect(panelSizes.get('sidebar')).toEqual(['260px']);
   // The rail leads them.

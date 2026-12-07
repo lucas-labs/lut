@@ -17,20 +17,47 @@ vi.mock('@/modules/platform', async () => ({
 let host: HTMLDivElement;
 let root: Root;
 
+/** What each group was last asked to draw: by name or not, and how the views lay out. */
+const asked = { spaces: null as boolean | null, tabs: null as boolean | null, views: null as string | null };
+
 function renderRail(withTabs: boolean) {
   act(() =>
     root.render(
       createElement(CompactRail, {
-        spaces: createElement('div', { 'data-testid': 'spaces' }),
-        tabs: withTabs ? createElement('div', { 'data-testid': 'tabs' }) : null,
-        views: createElement('div', { 'data-testid': 'views' }),
+        spaces: (names) => {
+          asked.spaces = names;
+          return createElement('div', { 'data-testid': 'spaces' });
+        },
+        tabs: withTabs
+          ? (names) => {
+              asked.tabs = names;
+              return createElement('div', { 'data-testid': 'tabs' });
+            }
+          : null,
+        views: (layout) => {
+          asked.views = layout;
+          return createElement('div', { 'data-testid': 'views' });
+        },
       }),
     ),
   );
 }
 
+/** The rail's width, as its ResizeObserver reports it. */
+let reportWidth: (width: number) => void = () => {};
+
 beforeEach(() => {
   os.mac = false;
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly report: (entries: { contentRect: { width: number } }[]) => void) {}
+      observe() {
+        reportWidth = (width) => act(() => this.report([{ contentRect: { width } }]));
+      }
+      disconnect() {}
+    },
+  );
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -39,6 +66,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.unstubAllGlobals();
 });
 
 const slot = (name: string) => host.querySelector(`[data-slot="${name}"]`);
@@ -74,6 +102,29 @@ describe('CompactRail', () => {
     expect(slot('rail-separator')).toBeNull();
   });
 
+  it("shows the Spaces and tabs as the sidebar's, without the logo, then lines up the views, as it widens", () => {
+    renderRail(true);
+    expect(asked).toEqual({ spaces: false, tabs: false, views: 'stacked' });
+    expect(slot('rail-logo')).not.toBeNull();
+    expect(slot('rail-groups')?.classList.contains('items-center')).toBe(true);
+    reportWidth(89);
+    expect(asked.spaces).toBe(false);
+    reportWidth(90);
+    expect(asked).toEqual({ spaces: true, tabs: true, views: 'stacked' });
+    // The groups stretch, the logo gives way to the Spaces' header, the separator spans the rail.
+    expect(slot('rail-logo')).toBeNull();
+    expect(slot('rail-groups')?.classList.contains('items-stretch')).toBe(true);
+    expect(slot('rail-separator')?.classList.contains('w-4')).toBe(false);
+    reportWidth(120);
+    expect(asked.views).toBe('icons');
+    expect(slot('rail-views')?.classList.contains('self-stretch')).toBe(true);
+    reportWidth(260);
+    expect(asked.views).toBe('labels');
+    reportWidth(40);
+    expect(asked).toEqual({ spaces: false, tabs: false, views: 'stacked' });
+    expect(slot('rail-logo')).not.toBeNull();
+  });
+
   it('gives the traffic lights no row elsewhere', () => {
     renderRail(false);
     expect(slot('rail-traffic-lights')).toBeNull();
@@ -97,7 +148,7 @@ describe('CompactRail', () => {
       root.render(
         createElement(DragRegionProvider, {
           value: 'false',
-          children: createElement(CompactRail, { spaces: null, tabs: null, views: null }),
+          children: createElement(CompactRail, { spaces: () => null, tabs: null, views: () => null }),
         }),
       ),
     );

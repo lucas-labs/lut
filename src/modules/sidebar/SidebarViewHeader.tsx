@@ -2,20 +2,28 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { createContext, type ReactNode, useContext } from 'react';
+import { RAIL_MIN_WIDTH } from './sidebarWidth';
 
 /** Where macOS's traffic lights sit in the sidebar's header row: its corner, past the rail, or not there (null). */
 export type SidebarTrafficLights = 'corner' | 'rail' | null;
 
-type HeaderRow = { lights: SidebarTrafficLights; drag: boolean };
+type HeaderRow = {
+  lights: SidebarTrafficLights;
+  drag: boolean;
+  railWidth?: number;
+};
 
 const HeaderRowContext = createContext<HeaderRow>({ lights: null, drag: false });
 
 /** Configures the view headers inside it: `drag` drags the window; `lights` leaves room for the traffic lights. */
-export function SidebarHeaderRow({ lights, drag, children }: HeaderRow & { children: ReactNode }) {
-  return <HeaderRowContext value={{ lights, drag }}>{children}</HeaderRowContext>;
+export function SidebarHeaderRow({ lights, drag, railWidth, children }: HeaderRow & { children: ReactNode }) {
+  return <HeaderRowContext value={{ lights, drag, railWidth }}>{children}</HeaderRowContext>;
 }
 
-const HEADER_INSET = { corner: 'h-7 pl-20', rail: 'h-7 pl-12' } as const;
+const HEADER_INSET = { corner: 'h-7 pl-20', rail: 'h-7' } as const;
+/** How far in px from the window's edge macOS's traffic lights reach, and the title's inset without them. */
+const LIGHTS_REACH = 80;
+const TITLE_INSET = 18;
 
 /** Renders a sidebar view's title and actions; `titleHint` shows on hovering the title. */
 export function SidebarViewHeader({
@@ -27,7 +35,7 @@ export function SidebarViewHeader({
   titleHint?: string;
   children?: ReactNode;
 }) {
-  const { lights, drag } = useContext(HeaderRowContext);
+  const { lights, drag, railWidth = RAIL_MIN_WIDTH } = useContext(HeaderRowContext);
   return (
     <TooltipProvider delayDuration={800} skipDelayDuration={300}>
       <div
@@ -37,6 +45,8 @@ export function SidebarViewHeader({
           'flex shrink-0 items-center gap-2 overflow-hidden pr-1.5',
           lights ? HEADER_INSET[lights] : 'h-[30px] pl-[18px]',
         )}
+        // Past the rail, the title starts where the lights end, or as usual once the rail is wider than they reach.
+        style={lights === 'rail' ? { paddingLeft: Math.max(TITLE_INSET, LIGHTS_REACH - railWidth) } : undefined}
       >
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={titleHint}>
           {title}

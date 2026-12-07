@@ -3,14 +3,14 @@ import { cn } from '@/lib/utils';
 import { TITLE_BAR_MIN_WIDTH, type TitleBarPlacement } from '@/modules/header';
 import { IS_MAC } from '@/modules/platform';
 import {
-  COMPACT_RAIL_WIDTH,
+  RAIL_MIN_WIDTH,
   SIDEBAR_MAX_WIDTH,
   SidebarHeaderRow,
   type SidebarTrafficLights,
-  useEdgeDrag,
+  useRailEdge,
 } from '@/modules/sidebar';
 import { TABS_COLUMN_MAX_WIDTH, TABS_COLUMN_MIN_WIDTH } from '@/modules/tabs';
-import { type ComponentProps, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import type { GroupImperativeHandle, Layout, PanelImperativeHandle } from 'react-resizable-panels';
 import {
   foldSideLayoutChange,
@@ -50,6 +50,9 @@ function SidePanel({ defaultSize, ...props }: ComponentProps<typeof ResizablePan
 
 const SIDE_PANELS = ['sidebar', 'tabs-column'] as const;
 
+/** The room in px a widened rail always leaves the rest of the window: the title bar's narrowest. */
+const RAIL_LEAVES = TITLE_BAR_MIN_WIDTH;
+
 /**
  * Sets a layout the app makes itself, flagged so the group's report of it is not taken for one to correct. Outside the
  * component: the React Compiler does not compile a `try` without a `catch`.
@@ -85,6 +88,10 @@ type Props = {
   /** Shows `rail` instead of the sidebar and the tab column; the views open beside it. */
   compact: boolean;
   rail: ReactNode;
+  /** The rail's saved width in px; a narrow window draws it narrower. */
+  railWidth: number;
+  /** The rail's edge setting a width, by a drag or a key. */
+  onRailWidthChange: (width: number) => void;
   /** In compact mode, whether the sidebar's views are open beside the rail. */
   compactPanelOpen: boolean;
   /** In compact mode, the views closing from their edge; in full mode that is `onSidebarHiddenChange`. */
@@ -128,6 +135,8 @@ export function AppShell({
   fullScreen,
   compact,
   rail,
+  railWidth,
+  onRailWidthChange,
   compactPanelOpen,
   onCompactPanelChange,
   titleBar,
@@ -159,15 +168,23 @@ export function AppShell({
   const showSidebar = !focusMode && (!compact || compactPanelOpen);
   const sidebarMountWidth = compact ? sidebarWidth : sidebarInitialWidth;
   const viewsOpen = compact ? compactPanelOpen : sidebarOpen;
-  // The rail's edge hides it, or with the rail hidden shows it, in one jump once a drag passes the threshold; back over
-  // it before the release, the drag undoes that. A rail that ends hidden closes the views beside it.
-  const railEdge = useEdgeDrag({
-    direction: sidebarOpen ? 'left' : 'right',
-    onChange: (passed, direction) => onSidebarHiddenChange((direction === 'left') === passed),
-    onEnd: (passed, direction) => {
-      if ((direction === 'left') === passed) onCompactPanelChange(false);
-    },
+  // The rail's edge resizes it, and hides or shows it (`useRailEdge`); a rail that ends hidden closes the views beside
+  // it. Arrow keys step 5 % of the window's width, as a side panel's handle does.
+  const main = useRef<HTMLElement | null>(null);
+  const railId = useId();
+  const railEdge = useRailEdge({
+    shown: sidebarOpen,
+    width: railWidth,
+    room: () => (main.current?.offsetWidth ?? 0) - RAIL_LEAVES,
+    step: () => (main.current?.offsetWidth ?? 0) * 0.05,
+    onHiddenChange: onSidebarHiddenChange,
+    onHidden: () => onCompactPanelChange(false),
+    onWidthChange: onRailWidthChange,
   });
+  // A narrow window draws the rail narrower than its width, down to its narrowest; its edge follows.
+  const railRoom = `calc(100% - ${RAIL_LEAVES}px)`;
+  const railBox = { width: railEdge.width, minWidth: RAIL_MIN_WIDTH, maxWidth: railRoom };
+  const railEdgeAt = `max(${RAIL_MIN_WIDTH}px, min(${railEdge.width}px, ${railRoom}))`;
   const sizes = useRef<Record<string, number>>({
     sidebar: sidebarMountWidth,
     'tabs-column': tabsColumnInitialWidth,
@@ -237,17 +254,44 @@ export function AppShell({
   };
   return (
     <div className="relative flex h-screen flex-col overflow-hidden bg-frame text-foreground">
-      <main className="zoom-content relative flex min-h-0 flex-1">
-        {/* The rail is no resizable panel: its width never changes, it only hides and shows. It keeps its slot when
+      <main ref={main} className="zoom-content relative flex min-h-0 flex-1">
+        {/* The rail is no resizable panel: its edge resizes, hides and shows it on its own. It keeps its slot when
             absent, so the panel group never moves in the tree. */}
         {showRail ? (
           <div
+            id={railId}
             data-chrome-rail
             className={cn('h-full min-h-0 shrink-0', !sidebarOpen && 'hidden')}
-            style={{ width: COMPACT_RAIL_WIDTH }}
+            style={railBox}
           >
             {rail}
           </div>
+        ) : null}
+        {/* The rail's edge, a line like a side panel's handle; with the rail hidden, an 8 px strip at the window's
+            left edge. It follows the rail in the tree, so Tab reaches it right after the rail's buttons, before the
+            views and the workspace (a terminal keeps Tab). */}
+        {showRail ? (
+          // A focusable separator is a control, as the side panels' handles are: <hr> takes no focus.
+          // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Compact sidebar width"
+            aria-controls={railId}
+            aria-valuemin={0}
+            aria-valuemax={SIDEBAR_MAX_WIDTH}
+            aria-valuenow={sidebarOpen ? railEdge.width : 0}
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+            tabIndex={0}
+            data-rail-edge
+            {...railEdge.handlers}
+            className={cn(
+              'absolute inset-y-0 z-20 w-px cursor-col-resize select-none outline-none after:absolute after:inset-y-0 hover:bg-ring/40 focus-visible:ring-1 focus-visible:ring-ring',
+              handleClass(sidebarOpen),
+              sidebarOpen ? 'after:left-1/2 after:w-3 after:-translate-x-1/2' : 'after:left-0 after:w-2',
+            )}
+            style={{ left: sidebarOpen ? railEdgeAt : 0 }}
+          />
         ) : null}
         <ResizablePanelGroup
           orientation="horizontal"
@@ -307,6 +351,7 @@ export function AppShell({
                   {/* Beside the inline title bar, the views' headers drag the window as the bar does. */}
                   <SidebarHeaderRow
                     lights={sidebarTrafficLights(compact, titleBarPlacement)}
+                    railWidth={railEdge.width}
                     drag={titleBarPlacement === 'inline' && !fullScreen}
                   >
                     {sidebar}
@@ -342,21 +387,6 @@ export function AppShell({
             </div>
           </ResizablePanel>
         </ResizablePanelGroup>
-        {/* The rail's edge, a line like a side panel's handle; with the rail hidden, an 8 px strip at the window's
-            left edge. */}
-        {showRail ? (
-          <div
-            aria-hidden
-            data-rail-edge
-            {...railEdge}
-            className={cn(
-              'absolute inset-y-0 z-20 w-px cursor-col-resize select-none after:absolute after:inset-y-0 hover:bg-ring/40',
-              handleClass(sidebarOpen),
-              sidebarOpen ? 'after:left-1/2 after:w-3 after:-translate-x-1/2' : 'after:left-0 after:w-2',
-            )}
-            style={{ left: sidebarOpen ? COMPACT_RAIL_WIDTH : 0 }}
-          />
-        ) : null}
       </main>
 
       {titleBarPlacement === 'overlay' ? titleBar : null}

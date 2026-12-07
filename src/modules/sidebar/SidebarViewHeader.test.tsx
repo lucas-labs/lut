@@ -9,10 +9,10 @@ import { SidebarHeaderRow, type SidebarTrafficLights, SidebarViewHeader } from '
 let host: HTMLDivElement;
 let root: Root;
 
-function header(lights: SidebarTrafficLights, drag = lights !== null) {
+function header(lights: SidebarTrafficLights, drag = lights !== null, railWidth?: number) {
   act(() =>
     root.render(
-      <SidebarHeaderRow lights={lights} drag={drag}>
+      <SidebarHeaderRow lights={lights} drag={drag} railWidth={railWidth}>
         <SidebarViewHeader title="Spaces" />
       </SidebarHeaderRow>,
     ),
@@ -52,7 +52,12 @@ describe('SidebarViewHeader', () => {
     expect(row.getAttribute('data-tauri-drag-region')).toBe('deep');
     // Beside the 32 px rail: the rest of the 80 px.
     row = header('rail');
-    expect(row.className).toContain('pl-12');
+    expect(row.style.paddingLeft).toBe('48px');
     expect(row.getAttribute('data-tauri-drag-region')).toBe('deep');
+    // Beside a rail widened past them: the usual inset.
+    row = header('rail', true, 70);
+    expect(row.style.paddingLeft).toBe('18px');
+    row = header('rail', true, 200);
+    expect(row.style.paddingLeft).toBe('18px');
   });
 });

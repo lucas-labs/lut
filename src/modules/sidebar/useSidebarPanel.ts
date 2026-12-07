@@ -1,12 +1,18 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import type { PanelImperativeHandle } from 'react-resizable-panels';
-import { SIDEBAR_FLOOR_WIDTH, SIDEBAR_MAX_WIDTH, sidebarMinWidth } from './sidebarWidth';
+import {
+  RAIL_MIN_WIDTH,
+  SIDEBAR_FLOOR_WIDTH,
+  SIDEBAR_MAX_WIDTH,
+  sidebarMinWidth,
+} from './sidebarWidth';
 import type { SidebarViewId } from './types';
 
 const SIDEBAR_DEFAULT_WIDTH = 260;
 const SIDEBAR_WIDTH_STORAGE_KEY = 'lut.sidebar.width';
 const SIDEBAR_VIEW_STORAGE_KEY = 'lut.sidebar.view';
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'lut.sidebar.collapsed';
+const RAIL_WIDTH_STORAGE_KEY = 'lut.rail.width';
 
 export function shouldPersistSidebarWidth(width: number, isUserInteraction: boolean): boolean {
   return isUserInteraction && width > 0;
@@ -23,6 +29,20 @@ function readSidebarWidth(): number {
     return Number.isFinite(parsed) ? clampSidebarWidth(parsed) : SIDEBAR_DEFAULT_WIDTH;
   } catch {
     return SIDEBAR_DEFAULT_WIDTH;
+  }
+}
+
+function clampRailWidth(width: number): number {
+  return Math.min(SIDEBAR_MAX_WIDTH, Math.max(RAIL_MIN_WIDTH, Math.round(width)));
+}
+
+function readRailWidth(): number {
+  try {
+    const stored = window.localStorage.getItem(RAIL_WIDTH_STORAGE_KEY);
+    const parsed = stored ? Number.parseInt(stored, 10) : NaN;
+    return Number.isFinite(parsed) ? clampRailWidth(parsed) : RAIL_MIN_WIDTH;
+  } catch {
+    return RAIL_MIN_WIDTH;
   }
 }
 
@@ -90,6 +110,8 @@ export function useSidebarPanel(explorerRef: RefObject<FocusableExplorer | null>
   const [sidebarHidden, setSidebarHidden] = useState(initialSidebarHidden);
   // The views beside the rail in compact mode; each time compact mode starts, they start closed.
   const [compactPanelOpen, setCompactPanelOpen] = useState(false);
+  const [railWidth, setRailWidth] = useState(readRailWidth);
+  const railWidthWriteTimerRef = useRef(0);
   const [panelMode, setPanelMode] = useState(compact);
   if (panelMode !== compact) {
     setPanelMode(compact);
@@ -229,11 +251,23 @@ export function useSidebarPanel(explorerRef: RefObject<FocusableExplorer | null>
     }, 200);
   }, []);
 
+  /** Sets the compact rail's width, kept between its narrowest and the sidebar's widest, and saves it. */
+  const persistRailWidth = useCallback((next: number) => {
+    const width = clampRailWidth(next);
+    setRailWidth(width);
+    window.clearTimeout(railWidthWriteTimerRef.current);
+    railWidthWriteTimerRef.current = window.setTimeout(() => {
+      railWidthWriteTimerRef.current = 0;
+      storeSidebarItem(RAIL_WIDTH_STORAGE_KEY, String(width));
+    }, 200);
+  }, []);
+
   useEffect(() => {
     return () => {
       if (sidebarWidthWriteTimerRef.current) {
         window.clearTimeout(sidebarWidthWriteTimerRef.current);
       }
+      window.clearTimeout(railWidthWriteTimerRef.current);
     };
   }, []);
 
@@ -289,6 +323,9 @@ export function useSidebarPanel(explorerRef: RefObject<FocusableExplorer | null>
     sidebarCollapsed,
     /** In compact mode, whether the views are open beside the rail (and the rail shown). */
     compactPanelOpen: compactViewsShown,
+    /** The compact rail's width in px, shown or hidden. */
+    railWidth,
+    persistRailWidth,
     initialSidebarHidden,
     persistSidebarView,
     persistSidebarHidden,

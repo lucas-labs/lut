@@ -50,6 +50,8 @@ type Props = {
   onReorderSpaces: (orderedIds: string[]) => void;
   /** Shows each Space as a button with its initial, without its tabs. */
   compact?: boolean;
+  /** Draws the compact Spaces as the sidebar's rows, without their tabs. */
+  named?: boolean;
   /** The full sidebar narrowed to about the rail's width: the Spaces show as the compact sidebar's buttons. */
   narrow?: boolean;
   /** Draws a compact button's agent state: a dot on the button and a line in its tooltip. */
@@ -112,11 +114,14 @@ export function SpacesView({
   onReorderTab,
   onReorderSpaces,
   compact: onRail = false,
+  named = false,
   narrow = false,
   Status,
 }: Props) {
-  // A narrowed sidebar draws the Spaces as the rail does.
-  const compact = onRail || narrow;
+  // A narrowed sidebar draws the Spaces as the rail does; a widened rail as the sidebar does.
+  const compact = (onRail && !named) || narrow;
+  // The rail lists the active Space's tabs on its own: its Spaces never expand.
+  const expandable = !onRail;
   const allowsShellTitle = useShellTitlePolicy();
   const spaces = useSpaces((s) => s.spaces);
   const activeId = useSpaces((s) => s.activeId);
@@ -269,6 +274,7 @@ export function SpacesView({
       key={sp.id}
       space={sp}
       compact={compact}
+      expandable={expandable}
       Status={Status}
       tabs={tabsBySpace.get(sp.id) ?? []}
       isActive={sp.id === activeId}
@@ -400,6 +406,8 @@ type SpaceRowProps = {
   space: SpaceMeta;
   /** The compact sidebar's button (SpacesView's `compact`). */
   compact: boolean;
+  /** Whether the row can list its tabs below it; not on the rail. */
+  expandable: boolean;
   Status: Props['Status'];
   tabs: Tab[];
   isActive: boolean;
@@ -433,6 +441,7 @@ type SpaceRowProps = {
 function SpaceRow({
   space,
   compact,
+  expandable,
   Status,
   tabs,
   isActive,
@@ -556,7 +565,7 @@ function SpaceRow({
         }}
       >
         {/* The compact sidebar lists no space's tabs. */}
-        {!compact && (
+        {!compact && expandable && (
           <>
             <ContextMenuItem onSelect={onToggle}>
               <ChevronIcon rotate={expanded ? 270 : 90} size="sm" />
@@ -657,7 +666,7 @@ function SpaceRow({
       {reorderEdge && <DropLine edge={reorderEdge} />}
       {menu}
 
-      {expanded && (
+      {expanded && expandable && (
         <div className="flex flex-col gap-px py-0.5 pl-4 pr-0.5">
           {tabs.map((t) => (
             <TabRow

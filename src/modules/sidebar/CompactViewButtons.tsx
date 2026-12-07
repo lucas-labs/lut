@@ -1,8 +1,11 @@
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useRovingFocus } from '@/lib/useRovingFocus';
+import { cn } from '@/lib/utils';
 import { FolderIcon, GitBranchIcon } from '@lut/lut-icons';
 import { RailDot } from './RailDot';
+import { ChangesCount } from './SidebarRail';
+import type { RailFit } from './sidebarWidth';
 import type { SidebarViewId } from './types';
 
 type Props = {
@@ -10,57 +13,73 @@ type Props = {
   activeView: SidebarViewId | null;
   onSelectView: (view: SidebarViewId) => void;
   changedCount: number;
+  /** How the rail's width lets them lay out (`railFit`); stacked by default. */
+  layout?: RailFit['views'];
 };
 
 /** "3 changes", "1 change". */
 const changes = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'}`;
 
-/**
- * The compact sidebar's Files and Git buttons, `SidebarRail` for the rail: each opens its view in the
- * sidebar's panel beside the rail, or closes it when it is the open one. Git carries a dot while there are changes.
- */
-export function CompactViewButtons({ activeView, onSelectView, changedCount }: Props) {
+/** Renders the rail's Files and Git buttons, which open or close their view; stacked, or in a row on a wide rail. */
+export function CompactViewButtons({ activeView, onSelectView, changedCount, layout = 'stacked' }: Props) {
+  const stacked = layout === 'stacked';
   const items = [
-    { id: 'explorer', label: 'Files', tip: 'Files', icon: FolderIcon, dot: false },
+    { id: 'explorer', name: 'Files', label: 'Files', tip: 'Files', icon: FolderIcon, count: 0 },
     {
       id: 'source-control',
+      name: 'Git',
       label: changedCount > 0 ? `Git, ${changes(changedCount)}` : 'Git',
       tip: changedCount > 0 ? `Git · ${changes(changedCount)}` : 'Git',
       icon: GitBranchIcon,
-      dot: changedCount > 0,
+      count: changedCount,
     },
   ] as const;
   // One Tab stop, the arrow keys move between the two.
   const roving = useRovingFocus(
     items.map((item) => item.id),
     activeView,
-    'vertical',
+    stacked ? 'vertical' : 'horizontal',
   );
 
   return (
-    <fieldset {...roving.group} className="m-0 flex min-w-0 shrink-0 flex-col items-center gap-1 border-0 p-0">
+    <fieldset
+      {...roving.group}
+      className={cn(
+        'm-0 flex min-w-0 shrink-0 border-0 p-0',
+        stacked ? 'flex-col items-center gap-1' : 'w-full gap-0.5',
+      )}
+    >
       <legend className="sr-only">Sidebar views</legend>
-      {items.map((item) => (
-        <Tooltip key={item.id}>
-          <TooltipTrigger asChild>
-            <Button
-              variant="rail"
-              size="icon-sm"
-              aria-label={item.label}
-              aria-pressed={activeView === item.id}
-              {...roving.item(item.id)}
-              onClick={() => onSelectView(item.id)}
-              className="relative"
-            >
-              <item.icon size="sm" />
-              {item.dot ? <RailDot data-slot="changes-dot" className="bg-warning" /> : null}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="right" sideOffset={6}>
-            {item.tip}
-          </TooltipContent>
-        </Tooltip>
-      ))}
+      {items.map((item) => {
+        const button = (
+          <Button
+            key={item.id}
+            variant="rail"
+            size={stacked ? 'icon-sm' : 'sm'}
+            aria-label={item.label}
+            aria-pressed={activeView === item.id}
+            {...roving.item(item.id)}
+            onClick={() => onSelectView(item.id)}
+            className={cn('relative', !stacked && 'min-w-0 flex-1 shrink')}
+          >
+            <item.icon size="sm" />
+            {layout === 'labels' ? <span>{item.name}</span> : null}
+            {item.count > 0 && stacked ? <RailDot data-slot="changes-dot" className="bg-warning" /> : null}
+            {item.count > 0 && !stacked ? <ChangesCount count={item.count} active={activeView === item.id} /> : null}
+          </Button>
+        );
+        // With their labels they name themselves, as the sidebar's switcher does.
+        return layout === 'labels' ? (
+          button
+        ) : (
+          <Tooltip key={item.id}>
+            <TooltipTrigger asChild>{button}</TooltipTrigger>
+            <TooltipContent side={stacked ? 'right' : 'top'} sideOffset={6}>
+              {item.tip}
+            </TooltipContent>
+          </Tooltip>
+        );
+      })}
     </fieldset>
   );
 }

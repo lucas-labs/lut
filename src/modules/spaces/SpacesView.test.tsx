@@ -80,11 +80,11 @@ function tabsInB(): Tab[] {
   return useNavigationStore.getState().tabs.map((t) => ({ ...t, spaceId: 'b' }));
 }
 
-async function render(tabs: Tab[] = tabsInB(), compact = false, Status?: SpacesViewProps['Status']) {
+async function render(tabs: Tab[] = tabsInB(), compact = false, Status?: SpacesViewProps['Status'], named = false) {
   await act(async () =>
     root.render(
       <TooltipProvider>
-        <SpacesView tabs={tabs} compact={compact} Status={Status} {...props} />
+        <SpacesView tabs={tabs} compact={compact} named={named} Status={Status} {...props} />
       </TooltipProvider>,
     ),
   );
@@ -316,6 +316,25 @@ describe('SpacesView on the compact sidebar', () => {
       row('b')?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1 }));
     });
     expect(useSpaces.getState().activeId).toBe('b');
+  });
+
+  it("shows the Spaces as the sidebar's rows on a widened rail, without their tabs", async () => {
+    await render(tabsInB(), true, undefined, true);
+    // The sidebar's header, with its +.
+    expect(host.textContent).toContain('Spaces');
+    await act(async () => host.querySelector<HTMLElement>('button[aria-label="New space"]')?.click());
+    expect(props.onNewSpace).toHaveBeenCalledOnce();
+    expect(host.querySelector('button[aria-label="Open space"]')).toBeNull();
+    // Its rows: the names, the active one marked, and the ephemeral Space's mark.
+    const ids = ['a', 'b', EPHEMERAL_SPACE_ID];
+    expect(ids.map((id) => row(id)?.querySelector('.truncate')?.textContent)).toEqual(['Alpha', 'Beta', 'Ephemeral']);
+    expect(row('a')?.getAttribute('aria-current')).toBe('true');
+    expect(row(EPHEMERAL_SPACE_ID)?.textContent).toContain("This Space isn't saved");
+    // The rail lists the active Space's tabs below: no Space expands.
+    await openMenu('b');
+    expect(menuItem('Expand')).toBeUndefined();
+    expect(menuItem('Rename space')).toBeDefined();
+    expect(tabRows()).toHaveLength(0);
   });
 
   it("puts each Space's state, over its own tabs, on its button as a dot and in its tooltip as words", async () => {
