@@ -80,11 +80,11 @@ function tabsInB(): Tab[] {
   return useNavigationStore.getState().tabs.map((t) => ({ ...t, spaceId: 'b' }));
 }
 
-async function render(tabs: Tab[] = tabsInB(), compact = false, Status?: SpacesViewProps['Status']) {
+async function render(tabs: Tab[] = tabsInB(), compact = false, Status?: SpacesViewProps['Status'], named = false) {
   await act(async () =>
     root.render(
       <TooltipProvider>
-        <SpacesView tabs={tabs} compact={compact} Status={Status} {...props} />
+        <SpacesView tabs={tabs} compact={compact} named={named} Status={Status} {...props} />
       </TooltipProvider>,
     ),
   );
@@ -318,6 +318,25 @@ describe('SpacesView on the compact sidebar', () => {
     expect(useSpaces.getState().activeId).toBe('b');
   });
 
+  it("shows the Spaces as the sidebar's rows on a widened rail, without their tabs", async () => {
+    await render(tabsInB(), true, undefined, true);
+    // The sidebar's header, with its +.
+    expect(host.textContent).toContain('Spaces');
+    await act(async () => host.querySelector<HTMLElement>('button[aria-label="New space"]')?.click());
+    expect(props.onNewSpace).toHaveBeenCalledOnce();
+    expect(host.querySelector('button[aria-label="Open space"]')).toBeNull();
+    // Its rows: the names, the active one marked, and the ephemeral Space's mark.
+    const ids = ['a', 'b', EPHEMERAL_SPACE_ID];
+    expect(ids.map((id) => row(id)?.querySelector('.truncate')?.textContent)).toEqual(['Alpha', 'Beta', 'Ephemeral']);
+    expect(row('a')?.getAttribute('aria-current')).toBe('true');
+    expect(row(EPHEMERAL_SPACE_ID)?.textContent).toContain("This Space isn't saved");
+    // The rail lists the active Space's tabs below: no Space expands.
+    await openMenu('b');
+    expect(menuItem('Expand')).toBeUndefined();
+    expect(menuItem('Rename space')).toBeDefined();
+    expect(tabRows()).toHaveLength(0);
+  });
+
   it("puts each Space's state, over its own tabs, on its button as a dot and in its tooltip as words", async () => {
     const Status: SpacesViewProps['Status'] = ({ tabs, as }) => (
       <span data-look={as} data-tabs={tabs.map((t) => t.id).join(',')} />
@@ -333,6 +352,14 @@ describe('SpacesView on the compact sidebar', () => {
     const label = document.querySelector('[data-slot="tooltip-content"] [data-look]');
     expect(label?.getAttribute('data-look')).toBe('label');
     expect(label?.getAttribute('data-tabs')).toBe(tabs.map((t) => t.id).join(','));
+  });
+
+  it("puts each Space's state on its row as a dot on a widened rail, and not in the Spaces view", async () => {
+    const Status: SpacesViewProps['Status'] = ({ as }) => <span data-look={as} />;
+    await render(tabsInB(), true, Status, true);
+    expect(row('b')?.querySelector('[data-look]')?.getAttribute('data-look')).toBe('dot');
+    await render(tabsInB(), false, Status);
+    expect(row('b')?.querySelector('[data-look]')).toBeNull();
   });
 
   it('opens a Space from its +', async () => {
@@ -453,6 +480,32 @@ describe('SpacesView on the compact sidebar with many spaces', () => {
     expect(list?.contains(host.querySelector('[aria-label="Open space"]'))).toBe(false);
     await act(async () => useSpaces.getState().setActive('s14'));
     expect(scrolled[scrolled.length - 1]).toBe(row('s14'));
+    scrollIntoView.mockRestore();
+  });
+
+  it('keeps the active one in view on a widened rail too', async () => {
+    useSpaces.getState().hydrate(
+      Array.from({ length: 15 }, (_, i) => ({
+        id: `s${i}`,
+        name: `Space ${i}`,
+        root: null,
+        toolsFollow: 'pane' as const,
+        createdAt: 0,
+        updatedAt: 0,
+      })),
+      's14',
+    );
+    const scrolled: Element[] = [];
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
+    await render(tabsInB(), true);
+    scrolled.length = 0;
+    // Widening the rail swaps the buttons for the rows: the active row is brought into view.
+    await render(tabsInB(), true, undefined, true);
+    expect(scrolled[scrolled.length - 1]).toBe(row('s14'));
+    await act(async () => useSpaces.getState().setActive('s0'));
+    expect(scrolled[scrolled.length - 1]).toBe(row('s0'));
     scrollIntoView.mockRestore();
   });
 });

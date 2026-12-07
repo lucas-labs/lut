@@ -68,16 +68,7 @@ export function SidebarRail({ layout = 'labels', activeView, onSelectView, chang
             <span className={cn(layout !== 'labels' && 'sr-only')}>{item.label}</span>
             {/* Stacked, there is no room for the count: a dot, as on the compact rail, and the count in the tooltip. */}
             {badge > 0 && layout === 'stacked' ? <RailDot className="bg-warning" /> : null}
-            {badge > 0 && layout !== 'stacked' ? (
-              <span
-                className={cn(
-                  'rounded-full px-[5px] text-[10px] leading-[15px] tabular-nums text-muted-foreground',
-                  isActive ? 'bg-popover' : 'bg-accent',
-                )}
-              >
-                {badge > 99 ? '99+' : badge}
-              </span>
-            ) : null}
+            {badge > 0 && layout !== 'stacked' ? <ChangesCount count={badge} active={isActive} /> : null}
           </button>
         );
         return layout === 'labels' ? (
@@ -92,5 +83,19 @@ export function SidebarRail({ layout = 'labels', activeView, onSelectView, chang
         );
       })}
     </div>
+  );
+}
+
+/** Renders a view button's count of changes, as a pill; "99+" past 99. */
+export function ChangesCount({ count, active }: { count: number; active: boolean }) {
+  return (
+    <span
+      className={cn(
+        'rounded-full px-[5px] text-[10px] leading-[15px] tabular-nums text-muted-foreground',
+        active ? 'bg-popover' : 'bg-accent',
+      )}
+    >
+      {count > 99 ? '99+' : count}
+    </span>
   );
 }

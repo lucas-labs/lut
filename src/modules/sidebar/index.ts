@@ -1,4 +1,4 @@
-export { COMPACT_RAIL_WIDTH, CompactRail } from './CompactRail';
+export { CompactRail } from './CompactRail';
 export { CompactViewButtons } from './CompactViewButtons';
 export { RailDot } from './RailDot';
 export { SidebarRail } from './SidebarRail';
@@ -8,7 +8,7 @@ export {
   type SidebarTrafficLights,
   SidebarViewHeader,
 } from './SidebarViewHeader';
-export { SIDEBAR_MAX_WIDTH, sidebarFit, sidebarMinWidth } from './sidebarWidth';
+export { RAIL_MIN_WIDTH, SIDEBAR_MAX_WIDTH, sidebarFit, sidebarMinWidth } from './sidebarWidth';
 export type { SidebarViewId } from './types';
-export { useEdgeDrag } from './useEdgeDrag';
+export { useRailEdge } from './useRailEdge';
 export { useSidebarPanel } from './useSidebarPanel';

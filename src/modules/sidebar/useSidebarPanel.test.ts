@@ -60,6 +60,40 @@ describe('useSidebarPanel in compact mode', () => {
     host.remove();
   });
 
+  it('starts the rail at its narrowest, and saves a width kept to the sidebar widest', () => {
+    vi.useFakeTimers();
+    try {
+      expect(controls.railWidth).toBe(32);
+      run(() => controls.persistRailWidth(140));
+      expect(controls.railWidth).toBe(140);
+      run(() => controls.persistRailWidth(900));
+      expect(controls.railWidth).toBe(480);
+      // Written once the width settles.
+      expect(window.localStorage.getItem('lut.rail.width')).toBeNull();
+      run(() => vi.advanceTimersByTime(200));
+      expect(window.localStorage.getItem('lut.rail.width')).toBe('480');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('restores the saved rail width, kept between the narrowest and the widest', () => {
+    act(() => root.unmount());
+    for (const [stored, width] of [
+      ['150', 150],
+      ['10', 32],
+      ['2000', 480],
+      ['junk', 32],
+    ] as const) {
+      window.localStorage.setItem('lut.rail.width', stored);
+      root = createRoot(host);
+      render();
+      expect(controls.railWidth).toBe(width);
+      act(() => root.unmount());
+    }
+    root = createRoot(host);
+  });
+
   it('hides and shows the rail, not the views, from the sidebar command, and stores it', () => {
     run(() => controls.toggleSidebar());
     expect(controls.sidebarHidden).toBe(true);

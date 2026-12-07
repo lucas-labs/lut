@@ -172,12 +172,15 @@ export default function App() {
             compact={compactSidebar}
             compactPanelOpen={panels.compactPanelOpen}
             onCompactPanelChange={panels.setCompactPanelOpen}
+            railWidth={panels.railWidth}
+            onRailWidthChange={panels.persistRailWidth}
             rail={
               // The rail draws the full sidebar's Spaces view and the tab column in their compact form.
               <CompactRail
-                spaces={
+                spaces={(names) => (
                   <SpacesView
                     compact
+                    named={names}
                     Status={SpaceAgentStatus}
                     tabs={tabs}
                     onNewSpace={() => void workspace.newSpace()}
@@ -190,25 +193,30 @@ export default function App() {
                     onReorderTab={workspace.reorderTab}
                     onReorderSpaces={workspace.reorderSpaces}
                   />
-                }
+                )}
                 tabs={
-                  verticalTabs ? (
-                    <TabNavigator
-                      orientation="compact"
-                      items={navigatorItems}
-                      actions={commands.tabActions}
-                      newTabMenu={newTabMenu}
-                    />
-                  ) : null
+                  verticalTabs
+                    ? (names) => (
+                        // Widened, the tabs show as the tab column does, under a heading of their own.
+                        <TabNavigator
+                          orientation={names ? 'vertical' : 'compact'}
+                          heading={names ? 'Tabs' : undefined}
+                          items={navigatorItems}
+                          actions={commands.tabActions}
+                          newTabMenu={newTabMenu}
+                        />
+                      )
+                    : null
                 }
-                views={
+                views={(layout) => (
                   // Files and Git open the sidebar's own views, beside the rail.
                   <CompactViewButtons
+                    layout={layout}
                     activeView={sidebarCollapsed ? null : panels.sidebarView}
                     onSelectView={panels.cycleSidebarView}
                     changedCount={git.sourceControl.changedCount}
                   />
-                }
+                )}
               />
             }
             titleBar={

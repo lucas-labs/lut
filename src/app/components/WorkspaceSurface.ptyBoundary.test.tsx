@@ -343,6 +343,8 @@ function shell(
       rail: null,
       sidebarWidth: 260,
       sidebarMinWidth: 200,
+      railWidth: 32,
+      onRailWidthChange: () => {},
       compactPanelOpen: false,
       onCompactPanelChange: () => {},
       titleBar: createElement('header', null, vertical ? null : strip),
