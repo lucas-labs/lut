@@ -287,7 +287,7 @@ export class WebGpuTerminalSurface implements TerminalSurface, WebGpuRuntimeSurf
     });
     this.unsubscribeDamage = options.model.subscribeDamage(() => {
       if (!this.visible || this.documentSuspended || !this.host) return;
-      this.cursorVisible = true;
+      this.restartCursorBlink();
       this.textBlinkVisible = true;
       this.links.invalidate();
       this.search.invalidate();
@@ -1374,6 +1374,13 @@ export class WebGpuTerminalSurface implements TerminalSurface, WebGpuRuntimeSurf
     this.uploadCount += 1;
     this.uploadedBytes += SCREEN_UNIFORM_BYTES;
     return true;
+  }
+
+  /** Shows the cursor and starts its blink over, so a pane receiving output keeps a steady cursor. */
+  private restartCursorBlink(): void {
+    this.cursorVisible = true;
+    this.clearCursorTimer();
+    this.armCursorBlink();
   }
 
   private armCursorBlink(): void {

@@ -3,6 +3,7 @@ import v8 from 'node:v8';
 import vm from 'node:vm';
 import { LutGhostty } from '@lut/ghostty-core/adapted';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { CURSOR_REDRAW_HOLD_MS } from './core/CursorRedrawHold';
 import { PackedCellView } from './core/packedCells';
 import { linkUriAt } from './core/ViewportLinkResolver';
 import { GhosttyCoreRuntime } from './GhosttyCoreRuntime';
@@ -430,6 +431,64 @@ describe('GhosttyCoreRuntime', () => {
       expect(damage).toHaveBeenCalledTimes(1);
       expect(model.presentationSuppressed()).toBe(false);
       expect(model.consumeDamage().kind).not.toBe('none');
+    } finally {
+      model.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it("presents PSReadLine's key echo in the write that brings it, never the hidden step before", async () => {
+    const runtime = new GhosttyCoreRuntime(() => LutGhostty.loadBytes(wasmBytes.slice(0)));
+    const model = await runtime.createModel({ leafId: 23, cols: 80, rows: 24 });
+    const encode = (value: string) => new TextEncoder().encode(value);
+    model.write(encode('\r\n$ ab'));
+    model.consumeDamage();
+    const damage = vi.fn();
+    model.subscribeDamage(damage);
+    vi.useFakeTimers();
+
+    try {
+      // The two pieces ConPTY delivers for one key: hide and move to the start of the input, then
+      // the redrawn input with the cursor shown after it.
+      model.write(encode('\x1b[?25l\x1b[2;3H'));
+      expect(damage).not.toHaveBeenCalled();
+      expect(model.deferPresentation()).toBe(true);
+
+      model.write(encode('\x1b[0m\x1b[93mabc\x1b[39;49m\x1b[0m\x1b[2;6H\x1b[?25h'));
+      expect(model.presentationSuppressed()).toBe(false);
+      expect(damage).toHaveBeenCalledTimes(1);
+      expect(model.consumeDamage().kind).not.toBe('none');
+      expect(model.readText(24)).toContain('$ abc');
+      expect(model.cursor()).toMatchObject({ x: 5, y: 1, visible: true });
+    } finally {
+      model.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('draws a program that keeps the cursor hidden after one bounded hold', async () => {
+    const runtime = new GhosttyCoreRuntime(() => LutGhostty.loadBytes(wasmBytes.slice(0)));
+    const model = await runtime.createModel({ leafId: 29, cols: 80, rows: 24 });
+    const encode = (value: string) => new TextEncoder().encode(value);
+    model.write(encode('> '));
+    model.consumeDamage();
+    const damage = vi.fn();
+    model.subscribeDamage(damage);
+    vi.useFakeTimers();
+
+    try {
+      model.write(encode('\x1b[?25l\r\n[==   ]'));
+      expect(model.deferPresentation()).toBe(true);
+      await vi.advanceTimersByTimeAsync(CURSOR_REDRAW_HOLD_MS);
+      expect(damage).toHaveBeenCalledTimes(1);
+      expect(model.presentationSuppressed()).toBe(false);
+      model.consumeDamage();
+
+      damage.mockClear();
+      model.write(encode('\r[===  ]'));
+      expect(model.presentationSuppressed()).toBe(false);
+      expect(damage).toHaveBeenCalledTimes(1);
+      expect(model.cursor().visible).toBe(false);
     } finally {
       model.dispose();
       vi.useRealTimers();

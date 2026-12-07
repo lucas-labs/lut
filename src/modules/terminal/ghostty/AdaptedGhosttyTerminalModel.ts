@@ -21,6 +21,7 @@ import type {
 } from '@lut/ghostty-core/protocol';
 import { CellFlags } from '@lut/ghostty-core/protocol';
 import { CursorHideGrace } from './core/CursorHideGrace';
+import { CursorRedrawHold } from './core/CursorRedrawHold';
 import { CELL_STRIDE, type Rgb, type TerminalCellReader } from './core/packedCells';
 import { PromptPresentationGate } from './core/PromptPresentationGate';
 import { ResizePromptHold } from './core/ResizePromptHold';
@@ -46,6 +47,7 @@ import type {
 
 const MAX_DIMENSION = 4_096;
 const MAX_CELLS = 1_048_576;
+const CURSOR_VISIBLE_MODE = 25;
 const NO_DAMAGE: TerminalDamage = { kind: 'none' };
 const FULL_DAMAGE: TerminalDamage = { kind: 'full' };
 const NO_GLYPHS: readonly GhosttyGpuGlyph[] = Object.freeze([]);
@@ -120,6 +122,7 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
   private readonly resizePromptHold: ResizePromptHold;
   private readonly synchronizedOutputPresentation: SynchronizedOutputPresentationGate;
   private readonly cursorHideGrace: CursorHideGrace;
+  private readonly cursorRedrawHold: CursorRedrawHold;
   private colsValue: number;
   private rowsValue: number;
   private scrollbackLines: number;
@@ -156,6 +159,7 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
       this.pendingDamage = FULL_DAMAGE;
       this.notifyDamage();
     });
+    this.cursorRedrawHold = new CursorRedrawHold(() => this.notifyDamage());
     try {
       this.applyConfig(options.config);
     } catch (error) {
@@ -216,7 +220,8 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     return (
       this.promptPresentation.suppressed ||
       this.resizePromptHold.suppressed ||
-      this.synchronizedOutputPresentation.suppressed
+      this.synchronizedOutputPresentation.suppressed ||
+      this.cursorRedrawHold.suppressed
     );
   }
 
@@ -284,6 +289,11 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     this.blockMatch = null;
     this.feed(bytes);
     this.synchronizedOutputPresentation.observe(this.modesValue.synchronizedOutput);
+    this.cursorRedrawHold.observe({
+      line: this.terminal.bufferCursorLine(),
+      column: this.terminal.bufferCursorColumn(),
+      visible: this.terminal.mode(CURSOR_VISIBLE_MODE),
+    });
     this.requestPresentation();
   }
 
@@ -780,6 +790,7 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     this.resizePromptHold.dispose();
     this.synchronizedOutputPresentation.dispose();
     this.cursorHideGrace.dispose();
+    this.cursorRedrawHold.dispose();
     const callback = this.onDispose;
     this.onDispose = null;
     try {
@@ -958,6 +969,7 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
       this.promptPresentation.suppressed ||
       this.resizePromptHold.suppressed ||
       this.synchronizedOutputPresentation.suppressed ||
+      this.cursorRedrawHold.suppressed ||
       this.damageNotificationPending ||
       this.damageListeners.size === 0
     ) {
