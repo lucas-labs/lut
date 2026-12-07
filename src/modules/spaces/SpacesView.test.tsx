@@ -354,6 +354,14 @@ describe('SpacesView on the compact sidebar', () => {
     expect(label?.getAttribute('data-tabs')).toBe(tabs.map((t) => t.id).join(','));
   });
 
+  it("puts each Space's state on its row as a dot on a widened rail, and not in the Spaces view", async () => {
+    const Status: SpacesViewProps['Status'] = ({ as }) => <span data-look={as} />;
+    await render(tabsInB(), true, Status, true);
+    expect(row('b')?.querySelector('[data-look]')?.getAttribute('data-look')).toBe('dot');
+    await render(tabsInB(), false, Status);
+    expect(row('b')?.querySelector('[data-look]')).toBeNull();
+  });
+
   it('opens a Space from its +', async () => {
     await render(tabsInB(), true);
     await act(async () => host.querySelector<HTMLElement>('button[aria-label="Open space"]')?.click());
@@ -472,6 +480,32 @@ describe('SpacesView on the compact sidebar with many spaces', () => {
     expect(list?.contains(host.querySelector('[aria-label="Open space"]'))).toBe(false);
     await act(async () => useSpaces.getState().setActive('s14'));
     expect(scrolled[scrolled.length - 1]).toBe(row('s14'));
+    scrollIntoView.mockRestore();
+  });
+
+  it('keeps the active one in view on a widened rail too', async () => {
+    useSpaces.getState().hydrate(
+      Array.from({ length: 15 }, (_, i) => ({
+        id: `s${i}`,
+        name: `Space ${i}`,
+        root: null,
+        toolsFollow: 'pane' as const,
+        createdAt: 0,
+        updatedAt: 0,
+      })),
+      's14',
+    );
+    const scrolled: Element[] = [];
+    const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
+    await render(tabsInB(), true);
+    scrolled.length = 0;
+    // Widening the rail swaps the buttons for the rows: the active row is brought into view.
+    await render(tabsInB(), true, undefined, true);
+    expect(scrolled[scrolled.length - 1]).toBe(row('s14'));
+    await act(async () => useSpaces.getState().setActive('s0'));
+    expect(scrolled[scrolled.length - 1]).toBe(row('s0'));
     scrollIntoView.mockRestore();
   });
 });

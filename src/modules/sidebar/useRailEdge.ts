@@ -23,6 +23,8 @@ type Options = {
 
 type Drag = {
   x: number;
+  /** The app's zoom when the drag started: it scales the rail, not the pointer's moves. */
+  zoom: number;
   /** The rail's width when the drag started. */
   from: number;
   /** Whether the drag started on the shown rail's edge, not on the hidden rail's strip. */
@@ -31,6 +33,11 @@ type Drag = {
   /** The width the drag has reached; null until it moves. */
   to: number | null;
 };
+
+/** Reads the app's zoom, which scales the rail and its edge but not the pointer's position. */
+function appZoom(el: HTMLElement): number {
+  return Number.parseFloat(getComputedStyle(el).getPropertyValue('--app-zoom')) || 1;
+}
 
 /**
  * Resizes the compact rail from its edge, by drag or keys; past its narrowest by 24 px it hides it. Returns the width
@@ -70,12 +77,20 @@ export function useRailEdge({
         if (e.button !== 0) return;
         e.preventDefault();
         e.currentTarget.setPointerCapture?.(e.pointerId);
-        drag.current = { x: e.clientX, from: width, resizing: shown, hidden: !shown, to: null };
+        // It starts from the width on screen, which a narrow window can keep under the saved one.
+        drag.current = {
+          x: e.clientX,
+          zoom: appZoom(e.currentTarget),
+          from: fit(width),
+          resizing: shown,
+          hidden: !shown,
+          to: null,
+        };
       },
       onPointerMove: (e: PointerEvent<HTMLElement>) => {
         const d = drag.current;
         if (!d) return;
-        const dx = e.clientX - d.x;
+        const dx = (e.clientX - d.x) / d.zoom;
         if (!d.resizing) {
           cross(d, dx <= EDGE_DRAG_THRESHOLD);
           return;
@@ -98,16 +113,17 @@ export function useRailEdge({
           return;
         }
         if (!shown) return;
+        const from = fit(width);
         const to = {
-          ArrowLeft: width - step(),
-          ArrowRight: width + step(),
+          ArrowLeft: from - step(),
+          ArrowRight: from + step(),
           Home: 0,
           End: SIDEBAR_MAX_WIDTH,
         }[e.key];
         if (to === undefined) return;
         e.preventDefault();
         const next = fit(to);
-        if (next !== width) onWidthChange(next);
+        if (next !== from) onWidthChange(next);
       },
     },
   };

@@ -104,4 +104,19 @@ describe('CompactViewButtons', () => {
     });
     expect(document.activeElement).toBe(button('Git'));
   });
+
+  it('keeps the focused button, and its focus, when the rail crosses to the labels and back', async () => {
+    render('explorer', 0, 'icons');
+    const git = button('Git');
+    act(() => git?.focus());
+    render('explorer', 0, 'labels');
+    expect(button('Git')).toBe(git);
+    expect(document.activeElement).toBe(git);
+    // With their labels they name themselves: no tooltip.
+    await act(async () => git?.dispatchEvent(new FocusEvent('focus')));
+    expect(tooltip()).toBeUndefined();
+    render('explorer', 0, 'stacked');
+    expect(button('Git')).toBe(git);
+    expect(document.activeElement).toBe(git);
+  });
 });

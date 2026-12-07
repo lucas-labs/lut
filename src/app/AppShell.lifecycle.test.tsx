@@ -285,6 +285,35 @@ describe('the rail edge', () => {
     expect(width).toHaveBeenCalledWith(140);
   });
 
+  it('starts from the width on screen when a narrow window keeps it under the saved one', () => {
+    mainWidth = 500;
+    shown(true, 300);
+    pointer('pointerdown', 140);
+    pointer('pointermove', 130);
+    pointer('pointerup', 130);
+    expect(width).toHaveBeenLastCalledWith(130);
+    key('ArrowLeft');
+    expect(width).toHaveBeenLastCalledWith(115);
+    pointer('pointerdown', 140);
+    pointer('pointermove', 0);
+    pointer('pointerup', 0);
+    expect(hidden).toHaveBeenLastCalledWith(true);
+  });
+
+  it('follows the pointer with the app zoomed', () => {
+    shown(true);
+    // The app sets it on the root; the edge inherits it.
+    edge().style.setProperty('--app-zoom', '2');
+    pointer('pointerdown', 200);
+    pointer('pointermove', 400);
+    expect(railWidth()).toBe('200px');
+    // 24 px of the rail past its narrowest are 48 of the pointer.
+    pointer('pointermove', 200 - 2 * (100 - 32) - 46);
+    expect(hidden).not.toHaveBeenCalled();
+    pointer('pointermove', 200 - 2 * (100 - 32) - 50);
+    expect(hidden).toHaveBeenLastCalledWith(true);
+  });
+
   it('hides the rail 24 px past its narrowest, in one jump, and a drag back shows it before the release', () => {
     shown(true);
     pointer('pointerdown', 100);

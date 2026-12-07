@@ -144,7 +144,7 @@ export function SpacesView({
     'vertical',
   );
   // The rail's spaces scroll on their own: the active one is kept in view, also when a narrowing sidebar
-  // switches to this list.
+  // switches to this list or the rail widens to name them.
   const railRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     railRef.current
@@ -275,6 +275,7 @@ export function SpacesView({
       space={sp}
       compact={compact}
       expandable={expandable}
+      statusDot={onRail}
       Status={Status}
       tabs={tabsBySpace.get(sp.id) ?? []}
       isActive={sp.id === activeId}
@@ -385,6 +386,7 @@ export function SpacesView({
       >
         <legend className="sr-only">Spaces</legend>
         <div
+          ref={onRail ? railRef : undefined}
           data-tauri-drag-region={dragRegion}
           className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-1 pb-2"
         >
@@ -408,6 +410,8 @@ type SpaceRowProps = {
   compact: boolean;
   /** Whether the row can list its tabs below it; not on the rail. */
   expandable: boolean;
+  /** Whether a named row shows its agent's state as a dot, as the compact one does; on the rail. */
+  statusDot: boolean;
   Status: Props['Status'];
   tabs: Tab[];
   isActive: boolean;
@@ -442,6 +446,7 @@ function SpaceRow({
   space,
   compact,
   expandable,
+  statusDot,
   Status,
   tabs,
   isActive,
@@ -533,7 +538,10 @@ function SpaceRow({
       ) : editing ? (
         <InlineRename initial={space.name} onCommit={onCommitRename} onCancel={onCancelRename} className="ml-0.5" />
       ) : (
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{space.name}</span>
+        <>
+          <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{space.name}</span>
+          {statusDot && Status && <Status tabs={tabs} as="dot" />}
+        </>
       )}
       {!compact && !editing && ephemeral && (
         <span title={EPHEMERAL_SPACE_HINT} className="flex shrink-0">

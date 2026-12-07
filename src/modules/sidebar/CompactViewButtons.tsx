@@ -50,36 +50,33 @@ export function CompactViewButtons({ activeView, onSelectView, changedCount, lay
       )}
     >
       <legend className="sr-only">Sidebar views</legend>
-      {items.map((item) => {
-        const button = (
-          <Button
-            key={item.id}
-            variant="rail"
-            size={stacked ? 'icon-sm' : 'sm'}
-            aria-label={item.label}
-            aria-pressed={activeView === item.id}
-            {...roving.item(item.id)}
-            onClick={() => onSelectView(item.id)}
-            className={cn('relative', !stacked && 'min-w-0 flex-1 shrink')}
-          >
-            <item.icon size="sm" />
-            {layout === 'labels' ? <span>{item.name}</span> : null}
-            {item.count > 0 && stacked ? <RailDot data-slot="changes-dot" className="bg-warning" /> : null}
-            {item.count > 0 && !stacked ? <ChangesCount count={item.count} active={activeView === item.id} /> : null}
-          </Button>
-        );
-        // With their labels they name themselves, as the sidebar's switcher does.
-        return layout === 'labels' ? (
-          button
-        ) : (
-          <Tooltip key={item.id}>
-            <TooltipTrigger asChild>{button}</TooltipTrigger>
+      {/* Every layout keeps the same elements, so a focused button keeps its focus when the rail crosses one. */}
+      {items.map((item) => (
+        <Tooltip key={item.id}>
+          <TooltipTrigger asChild>
+            <Button
+              variant="rail"
+              size={stacked ? 'icon-sm' : 'sm'}
+              aria-label={item.label}
+              aria-pressed={activeView === item.id}
+              {...roving.item(item.id)}
+              onClick={() => onSelectView(item.id)}
+              className={cn('relative', !stacked && 'min-w-0 flex-1 shrink')}
+            >
+              <item.icon size="sm" />
+              {layout === 'labels' ? <span>{item.name}</span> : null}
+              {item.count > 0 && stacked ? <RailDot data-slot="changes-dot" className="bg-warning" /> : null}
+              {item.count > 0 && !stacked ? <ChangesCount count={item.count} active={activeView === item.id} /> : null}
+            </Button>
+          </TooltipTrigger>
+          {/* With their labels they name themselves, as the sidebar's switcher does. */}
+          {layout === 'labels' ? null : (
             <TooltipContent side={stacked ? 'right' : 'top'} sideOffset={6}>
               {item.tip}
             </TooltipContent>
-          </Tooltip>
-        );
-      })}
+          )}
+        </Tooltip>
+      ))}
     </fieldset>
   );
 }
