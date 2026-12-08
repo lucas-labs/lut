@@ -11,6 +11,7 @@ const fake = vi.hoisted(() => ({
   busy: true,
   dispose: vi.fn(),
   archive: vi.fn(),
+  archiveGroup: vi.fn(),
   onCheck: null as (() => void) | null,
 }));
 
@@ -51,6 +52,7 @@ function Harness() {
     disposeTabs: (anchorId, plan) => store().closeTabs(anchorId, plan),
     disposeDeletedTabs: () => {},
     archiveSpace: fake.archive,
+    archiveGroup: fake.archiveGroup,
   });
   useLayoutEffect(() => {
     probe.current = result;
@@ -64,6 +66,7 @@ beforeEach(async () => {
   stop = startSessionReconciler();
   fake.dispose.mockClear();
   fake.archive.mockClear();
+  fake.archiveGroup.mockClear();
   fake.busy = true;
   fake.onCheck = null;
   host = document.createElement('div');
@@ -129,6 +132,7 @@ describe('archiving a Space', () => {
     name: id.toUpperCase(),
     root: null,
     toolsFollow: 'pane' as const,
+    groupId: 'default',
     createdAt: 1,
     updatedAt: 1,
   });
@@ -144,7 +148,7 @@ describe('archiving a Space', () => {
     expect(fake.archive).not.toHaveBeenCalled();
 
     await act(async () => guards().confirmCloseMany());
-    expect(fake.archive).toHaveBeenCalledWith('b');
+    expect(fake.archive).toHaveBeenCalledWith('b', [], expect.any(Function));
     expect(guards().pendingCloseMany).toBeNull();
   });
 
@@ -158,7 +162,31 @@ describe('archiving a Space', () => {
     fake.busy = false;
     await act(async () => guards().handleArchiveSpace('b'));
     expect(guards().pendingCloseMany).toBeNull();
-    expect(fake.archive).toHaveBeenCalledWith('b');
+    expect(fake.archive).toHaveBeenCalledWith('b', [], expect.any(Function));
+  });
+
+  it('archives with a check that refuses a program started after the accept', async () => {
+    await act(async () => guards().handleArchiveSpace('b'));
+    await act(async () => guards().confirmCloseMany());
+    const check = fake.archive.mock.calls[0][2] as (tabIds: number[]) => Promise<boolean>;
+    const accepted = store()
+      .tabs.filter((t) => t.spaceId === 'b')
+      .map((t) => t.id);
+    await expect(check(accepted)).resolves.toBe(true);
+    const started = store().newTabInSpace('b');
+    await expect(check([...accepted, started])).resolves.toBe(false);
+  });
+
+  it('archives an idle Space with a check that refuses a program started meanwhile', async () => {
+    fake.busy = false;
+    await act(async () => guards().handleArchiveSpace('b'));
+    const check = fake.archive.mock.calls[0][2] as (tabIds: number[]) => Promise<boolean>;
+    const ids = store()
+      .tabs.filter((t) => t.spaceId === 'b')
+      .map((t) => t.id);
+    await expect(check(ids)).resolves.toBe(true);
+    fake.busy = true;
+    await expect(check(ids)).resolves.toBe(false);
   });
 
   it('checks a tab moved into the Space during the check, and asks when it runs a process', async () => {
@@ -172,10 +200,80 @@ describe('archiving a Space', () => {
     expect(fake.archive).not.toHaveBeenCalled();
   });
 
+  it('checks again and asks when an editor changed while the archive was written', async () => {
+    fake.busy = false;
+    fake.archive.mockImplementationOnce(async () => {
+      fake.busy = true;
+      return 'unconfirmed';
+    });
+    await act(async () => guards().handleArchiveSpace('b'));
+    expect(fake.archive).toHaveBeenCalledOnce();
+    expect(guards().pendingCloseMany).toMatchObject({ kind: 'archive', spaceId: 'b' });
+  });
+
   it('does not ask for the last Space, which cannot be archived', async () => {
     useSpaces.getState().hydrate([space('b')], 'b');
     await act(async () => guards().handleArchiveSpace('b'));
     expect(guards().pendingCloseMany).toBeNull();
     expect(fake.archive).not.toHaveBeenCalled();
+  });
+});
+
+describe('archiving a Space group', () => {
+  const space = (id: string, groupId: string) => ({
+    id,
+    name: id.toUpperCase(),
+    root: null,
+    toolsFollow: 'pane' as const,
+    groupId,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const groups = [
+    { id: 'default', name: 'Default' },
+    { id: 'work', name: 'Work' },
+  ];
+
+  beforeEach(() => {
+    useSpaces
+      .getState()
+      .hydrate([space('a', 'default'), space('w1', 'work'), space('w2', 'work')], 'a', {}, undefined, groups);
+    store().newTabInSpace('w2');
+  });
+
+  it("asks first when its Spaces' tabs run a process, and archives on accept", async () => {
+    await act(async () => guards().handleArchiveGroup('work'));
+    expect(guards().pendingCloseMany).toMatchObject({ kind: 'archiveGroup', groupId: 'work', groupName: 'Work' });
+    expect(fake.archiveGroup).not.toHaveBeenCalled();
+
+    await act(async () => guards().confirmCloseMany());
+    expect(fake.archiveGroup).toHaveBeenCalledWith('work', [], expect.any(Function));
+    expect(guards().pendingCloseMany).toBeNull();
+  });
+
+  it('archives an idle group straight away', async () => {
+    fake.busy = false;
+    await act(async () => guards().handleArchiveGroup('work'));
+    expect(guards().pendingCloseMany).toBeNull();
+    expect(fake.archiveGroup).toHaveBeenCalledWith('work', [], expect.any(Function));
+  });
+
+  it('does not ask for the last live group, which cannot be archived', async () => {
+    useSpaces.getState().hydrate([space('w1', 'work')], 'w1', {}, undefined, [groups[1]]);
+    await act(async () => guards().handleArchiveGroup('work'));
+    expect(guards().pendingCloseMany).toBeNull();
+    expect(fake.archiveGroup).not.toHaveBeenCalled();
+  });
+
+  it('checks a tab opened in the group while the confirmation is checked, and asks again when it runs a process', async () => {
+    await act(async () => guards().handleArchiveGroup('work'));
+    const opened = { id: 0 };
+    fake.onCheck = () => {
+      opened.id = store().newTabInSpace('w1');
+    };
+    await act(async () => guards().confirmCloseMany());
+    expect(fake.archiveGroup).not.toHaveBeenCalled();
+    expect(guards().pendingCloseMany).toMatchObject({ kind: 'archiveGroup', groupId: 'work' });
+    expect((guards().pendingCloseMany as { closeIds: number[] }).closeIds).toContain(opened.id);
   });
 });

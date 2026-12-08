@@ -7,9 +7,10 @@ const store = vi.hoisted(() => ({
   saveSpacesList: vi.fn(async () => {
     order.push('list');
   }),
-  saveActiveId: vi.fn(async () => {
+  saveGroups: vi.fn(async () => {
     order.push('active');
   }),
+  saveActiveGroupId: vi.fn(async () => {}),
   saveState: vi.fn(async (id: string) => {
     order.push(`tabs:${id}`);
   }),
@@ -30,7 +31,13 @@ const allocId = () => ++next;
 beforeEach(() => {
   vi.clearAllMocks();
   order.length = 0;
-  const base = { root: null, toolsFollow: 'pane' as const, createdAt: 0, updatedAt: 0 };
+  const base = {
+    root: null,
+    toolsFollow: 'pane' as const,
+    groupId: 'default',
+    createdAt: 0,
+    updatedAt: 0,
+  };
   useSpaces.getState().hydrate(
     [
       { ...base, id: 'eph', name: 'App', ephemeral: { name: 'Scratch' } },
@@ -137,4 +144,35 @@ it('gives a Save asked for while one runs its result, and lets a wait end with i
 it('does nothing for a Space that is already saved', async () => {
   await saveEphemeralSpace('a');
   expect(order).toEqual([]);
+});
+
+it("saves another group's ephemeral Space asked for while one is saved, and lets a wait end with both", async () => {
+  const base = { root: null, toolsFollow: 'pane' as const, createdAt: 0, updatedAt: 0 };
+  useSpaces.getState().hydrate(
+    [
+      { ...base, id: 'eph', name: 'App', groupId: 'default', ephemeral: { name: 'Scratch' } },
+      { ...base, id: 'eph2', name: 'Api', groupId: 'work', ephemeral: { name: 'Scratch' } },
+    ],
+    'eph',
+    {},
+    undefined,
+    [
+      { id: 'default', name: 'Default' },
+      { id: 'work', name: 'Work' },
+    ],
+  );
+  let release = () => {};
+  store.saveState.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
+  const first = saveEphemeralSpace('eph');
+  const second = saveEphemeralSpace('eph2');
+  let waited = false;
+  const wait = waitForSpaceSave().then(() => {
+    waited = true;
+  });
+  await expect(second).resolves.toBe(true);
+  expect(waited).toBe(false);
+  release();
+  await expect(first).resolves.toBe(true);
+  await wait;
+  expect(useSpaces.getState().spaces.map((s) => s.ephemeral)).toEqual([undefined, undefined]);
 });

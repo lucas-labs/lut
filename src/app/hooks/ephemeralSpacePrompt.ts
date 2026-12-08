@@ -1,5 +1,5 @@
 import {
-  renamedEphemeralSpace,
+  renamedEphemeralSpaces,
   saveEphemeralSpace,
   useSpaces,
   waitForSpaceSave,
@@ -24,8 +24,8 @@ export function answerEphemeralSpace(choice: EphemeralSpaceAnswer): void {
 }
 
 /**
- * Asks to save a renamed ephemeral Space before lut closes. Returns false if lut should stay open;
- * concurrent calls share one question.
+ * Asks to save each renamed ephemeral Space, one per group, before lut closes. Returns false if lut should stay
+ * open; concurrent calls share one question.
  */
 export function confirmEphemeralSpace(): Promise<boolean> {
   asking ??= ask().finally(() => {
@@ -36,8 +36,14 @@ export function confirmEphemeralSpace(): Promise<boolean> {
 
 async function ask(): Promise<boolean> {
   await waitForSpaceSave();
-  const space = renamedEphemeralSpace(useSpaces.getState().spaces);
-  if (!space) return true;
+  for (const space of renamedEphemeralSpaces(useSpaces.getState().spaces)) {
+    if (!(await askAbout(space))) return false;
+  }
+  return true;
+}
+
+/** Asks to save one renamed ephemeral Space. Returns false if lut should stay open. */
+async function askAbout(space: { id: string; name: string }): Promise<boolean> {
   const choice = await new Promise<EphemeralSpaceAnswer>((resolve) => {
     answer = resolve;
     useEphemeralSpacePrompt.setState({ pending: { id: space.id, name: space.name } });

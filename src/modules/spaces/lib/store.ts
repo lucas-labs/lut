@@ -1,13 +1,23 @@
 import { ShapeError } from '@/lib/shape';
 import { invoke } from '@tauri-apps/api/core';
 import { LazyStore } from '@tauri-apps/plugin-store';
-import { ACTIVE_KEY, type BrokenTab, parseSpacesStore, SPACES_KEY, stateKey } from './parse';
+import { defaultGroup } from './groups';
+import {
+  ACTIVE_GROUP_KEY,
+  type BrokenTab,
+  GROUPS_KEY,
+  parseSpacesStore,
+  SPACES_KEY,
+  stateKey,
+} from './parse';
 import type { SerializedTab } from './serialize';
 import type { ToolsFollow } from './toolsFollow';
 
 export type SpaceMeta = {
   id: string;
   name: string;
+  /** The Space group it belongs to. */
+  groupId: string;
   /** The Space's root: new tabs open there, and its tools look there when they follow the Space. */
   root: string | null;
   toolsFollow: ToolsFollow;
@@ -21,6 +31,16 @@ export type SpaceMeta = {
   archived?: true;
 };
 
+/** A Space group: it holds Spaces as a Space holds tabs; one group is active at a time. */
+export type SpaceGroup = {
+  id: string;
+  name: string;
+  /** Set on an archived group: hidden with its Spaces, their sessions closed, their saved states kept. */
+  archived?: true;
+  /** The group's last active saved Space; activating the group makes it active again. */
+  activeId?: string;
+};
+
 export type SpaceState = {
   tabs: SerializedTab[];
   activeTabIndex: number;
@@ -32,7 +52,8 @@ const store = new LazyStore(STORE_PATH, { defaults: {}, autoSave: 500 });
 
 export type LoadedSpaces = {
   spaces: SpaceMeta[];
-  activeId: string | null;
+  groups: SpaceGroup[];
+  activeGroupId: string | null;
   states: Map<string, SpaceState>;
 };
 
@@ -83,7 +104,7 @@ export async function loadAll(): Promise<SpacesLoad> {
       writesBlocked = true;
     }
     return {
-      data: { spaces: [], activeId: null, states: new Map() },
+      data: { spaces: [], groups: [defaultGroup()], activeGroupId: null, states: new Map() },
       recovered,
       brokenTabs: [],
       brokenTabsCopy: null,
@@ -109,8 +130,12 @@ export async function saveSpacesList(spaces: SpaceMeta[]): Promise<void> {
     );
 }
 
-export async function saveActiveId(id: string | null): Promise<void> {
-  if (!writesBlocked) await store.set(ACTIVE_KEY, id);
+export async function saveGroups(groups: SpaceGroup[]): Promise<void> {
+  if (!writesBlocked) await store.set(GROUPS_KEY, groups);
+}
+
+export async function saveActiveGroupId(id: string): Promise<void> {
+  if (!writesBlocked) await store.set(ACTIVE_GROUP_KEY, id);
 }
 
 export async function saveState(id: string, state: SpaceState): Promise<void> {
@@ -131,6 +156,13 @@ export async function flushSpacesStore(): Promise<void> {
   if (!writesBlocked) await store.save();
 }
 
+const newId = (prefix: string) =>
+  `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
 export function newSpaceId(): string {
-  return `sp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  return newId('sp');
+}
+
+export function newGroupId(): string {
+  return newId('gr');
 }

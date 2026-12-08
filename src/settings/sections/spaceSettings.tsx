@@ -103,3 +103,34 @@ export function ToolsFollowSetting({
     </SettingRow>
   );
 }
+
+/** Renders the Space's group: choosing another moves it there, last. */
+export function GroupSetting({
+  value,
+  groups,
+  onChange,
+}: {
+  value: string;
+  /** The groups in their order; an archived one is shown but can't be chosen. */
+  groups: { id: string; name: string; archived?: true }[];
+  onChange: (groupId: string) => void;
+}) {
+  return (
+    <SettingRow title="Group" description="The Space group it belongs to; only the active group's Spaces are shown.">
+      {(a11y) => (
+        <Select value={value} onValueChange={onChange}>
+          <SelectTrigger {...a11y} value={value}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {groups.map((group) => (
+              <SelectItem key={group.id} value={group.id} disabled={group.archived}>
+                {group.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </SettingRow>
+  );
+}

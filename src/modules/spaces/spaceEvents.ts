@@ -1,12 +1,12 @@
 import { normalizeHostPath, workspaceNative } from '@/modules/workspace';
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { useEffect, useState } from 'react';
-import { unarchiveSpace } from './lib/archive';
+import { isArchivingGroup, unarchiveGroup, unarchiveSpace } from './lib/archive';
 import { isEphemeralSpace } from './lib/ephemeral';
-import type { SpaceMeta } from './lib/store';
+import { activeGroupOf, canRemoveGroup } from './lib/groups';
+import type { SpaceGroup, SpaceMeta } from './lib/store';
 import { isToolsFollow, type ToolsFollow } from './lib/toolsFollow';
-import { canArchive } from './lib/useSpaces';
-import { useSpaces } from './lib/useSpaces';
+import { canArchive, useSpaces } from './lib/useSpaces';
 
 // This module carries the Spaces between windows: only the main window writes `lut-spaces.json`, and the Settings
 // window reads and changes the Spaces through these events.
@@ -17,12 +17,23 @@ const EDIT_EVENT = 'lut:space-edit';
 const UNARCHIVE_EVENT = 'lut:space-unarchive';
 const ARCHIVE_EVENT = 'lut:space-archive';
 const DELETE_EVENT = 'lut:space-delete';
+const GROUP_CREATE_EVENT = 'lut:space-group-create';
+const GROUP_RENAME_EVENT = 'lut:space-group-rename';
+const GROUP_REORDER_EVENT = 'lut:space-group-reorder';
+const GROUP_ARCHIVE_EVENT = 'lut:space-group-archive';
+const GROUP_UNARCHIVE_EVENT = 'lut:space-group-unarchive';
+const GROUP_DELETE_EVENT = 'lut:space-group-delete';
 
-/** What Settings › Spaces lists: the saved Spaces, then the archived ones, marked. */
+/** What Settings › Spaces lists: the saved Spaces, then the archived ones, and the groups they belong to. */
 export type SavedSpaces = {
   spaces: SpaceMeta[];
-  /** False while the list holds one Space, which can be neither archived nor deleted; the ephemeral Space counts. */
-  canRemove: boolean;
+  /** Every group in its order, the archived ones marked. */
+  groups: SpaceGroup[];
+  activeGroupId: string;
+  /** The listed Spaces that can be archived or deleted: all but the active group's last one. */
+  removable: string[];
+  /** The groups that hold an ephemeral Space, whose tabs close when the group is deleted. */
+  ephemeralGroupIds: string[];
 };
 
 /** What Settings › Spaces edits; a field left out is kept. */
@@ -33,17 +44,22 @@ export type SpacePatch = {
   /** Null leaves new tabs in the profile's starting directory. */
   root?: string | null;
   toolsFollow?: ToolsFollow;
+  /** A live group to move the Space to, last. */
+  groupId?: string;
 };
 
 type SpaceEdit = { id: string; patch: SpacePatch };
 
 /** Returns the saved Spaces in sidebar order, then the archived ones. Skips the ephemeral Space. */
 function savedSpaces(): SavedSpaces {
-  const { spaces, archived } = useSpaces.getState();
-  const saved = spaces.filter((s) => !isEphemeralSpace(s));
+  const state = useSpaces.getState();
+  const saved = state.spaces.filter((s) => !isEphemeralSpace(s));
   return {
-    spaces: [...saved, ...archived.spaces],
-    canRemove: saved.some((s) => canArchive(spaces, s.id)),
+    spaces: [...saved, ...state.archived.spaces],
+    groups: state.groups,
+    activeGroupId: activeGroupOf(state),
+    removable: saved.filter((s) => canArchive(state, s.id)).map((s) => s.id),
+    ephemeralGroupIds: state.spaces.filter(isEphemeralSpace).map((s) => s.groupId),
   };
 }
 
@@ -69,10 +85,32 @@ export function applySpaceEdit({ id, patch }: SpaceEdit): void {
     });
   }
   if (isToolsFollow(patch.toolsFollow)) state.setToolsFollow(id, patch.toolsFollow);
+  // A group being archived keeps its Spaces until it is done.
+  const groupId = patch.groupId;
+  if (
+    typeof groupId === 'string' &&
+    !isArchivingGroup(space.groupId) &&
+    !isArchivingGroup(groupId)
+  ) {
+    state.moveToGroup(id, groupId);
+  }
 }
 
-/** Sends the saved Spaces on each change and applies the requests from Settings. Never deletes the last Space. */
-export function bridgeSpaceEvents(deleteSpace: (id: string) => void): () => void {
+/** What the main window does for Settings' deletes, which close tabs. */
+type BridgeActions = {
+  deleteSpace: (id: string) => void;
+  deleteGroup: (id: string) => void;
+};
+
+/** Returns the name sent for a group, trimmed; null when it is blank or not text. */
+const groupName = (value: unknown) =>
+  typeof value === 'string' && value.trim() ? value.trim() : null;
+
+/**
+ * Sends the saved Spaces on each change and applies the requests from Settings. Never deletes the active group's
+ * last Space, nor the last group.
+ */
+export function bridgeSpaceEvents({ deleteSpace, deleteGroup }: BridgeActions): () => void {
   const pending: Promise<UnlistenFn>[] = [
     listen(LIST_REQUEST_EVENT, () => void emit(LIST_EVENT, savedSpaces())),
     listen<SpaceEdit>(EDIT_EVENT, (event) => applySpaceEdit(event.payload)),
@@ -81,12 +119,39 @@ export function bridgeSpaceEvents(deleteSpace: (id: string) => void): () => void
     }),
     listen<string>(DELETE_EVENT, (event) => {
       const id = event.payload;
-      const { spaces, archived } = useSpaces.getState();
-      if (archived.spaces.some((s) => s.id === id) || canArchive(spaces, id)) deleteSpace(id);
+      const state = useSpaces.getState();
+      if (state.archived.spaces.some((s) => s.id === id) || canArchive(state, id)) deleteSpace(id);
+    }),
+    listen<string>(GROUP_CREATE_EVENT, (event) => {
+      const name = groupName(event.payload);
+      if (name) useSpaces.getState().createGroup(name);
+    }),
+    listen<GroupRename>(GROUP_RENAME_EVENT, (event) => {
+      const name = groupName(event.payload?.name);
+      if (name && typeof event.payload.id === 'string')
+        useSpaces.getState().renameGroup(event.payload.id, name);
+    }),
+    listen<string[]>(GROUP_REORDER_EVENT, (event) => {
+      if (Array.isArray(event.payload))
+        useSpaces.getState().reorderGroups(event.payload.filter((id) => typeof id === 'string'));
+    }),
+    listen<string>(GROUP_UNARCHIVE_EVENT, (event) => {
+      if (typeof event.payload === 'string') void unarchiveGroup(event.payload);
+    }),
+    listen<string>(GROUP_DELETE_EVENT, (event) => {
+      const id = event.payload;
+      const { groups } = useSpaces.getState();
+      if (groups.some((g) => g.id === id && g.archived) || canRemoveGroup(groups, id))
+        deleteGroup(id);
     }),
   ];
   const unsubscribe = useSpaces.subscribe((state, previous) => {
-    if (state.spaces !== previous.spaces || state.archived !== previous.archived)
+    if (
+      state.spaces !== previous.spaces ||
+      state.archived !== previous.archived ||
+      state.groups !== previous.groups ||
+      state.activeId !== previous.activeId
+    )
       void emit(LIST_EVENT, savedSpaces());
   });
   return () => {
@@ -116,6 +181,46 @@ export function requestArchive(id: string): Promise<void> {
 /** Asks the main window to delete a Space, archived or not. */
 export function requestDelete(id: string): Promise<void> {
   return emit(DELETE_EVENT, id);
+}
+
+/** Calls `archive` for each group archive request. Returns the unlisten function. */
+export function listenGroupArchiveRequests(archive: (id: string) => void): () => void {
+  const pending = listen<string>(GROUP_ARCHIVE_EVENT, (event) => {
+    if (typeof event.payload === 'string') archive(event.payload);
+  });
+  return () => void pending.then((off) => off());
+}
+
+type GroupRename = { id: string; name: string };
+
+/** Asks the main window to add a group, last. */
+export function requestCreateGroup(name: string): Promise<void> {
+  return emit(GROUP_CREATE_EVENT, name);
+}
+
+/** Asks the main window to rename a group. */
+export function requestRenameGroup(id: string, name: string): Promise<void> {
+  return emit(GROUP_RENAME_EVENT, { id, name } satisfies GroupRename);
+}
+
+/** Asks the main window to put the live groups in this order. */
+export function requestReorderGroups(ids: string[]): Promise<void> {
+  return emit(GROUP_REORDER_EVENT, ids);
+}
+
+/** Asks the main window to archive a group with its Spaces. */
+export function requestArchiveGroup(id: string): Promise<void> {
+  return emit(GROUP_ARCHIVE_EVENT, id);
+}
+
+/** Asks the main window to unarchive a group with its Spaces. */
+export function requestUnarchiveGroup(id: string): Promise<void> {
+  return emit(GROUP_UNARCHIVE_EVENT, id);
+}
+
+/** Asks the main window to delete a group with its Spaces. */
+export function requestDeleteGroup(id: string): Promise<void> {
+  return emit(GROUP_DELETE_EVENT, id);
 }
 
 /** Asks the main window to unarchive a Space. */

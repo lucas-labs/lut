@@ -16,6 +16,7 @@ function space(id: string, over: Record<string, unknown> = {}) {
     name: id.toUpperCase(),
     root: `/${id}`,
     toolsFollow: 'pane',
+    groupId: 'default',
     createdAt: 1,
     updatedAt: 2,
     ...over,
@@ -91,12 +92,12 @@ describe('parseSpacesStore', () => {
     const spaces = [space('a', { color: 'yellow' }), space('b', { root: null })];
     const parsed = parseSpacesStore([
       ['spaces', spaces],
-      ['activeId', 'b'],
+      ['activeGroupId', 'default'],
       ['state:a', { tabs, activeTabIndex: 2 }],
     ]);
 
     expect(parsed.spaces).toEqual(spaces);
-    expect(parsed.activeId).toBe('b');
+    expect(parsed.activeGroupId).toBe('default');
     expect(parsed.states.get('a')).toEqual({ tabs, activeTabIndex: 2 });
     expect(parsed.states.has('b')).toBe(false);
     expect(parsed.brokenTabs).toEqual([]);
@@ -131,10 +132,40 @@ describe('parseSpacesStore', () => {
   it('reads an empty store as no Spaces, as on the first run', () => {
     expect(parseSpacesStore([])).toEqual({
       spaces: [],
-      activeId: null,
+      groups: [{ id: 'default', name: 'Default' }],
+      activeGroupId: null,
       states: new Map(),
       brokenTabs: [],
     });
+  });
+
+  it('puts every Space in Default while no group is saved, and keeps the saved groups', () => {
+    const { groupId: _groupId, ...noGroup } = space('a');
+    const parsed = parseSpacesStore([['spaces', [noGroup]]]);
+    expect(parsed.groups).toEqual([{ id: 'default', name: 'Default' }]);
+    expect(parsed.spaces[0].groupId).toBe('default');
+
+    const groups = [
+      { id: 'default', name: 'Default', activeId: 'a' },
+      { id: 'work', name: 'Work', archived: true, activeId: 'w' },
+    ];
+    const saved = parseSpacesStore([
+      ['spaces', [space('a'), space('w', { groupId: 'work' })]],
+      ['groups', groups],
+      ['activeGroupId', 'work'],
+    ]);
+    expect(saved.groups).toEqual(groups);
+    expect(saved.activeGroupId).toBe('work');
+    expect(saved.spaces.map((s) => s.groupId)).toEqual(['default', 'work']);
+  });
+
+  it('moves a Space of an unknown group to Default, adding it when missing', () => {
+    const parsed = parseSpacesStore([
+      ['spaces', [space('w', { groupId: 'work' }), space('x', { groupId: 'gone' })]],
+      ['groups', [{ id: 'work', name: 'Work' }]],
+    ]);
+    expect(parsed.groups.map((g) => g.id)).toEqual(['default', 'work']);
+    expect(parsed.spaces.map((s) => s.groupId)).toEqual(['work', 'default']);
   });
 
   it('names the field of a store that fails validation', () => {
@@ -145,7 +176,12 @@ describe('parseSpacesStore', () => {
       'spaces[0].toolsFollow',
     );
     expect(failedAt([['spaces', [space('a', { archived: 'yes' })]]])).toBe('spaces[0].archived');
-    expect(failedAt([['activeId', 4]])).toBe('activeId');
+    expect(failedAt([['activeGroupId', 4]])).toBe('activeGroupId');
+    expect(failedAt([['spaces', [space('a', { groupId: 3 })]]])).toBe('spaces[0].groupId');
+    expect(failedAt([['groups', [{ id: 'g' }]]])).toBe('groups[0].name');
+    const twice = { id: 'g', name: 'G' };
+    expect(failedAt([['groups', [twice, twice]]])).toBe('groups[1].id');
+    expect(failedAt([['groups', [{ ...twice, archived: 'yes' }]]])).toBe('groups[0].archived');
     expect(failedAt(store([], [['state:a', { tabs: {}, activeTabIndex: 0 }]]))).toBe(
       'state:a.tabs',
     );

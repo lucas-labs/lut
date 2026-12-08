@@ -90,6 +90,11 @@ export type CommandPaletteActionContext = {
   openSpacesOverview: () => void;
   newSpace: () => void;
   switchSpace: (id: string) => void;
+  /** The Space groups that are not archived; switching between them shows once there are two. */
+  spaceGroups: { id: string; name: string }[];
+  activeSpaceGroupId: string;
+  newSpaceGroup: () => void;
+  switchSpaceGroup: (id: string) => void;
 };
 
 const noop = () => {};
@@ -180,6 +185,23 @@ export function createCommandItems(ctx: CommandPaletteActionContext): PaletteIte
       icon: SpacesIcon,
       disabledReason: sp.id === ctx.activeSpaceId ? 'Current space' : undefined,
       run: () => ctx.switchSpace(sp.id),
+    })),
+    {
+      id: 'spaces.newGroup',
+      title: 'Create Space group',
+      group: 'Spaces',
+      keywords: ['space', 'group', 'create', 'new'],
+      icon: SpacesIcon,
+      run: ctx.newSpaceGroup,
+    },
+    ...(ctx.spaceGroups.length > 1 ? ctx.spaceGroups : []).map((g) => ({
+      id: `spaces.group.${g.id}`,
+      title: `Switch to Space group: ${g.name}`,
+      group: 'Spaces' as const,
+      keywords: ['space', 'group', 'switch', g.name],
+      icon: SpacesIcon,
+      disabledReason: g.id === ctx.activeSpaceGroupId ? 'Current Space group' : undefined,
+      run: () => ctx.switchSpaceGroup(g.id),
     })),
     {
       id: 'tab.new',

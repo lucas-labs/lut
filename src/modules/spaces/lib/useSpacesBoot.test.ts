@@ -5,12 +5,16 @@ const fake = vi.hoisted(() => ({
     id: string;
     name: string;
     root: string | null;
+    groupId: string;
     createdAt: number;
     updatedAt: number;
     archived?: true;
   }[],
   states: new Map<string, { tabs: unknown[]; activeTabIndex: number }>(),
   activeId: null as string | null,
+  /** The saved groups; null saves only Default, its last active Space `activeId`. */
+  groups: null as { id: string; name: string; archived?: true; activeId?: string }[] | null,
+  activeGroupId: null as string | null,
   launchArgDir: undefined as string | undefined,
   prefs: {
     init: async () => undefined,
@@ -30,7 +34,10 @@ vi.mock('./store', () => ({
   loadAll: async () => ({
     data: {
       spaces: fake.saved,
-      activeId: fake.activeId ?? fake.saved[0]?.id ?? null,
+      groups: fake.groups ?? [
+        { id: 'default', name: 'Default', ...(fake.activeId && { activeId: fake.activeId }) },
+      ],
+      activeGroupId: fake.activeGroupId,
       states: fake.states,
     },
     recovered: null,
@@ -38,9 +45,11 @@ vi.mock('./store', () => ({
     brokenTabsCopy: null,
   }),
   saveSpacesList: async (spaces: unknown) => void fake.savedLists.push(spaces),
-  saveActiveId: async () => undefined,
+  saveGroups: async () => undefined,
+  saveActiveGroupId: async () => undefined,
   deleteSpaceData: async () => undefined,
   newSpaceId: () => 'sp-new',
+  newGroupId: () => 'gr-new',
 }));
 vi.mock('./loadNotice', () => ({ reportSpacesLoad: () => undefined }));
 vi.mock('@/modules/platform', () => ({ getLaunchArgDir: () => fake.launchArgDir }));
@@ -60,6 +69,7 @@ const savedSpace = (id: string) => ({
   id,
   name: id,
   root: null,
+  groupId: 'default',
   createdAt: 1,
   updatedAt: 1,
 });
@@ -84,6 +94,8 @@ beforeEach(() => {
   fake.saved = [];
   fake.states = new Map();
   fake.activeId = null;
+  fake.groups = null;
+  fake.activeGroupId = null;
   fake.launchArgDir = undefined;
   fake.prefs.ephemeralSpace = {
     enabled: true,
@@ -267,5 +279,71 @@ describe('booting with archived Spaces', () => {
     expect(fake.savedLists).toEqual([
       [expect.objectContaining({ name: 'Default' }), fake.saved[0]],
     ]);
+  });
+});
+
+describe('booting with Space groups', () => {
+  const groups = () => {
+    fake.saved = [
+      savedSpace('a'),
+      { ...savedSpace('w1'), groupId: 'work' },
+      { ...savedSpace('w2'), groupId: 'work' },
+      { ...savedSpace('old'), groupId: 'gone' },
+    ];
+    fake.groups = [
+      { id: 'default', name: 'Default', activeId: 'a' },
+      { id: 'work', name: 'Work', activeId: 'w2' },
+      { id: 'gone', name: 'Gone', archived: true },
+    ];
+    for (const s of fake.saved)
+      fake.states.set(s.id, { tabs: [savedTerminal(`C:/${s.id}`)], activeTabIndex: 0 });
+  };
+
+  it('starts in the last active group, on its last active Space, restoring every live group cold', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    groups();
+    fake.activeGroupId = 'work';
+    const { spaces, tabs, activeTab } = await boot();
+    expect(spaces.activeId).toBe('w2');
+    expect(spaces.spaces.map((s) => s.id)).toEqual(['a', 'w1', 'w2']);
+    expect(tabs.map((t) => t.spaceId)).toEqual(['a', 'w1', 'w2']);
+    expect(activeTab?.spaceId).toBe('w2');
+    // An archived group's Spaces are kept apart, without a mark of their own.
+    expect(spaces.archived.spaces).toEqual([
+      expect.objectContaining({ id: 'old', groupId: 'gone' }),
+    ]);
+    expect(spaces.archived.spaces[0].archived).toBeUndefined();
+  });
+
+  it('starts in the first live group when the last active one is archived', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    groups();
+    fake.activeGroupId = 'gone';
+    expect((await boot()).spaces.activeId).toBe('a');
+  });
+
+  it('creates the ephemeral Space in the group it starts in', async () => {
+    groups();
+    fake.activeGroupId = 'work';
+    const { spaces } = await boot();
+    expect(spaces.spaces.find((s) => s.id === 'sp-new')?.groupId).toBe('work');
+    expect(spaces.activeId).toBe('sp-new');
+  });
+
+  it('gives an empty start group a new Space, with a terminal, when the ephemeral Space is off', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    fake.saved = [savedSpace('a')];
+    fake.groups = [
+      { id: 'default', name: 'Default' },
+      { id: 'work', name: 'Work' },
+    ];
+    fake.activeGroupId = 'work';
+    const { spaces, activeTab } = await boot();
+    expect(spaces.spaces.map((s) => [s.id, s.name, s.groupId])).toEqual([
+      ['a', 'a', 'default'],
+      ['sp-new', 'Space 1', 'work'],
+    ]);
+    expect(spaces.activeId).toBe('sp-new');
+    expect(activeTab).toMatchObject({ spaceId: 'sp-new', cwd: '/launch' });
   });
 });

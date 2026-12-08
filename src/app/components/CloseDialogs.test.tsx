@@ -106,7 +106,7 @@ describe('the app close dialog', () => {
 });
 
 describe('the renamed ephemeral Space question', () => {
-  const base = { root: null, toolsFollow: 'pane' as const, createdAt: 0, updatedAt: 0 };
+  const base = { root: null, toolsFollow: 'pane' as const, groupId: 'default', createdAt: 0, updatedAt: 0 };
   const hydrate = (name: string) =>
     useSpaces.getState().hydrate([{ ...base, id: 'eph', name, ephemeral: { name: 'Scratch' } }], 'eph');
 
@@ -158,6 +158,38 @@ describe('the renamed ephemeral Space question', () => {
     useSpaces.getState().hydrate([{ ...base, id: 'eph', name: 'App' }], 'eph');
     await act(async () => done());
     await expect(asked).resolves.toBe(true);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it("asks about each group's renamed ephemeral Space in turn, and stops at a cancel", async () => {
+    const eph = (id: string, name: string, groupId: string) => ({
+      ...base,
+      id,
+      name,
+      groupId,
+      ephemeral: { name: 'Scratch' },
+    });
+    useSpaces.getState().hydrate([eph('e1', 'App', 'default'), eph('e2', 'Api', 'work')], 'e1', {}, undefined, [
+      { id: 'default', name: 'Default' },
+      { id: 'work', name: 'Work' },
+    ]);
+    render({});
+    let asked!: Promise<boolean>;
+    await act(async () => {
+      asked = confirmEphemeralSpace();
+    });
+    expect(dialog().textContent).toContain('"App"');
+    await act(async () => button("Don't save").click());
+    expect(dialog().textContent).toContain('"Api"');
+    await act(async () => button('Save').click());
+    await expect(asked).resolves.toBe(true);
+    expect(harness.saveSpace).toHaveBeenCalledWith('e2');
+
+    await act(async () => {
+      asked = confirmEphemeralSpace();
+    });
+    await act(async () => button('Cancel').click());
+    await expect(asked).resolves.toBe(false);
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
 

@@ -61,6 +61,7 @@ async function persistOptOut(): Promise<void> {
 
 function closeManyTitle(pending: CloseManyPending | null): string {
   if (pending?.kind === 'archive') return 'Archive Space';
+  if (pending?.kind === 'archiveGroup') return 'Archive Space Group';
   return pending?.kind === 'right' ? 'Close Tabs to the Right' : 'Close Other Tabs';
 }
 
@@ -83,6 +84,9 @@ function closeManyMessage(pending: CloseManyPending, tabs: Tab[]): string {
   const { kind, dirtyIds, busyLeafIds } = pending;
   if (pending.kind === 'archive') {
     return archiveMessage(pending.spaceName, dirtyIds.length, busyLeafIds.length);
+  }
+  if (pending.kind === 'archiveGroup') {
+    return archiveMessage(pending.groupName, dirtyIds.length, busyLeafIds.length);
   }
   const dirtyCount = dirtyIds.length;
   const busyCount = busyLeafIds.length;
@@ -263,7 +267,7 @@ export function CloseDialogs({
             >
               {closeManyConfirming
                 ? 'Checking...'
-                : pendingCloseMany?.kind === 'archive'
+                : pendingCloseMany?.kind === 'archive' || pendingCloseMany?.kind === 'archiveGroup'
                   ? 'Archive Anyway'
                   : 'Close Anyway'}
             </AlertDialogAction>

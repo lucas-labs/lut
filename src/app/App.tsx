@@ -9,7 +9,7 @@ import { useProfilesLoadNotice, useShellTitlePolicy } from '@/modules/profiles';
 import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import { usePreferencesStore } from '@/modules/settings/preferences';
 import { CompactRail, CompactViewButtons, sidebarMinWidth } from '@/modules/sidebar';
-import { spaceInitial, SpacesView, useSpaces, useToolsContext } from '@/modules/spaces';
+import { spaceInitial, SpacesView, useGroupSpaces, useToolsContext } from '@/modules/spaces';
 import { type NewTabMenuActions, TabNavigator, useTabs, useWindowTitle } from '@/modules/tabs';
 import { canAddPane, findLeafCwd } from '@/modules/terminal';
 import { ThemeProvider, useThemeFileEditing } from '@/modules/theme';
@@ -72,12 +72,14 @@ export default function App() {
   const searchInlineRef = useRef<SearchInlineHandle | null>(null);
   const focusSearchInline = useCallback(() => searchInlineRef.current?.focus(), []);
   const [newEditorOpen, setNewEditorOpen] = useState(false);
+  const [newGroupOpen, setNewGroupOpen] = useState(false);
 
   const closeGuards = useTabClosing({
     tabs,
     activeId,
     forgetEditor: editors.forgetEditor,
     forgetPreview: previews.forgetPreview,
+    activateGroup: workspace.activateGroup,
   });
   const appClose = useAppCloseGuard();
   useProfilesLoadNotice();
@@ -110,6 +112,7 @@ export default function App() {
     explorerRoot,
     openPreviewTab: previews.openPreviewTab,
     setNewEditorOpen,
+    openNewSpaceGroup: () => setNewGroupOpen(true),
     focusSearchInline,
   });
 
@@ -147,7 +150,7 @@ export default function App() {
     onLaunchAgents: commands.launchAgentGroup,
   };
   const { verticalTabs, sidebarHidden, sidebarCollapsed, tabsColumnCollapsed, focusMode, compactSidebar } = panels;
-  const spaces = useSpaces((s) => s.spaces);
+  const spaces = useGroupSpaces();
   const fullScreen = useWindowFullScreen();
   const titleBar = titleBarLayout({
     mac: IS_MAC,
@@ -341,6 +344,9 @@ export default function App() {
               openFileAtLine={editors.openFileAtLine}
               newEditorOpen={newEditorOpen}
               setNewEditorOpen={setNewEditorOpen}
+              newGroupOpen={newGroupOpen}
+              setNewGroupOpen={setNewGroupOpen}
+              onCreateGroup={workspace.createGroup}
               closeGuards={closeGuards}
               appClose={appClose}
             />

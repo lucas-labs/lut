@@ -75,6 +75,7 @@ const meta = (id: string) => ({
   name: id.toUpperCase(),
   root: `C:/${id}`,
   toolsFollow: 'pane' as const,
+  groupId: 'default',
   createdAt: 1,
   updatedAt: 1,
 });
@@ -183,7 +184,7 @@ async function saveFirstSession() {
   const tabs = savedTabs();
   s.setNav({ tabs, activeId: 11, activeSpaceId: 'a' });
   await s.store.saveSpacesList(s.useSpaces.getState().spaces);
-  await s.store.saveActiveId('a');
+  await s.store.saveActiveGroupId('default');
   const snap = { tabs, activeId: 11, activeSpaceId: 'a' };
   for (const { spaceId, state } of s.spaceWrites(snap, s.useSpaces.getState().spaces, new Map())) {
     await s.store.saveState(spaceId, state);
@@ -248,7 +249,7 @@ describe('restarting lut restores the saved Spaces', () => {
 
   it('keeps an archived Space hidden, then unarchives it with its tabs as they were', async () => {
     const first = await saveFirstSession();
-    await expect(first.archiveSpace('b')).resolves.toBe(true);
+    await expect(first.archiveSpace('b')).resolves.toBe('archived');
     const s = await session();
     await s.boot();
     expect(s.useSpaces.getState().spaces.map((sp) => sp.id)).toEqual(['a']);

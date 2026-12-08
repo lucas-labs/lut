@@ -4,6 +4,7 @@ import { CommandPalette, type OpenFileTarget } from '@/modules/command-palette';
 import { NewEditorDialog } from '@/modules/editor';
 import { type TabNavigatorItem, useNavigationStore } from '@/modules/navigation';
 import { DevTrafficLights, FAKE_TRAFFIC_LIGHTS, IS_MAC } from '@/modules/platform';
+import { NewSpaceGroupDialog } from '@/modules/spaces';
 import { type Tab, TabSwitcher } from '@/modules/tabs';
 import { bindTerminalWindowFocus } from '@/modules/terminal/ghostty/renderScheduling';
 import { subscribeWindowPresentation } from '@/modules/terminal/ghostty/windowPresentation';
@@ -42,6 +43,9 @@ type Props = {
   openFileAtLine: (path: string, line: number) => void;
   newEditorOpen: boolean;
   setNewEditorOpen: (open: boolean) => void;
+  newGroupOpen: boolean;
+  setNewGroupOpen: (open: boolean) => void;
+  onCreateGroup: (name: string) => void;
   closeGuards: ReturnType<typeof useTabCloseGuards>;
   appClose: ReturnType<typeof useAppCloseGuard>;
 };
@@ -63,6 +67,9 @@ export function AppOverlays({
   openFileAtLine,
   newEditorOpen,
   setNewEditorOpen,
+  newGroupOpen,
+  setNewGroupOpen,
+  onCreateGroup,
   closeGuards,
   appClose,
 }: Props) {
@@ -119,6 +126,13 @@ export function AppOverlays({
         onOpenChange={setNewEditorOpen}
         rootPath={explorerRoot ?? home}
         onCreated={(path) => store.openFileTab(path)}
+      />
+
+      <NewSpaceGroupDialog
+        open={newGroupOpen}
+        onOpenChange={setNewGroupOpen}
+        onCreate={onCreateGroup}
+        description="A group holds its own Spaces. It becomes active with one new Space."
       />
 
       <CloseDialogs

@@ -7,20 +7,36 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fake = vi.hoisted(() => ({
   nextSpace: 0,
+  ephemeral: {
+    enabled: false,
+    startIn: 'ephemeral' as const,
+    name: 'Scratch',
+    color: null,
+    root: '/scratch',
+    toolsFollow: 'pane' as const,
+  },
 }));
 
 vi.mock('@/modules/terminal/lib/terminalSessionApi', () => ({ disposeSession: vi.fn() }));
 vi.mock('@/modules/spaces/lib/store', () => ({
   newSpaceId: () => `new-${++fake.nextSpace}`,
+  newGroupId: () => 'gr-new',
   saveSpacesList: vi.fn(async () => {}),
-  saveActiveId: vi.fn(async () => {}),
+  saveGroups: vi.fn(async () => {}),
+  saveActiveGroupId: vi.fn(async () => {}),
   deleteSpaceData: vi.fn(async () => {}),
 }));
+vi.mock('@/modules/settings/preferences', () => ({
+  usePreferencesStore: { getState: () => ({ ephemeralSpace: fake.ephemeral }) },
+}));
+const archivingGroups = vi.hoisted(() => new Set<string>());
 vi.mock('@/modules/spaces', async () => ({
-  useSpaces: (await import('@/modules/spaces/lib/useSpaces')).useSpaces,
+  ...(await import('@/modules/spaces/lib/useSpaces')),
+  ...(await import('@/modules/spaces/lib/ephemeral')),
   useSpacesBoot: () => {},
   bridgeSpaceEvents: () => () => {},
   useSpacePersistence: () => {},
+  isArchivingGroup: (id: string) => archivingGroups.has(id),
 }));
 vi.mock('./useHostDirs', () => ({
   useHostDirs: () => ({ home: '/home', launchCwd: '/home', launchCwdResolved: true }),
@@ -75,11 +91,13 @@ function render(activeCwd: string | null = '/work') {
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   fake.nextSpace = 0;
+  fake.ephemeral.enabled = false;
   const space = (id: string, root: string) => ({
     id,
     name: id.toUpperCase(),
     root,
     toolsFollow: 'pane' as const,
+    groupId: 'default',
     createdAt: 0,
     updatedAt: 0,
   });
@@ -140,6 +158,14 @@ describe('useWorkspaceCoordinator', () => {
     expect(coordinator().newTabCwd()).toBe('/b');
     act(() => useSpaces.getState().setRoot('b', null));
     expect(coordinator().newTabCwd()).toBeUndefined();
+  });
+
+  it('deletes no Space of a group while it is archived', () => {
+    render();
+    archivingGroups.add('default');
+    act(() => coordinator().deleteSpace('a'));
+    archivingGroups.clear();
+    expect(spaceIds()).toEqual(['a', 'b']);
   });
 
   it('deletes a space with its tabs and moves to the next one', () => {
@@ -219,5 +245,66 @@ describe('useWorkspaceCoordinator', () => {
     act(() => coordinator().deleteSpace('b'));
     act(() => coordinator().cycleSpace(1));
     expect(activeSpace()).toBe('a');
+  });
+
+  describe('with Space groups', () => {
+    const work = (id: string) => ({
+      id,
+      name: id.toUpperCase(),
+      root: `/${id}`,
+      toolsFollow: 'pane' as const,
+      groupId: 'work',
+      createdAt: 0,
+      updatedAt: 0,
+    });
+
+    beforeEach(() => {
+      const { spaces } = useSpaces.getState();
+      useSpaces.getState().hydrate([...spaces, work('w1'), work('w2')], 'a', {}, undefined, [
+        { id: 'default', name: 'Default' },
+        { id: 'work', name: 'Work' },
+      ]);
+      nav().replaceTabs([...nav().tabs, terminal(7, 'w1'), terminal(9, 'w2')], 1);
+    });
+
+    it("cycles and names new Spaces within the active group's", () => {
+      render();
+      act(() => coordinator().cycleSpace(1));
+      expect(activeSpace()).toBe('b');
+      act(() => coordinator().cycleSpace(1));
+      expect(activeSpace()).toBe('a');
+      act(() => void coordinator().newSpace());
+      expect(last(useSpaces.getState().spaces)).toMatchObject({ name: 'Space 3', groupId: 'default' });
+    });
+
+    it('activates a group on its last active Space, else its first, and keeps every session', () => {
+      render();
+      act(() => coordinator().activateGroup('work'));
+      expect(activeSpace()).toBe('w1');
+      act(() => coordinator().switchSpace('w2'));
+      act(() => coordinator().activateGroup('default'));
+      expect(activeSpace()).toBe('a');
+      act(() => coordinator().activateGroup('work'));
+      expect(activeSpace()).toBe('w2');
+      // Changing groups closes nothing.
+      expect(nav().tabs.map((t) => t.id)).toEqual([1, 3, 5, 7, 9]);
+    });
+
+    it('gives a new group a new Space with a tab, or the ephemeral Space when it is on', () => {
+      render('/work');
+      act(() => coordinator().createGroup('Side'));
+      const made = last(useSpaces.getState().spaces);
+      expect(made).toMatchObject({ name: 'Space 1', groupId: 'gr-new', root: '/work' });
+      expect(activeSpace()).toBe(made.id);
+      expect(tabsIn(made.id)).toHaveLength(1);
+
+      fake.ephemeral.enabled = true;
+      useSpaces.setState({ groups: [...useSpaces.getState().groups, { id: 'empty', name: 'Empty' }] });
+      act(() => coordinator().activateGroup('empty'));
+      const ephemeral = last(useSpaces.getState().spaces);
+      expect(ephemeral).toMatchObject({ name: 'Scratch', groupId: 'empty', ephemeral: { name: 'Scratch' } });
+      expect(activeSpace()).toBe(ephemeral.id);
+      expect(tabsIn(ephemeral.id)[0]).toMatchObject({ cwd: '/scratch' });
+    });
   });
 });

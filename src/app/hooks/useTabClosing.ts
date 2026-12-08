@@ -1,5 +1,14 @@
 import { type CloseTabsPlan, useNavigationStore } from '@/modules/navigation';
-import { archiveSpace, listenArchiveRequests } from '@/modules/spaces';
+import {
+  archiveGroup,
+  archiveSpace,
+  listenArchiveRequests,
+  listenGroupArchiveRequests,
+  nextGroup,
+  type ProgramsCheck,
+  spacesIn,
+  useSpaces,
+} from '@/modules/spaces';
 import type { Tab } from '@/modules/tabs';
 import { useCallback, useEffect } from 'react';
 import { useTabCloseGuards } from './useTabCloseGuards';
@@ -12,10 +21,18 @@ type TabClosingArgs = {
   activeId: number | null;
   forgetEditor: (id: number) => void;
   forgetPreview: (id: number) => void;
+  /** Makes a Space group active; archiving the active group makes the next one active first. */
+  activateGroup: (groupId: string) => void;
 };
 
 /** Closes tabs, asking first when unsaved changes or a running program would be lost, and frees what they held. */
-export function useTabClosing({ tabs, activeId, forgetEditor, forgetPreview }: TabClosingArgs) {
+export function useTabClosing({
+  tabs,
+  activeId,
+  forgetEditor,
+  forgetPreview,
+  activateGroup,
+}: TabClosingArgs) {
   const disposeTab = useCallback(
     (id: number) => {
       // Terminal-leaf-keyed maps (terminal handles, search controllers) are pruned by
@@ -47,19 +64,42 @@ export function useTabClosing({ tabs, activeId, forgetEditor, forgetPreview }: T
   );
 
   const archive = useCallback(
-    (spaceId: string) => {
+    async (spaceId: string, acknowledged: number[], programsAccepted: ProgramsCheck) => {
       const closedIds = nav()
         .tabs.filter((tab) => tab.spaceId === spaceId)
         .map((tab) => tab.id);
-      void archiveSpace(spaceId).then((archived) => {
-        if (!archived) return;
+      const outcome = await archiveSpace(spaceId, acknowledged, programsAccepted);
+      if (outcome === 'archived') {
         for (const id of closedIds) {
           forgetEditor(id);
           forgetPreview(id);
         }
-      });
+      }
+      return outcome;
     },
     [forgetEditor, forgetPreview],
+  );
+
+  const archiveWholeGroup = useCallback(
+    async (groupId: string, acknowledged: number[], programsAccepted: ProgramsCheck) => {
+      const inGroup = new Set(spacesIn(useSpaces.getState().spaces, groupId).map((s) => s.id));
+      const closedIds = nav()
+        .tabs.filter((tab) => inGroup.has(tab.spaceId))
+        .map((tab) => tab.id);
+      const leave = (id: string) => {
+        const next = nextGroup(useSpaces.getState().groups, id);
+        if (next) activateGroup(next.id);
+      };
+      const outcome = await archiveGroup(groupId, leave, acknowledged, programsAccepted);
+      if (outcome === 'archived') {
+        for (const id of closedIds) {
+          forgetEditor(id);
+          forgetPreview(id);
+        }
+      }
+      return outcome;
+    },
+    [activateGroup, forgetEditor, forgetPreview],
   );
 
   const guards = useTabCloseGuards({
@@ -69,10 +109,15 @@ export function useTabClosing({ tabs, activeId, forgetEditor, forgetPreview }: T
     disposeDeletedTabs,
     disposeTabs,
     archiveSpace: archive,
+    archiveGroup: archiveWholeGroup,
   });
 
-  const { handleArchiveSpace } = guards;
+  const { handleArchiveSpace, handleArchiveGroup } = guards;
   useEffect(() => listenArchiveRequests((id) => void handleArchiveSpace(id)), [handleArchiveSpace]);
+  useEffect(
+    () => listenGroupArchiveRequests((id) => void handleArchiveGroup(id)),
+    [handleArchiveGroup],
+  );
 
   return { ...guards, disposeTab };
 }

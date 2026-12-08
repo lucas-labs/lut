@@ -4,22 +4,25 @@ import { canSaveSpaces, saveState } from './store';
 import { spaceWrites } from './useSpacePersistence';
 import { useSpaces } from './useSpaces';
 
-let saving: Promise<boolean> | null = null;
+/** Per ephemeral Space, its save in progress. */
+const saving = new Map<string, Promise<boolean>>();
 
 /**
  * Saves the ephemeral Space and its tabs to disk right away. Returns false, with a toast, if a
- * write fails; concurrent calls share one save.
+ * write fails; concurrent calls for one Space share one save.
  */
 export function saveEphemeralSpace(id: string): Promise<boolean> {
-  saving ??= save(id).finally(() => {
-    saving = null;
-  });
-  return saving;
+  let pending = saving.get(id);
+  if (!pending) {
+    pending = save(id).finally(() => saving.delete(id));
+    saving.set(id, pending);
+  }
+  return pending;
 }
 
-/** Done once the Save running now is, at once when none is: what lut closes with is then written. */
+/** Done once every Save running now is, at once when none is: what lut closes with is then written. */
 export async function waitForSpaceSave(): Promise<void> {
-  await saving;
+  await Promise.all(saving.values());
 }
 
 async function save(id: string): Promise<boolean> {

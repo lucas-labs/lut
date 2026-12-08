@@ -9,7 +9,14 @@ import {
 } from '@/app/hooks/tabCloseGuards';
 import { hasUnsavedChanges } from '@/modules/navigation';
 import { usePreferencesStore } from '@/modules/settings/preferences';
-import { canArchive, useSpaces } from '@/modules/spaces';
+import {
+  type ArchiveOutcome,
+  canArchive,
+  canRemoveGroup,
+  type ProgramsCheck,
+  spacesIn,
+  useSpaces,
+} from '@/modules/spaces';
 import {
   type CloseTabsPlan,
   planCloseOtherTabs,
@@ -33,7 +40,16 @@ type Params = {
   disposeTab: (id: number) => void;
   disposeDeletedTabs: (ids: number[]) => void;
   disposeTabs: (anchorId: number, plan: CloseTabsPlan) => void;
-  archiveSpace: (spaceId: string) => void;
+  archiveSpace: (
+    spaceId: string,
+    acknowledged: number[],
+    programsAccepted: ProgramsCheck,
+  ) => Promise<ArchiveOutcome>;
+  archiveGroup: (
+    groupId: string,
+    acknowledged: number[],
+    programsAccepted: ProgramsCheck,
+  ) => Promise<ArchiveOutcome>;
 };
 
 /**
@@ -48,6 +64,7 @@ export function useTabCloseGuards({
   disposeDeletedTabs,
   disposeTabs,
   archiveSpace,
+  archiveGroup,
 }: Params) {
   const tabsRef = useRef(tabs);
   const activeIdRef = useRef(activeId);
@@ -117,6 +134,11 @@ export function useTabCloseGuards({
     [],
   );
 
+  const groupTabIds = useCallback((groupId: string) => {
+    const inGroup = new Set(spacesIn(useSpaces.getState().spaces, groupId).map((s) => s.id));
+    return tabsRef.current.filter((tab) => inGroup.has(tab.spaceId)).map((tab) => tab.id);
+  }, []);
+
   const withCurrentActive = useCallback(
     (plan: CloseTabsPlan): CloseTabsPlan => ({
       closeIds: plan.closeIds,
@@ -155,58 +177,147 @@ export function useTabCloseGuards({
     [handleCloseMany],
   );
 
+  /**
+   * Checks the tabs `tabIds()` names again until they stop changing, so a tab moved in during a check is checked too.
+   * Returns null when a newer request took over.
+   */
+  const checkSteady = useCallback(
+    async (tabIds: () => number[], requestId: number) => {
+      let closeIds = tabIds();
+      let hazards = await evaluateCloseMany(closeIds);
+      if (requestId !== closeManyRequestRef.current) return null;
+      for (let now = tabIds(); !sameIds(now, closeIds); now = tabIds()) {
+        closeIds = now;
+        hazards = await evaluateCloseMany(closeIds);
+        if (requestId !== closeManyRequestRef.current) return null;
+      }
+      return { closeIds, hazards };
+    },
+    [evaluateCloseMany],
+  );
+
+  /** Returns a check that the tabs about to close run no program but in `accepted`, the busy panes accepted. */
+  const programsWithin = useCallback(
+    (accepted: readonly number[]): ProgramsCheck =>
+      async (tabIds) => {
+        const { busyLeafIds } = await evaluateCloseMany(tabIds);
+        return busyLeafIds.every((id) => accepted.includes(id));
+      },
+    [evaluateCloseMany],
+  );
+
+  /**
+   * Runs `archive`, after asking with `ask` when the tabs it closes, `tabIds()`, hold unsaved changes or running
+   * programs.
+   */
+  const guardArchive = useCallback(
+    async (
+      tabIds: () => number[],
+      ask: (closeIds: number[], hazards: CloseManyHazards) => void,
+      archive: (acknowledged: number[], programsAccepted: ProgramsCheck) => Promise<ArchiveOutcome>,
+    ) => {
+      // An editor changed or a program started while the archive was written stops it: the tabs are checked
+      // again, and lut asks.
+      let outcome: ArchiveOutcome = 'unconfirmed';
+      while (outcome === 'unconfirmed') {
+        const checked = await checkSteady(tabIds, ++closeManyRequestRef.current);
+        if (!checked) return;
+        if (hasCloseManyHazards(checked.hazards)) {
+          ask(checked.closeIds, checked.hazards);
+          return;
+        }
+        outcome = await archive([], programsWithin([]));
+      }
+    },
+    [checkSteady, programsWithin],
+  );
+
   /** Archives a Space, asking first when its tabs hold unsaved changes or running programs. */
   const handleArchiveSpace = useCallback(
     async (spaceId: string) => {
-      if (!canArchive(useSpaces.getState().spaces, spaceId)) return;
-      const requestId = ++closeManyRequestRef.current;
-      let closeIds = spaceTabIds(spaceId);
-      let hazards = await evaluateCloseMany(closeIds);
-      if (requestId !== closeManyRequestRef.current) return;
-      // A tab moved into the Space during the check would close unchecked, so it is checked too.
-      for (let now = spaceTabIds(spaceId); !sameIds(now, closeIds); now = spaceTabIds(spaceId)) {
-        closeIds = now;
-        hazards = await evaluateCloseMany(closeIds);
-        if (requestId !== closeManyRequestRef.current) return;
-      }
-      if (hasCloseManyHazards(hazards)) {
-        const spaceName = useSpaces.getState().spaces.find((s) => s.id === spaceId)?.name ?? '';
-        setPendingCloseMany({ kind: 'archive', spaceId, spaceName, closeIds, ...hazards });
-        return;
-      }
-      archiveSpace(spaceId);
+      if (!canArchive(useSpaces.getState(), spaceId)) return;
+      await guardArchive(
+        () => spaceTabIds(spaceId),
+        (closeIds, hazards) => {
+          const spaceName = useSpaces.getState().spaces.find((s) => s.id === spaceId)?.name ?? '';
+          setPendingCloseMany({ kind: 'archive', spaceId, spaceName, closeIds, ...hazards });
+        },
+        (acknowledged, programsAccepted) => archiveSpace(spaceId, acknowledged, programsAccepted),
+      );
     },
-    [archiveSpace, evaluateCloseMany, spaceTabIds],
+    [archiveSpace, guardArchive, spaceTabIds],
+  );
+
+  /** Archives a Space group, asking first when its Spaces' tabs hold unsaved changes or running programs. */
+  const handleArchiveGroup = useCallback(
+    async (groupId: string) => {
+      if (!canRemoveGroup(useSpaces.getState().groups, groupId)) return;
+      await guardArchive(
+        () => groupTabIds(groupId),
+        (closeIds, hazards) => {
+          const groupName = useSpaces.getState().groups.find((g) => g.id === groupId)?.name ?? '';
+          setPendingCloseMany({ kind: 'archiveGroup', groupId, groupName, closeIds, ...hazards });
+        },
+        (acknowledged, programsAccepted) => archiveGroup(groupId, acknowledged, programsAccepted),
+      );
+    },
+    [archiveGroup, guardArchive, groupTabIds],
   );
 
   const confirmCloseMany = useCallback(async () => {
     if (pendingCloseMany === null) return;
     const requestId = ++closeManyRequestRef.current;
     setCloseManyConfirming(true);
-    // A Space's tabs are read again: one opened in it since is closed too, so it is checked too.
-    const pending =
-      pendingCloseMany.kind === 'archive'
-        ? { ...pendingCloseMany, closeIds: spaceTabIds(pendingCloseMany.spaceId) }
-        : pendingCloseMany;
-    const hazards = await evaluateCloseMany(
-      pending.kind === 'archive' ? pending.closeIds : pending.plan.closeIds,
-    );
-    if (requestId !== closeManyRequestRef.current) return;
+    // A Space's or a group's tabs are read again until they stop changing: one opened or moved in since is closed
+    // too, so it is checked too.
+    const current = pendingCloseMany;
+    let pending: typeof current;
+    let hazards: CloseManyHazards;
+    if (current.kind === 'archive' || current.kind === 'archiveGroup') {
+      const tabIds =
+        current.kind === 'archive'
+          ? () => spaceTabIds(current.spaceId)
+          : () => groupTabIds(current.groupId);
+      const checked = await checkSteady(tabIds, requestId);
+      if (!checked) return;
+      pending = { ...current, closeIds: checked.closeIds };
+      hazards = checked.hazards;
+    } else {
+      hazards = await evaluateCloseMany(current.plan.closeIds);
+      if (requestId !== closeManyRequestRef.current) return;
+      pending = current;
+    }
     if (hasNewCloseManyHazards(pending, hazards)) {
       setPendingCloseMany({ ...pending, ...hazards });
       setCloseManyConfirming(false);
       return;
     }
-    if (pending.kind === 'archive') archiveSpace(pending.spaceId);
-    else disposeTabs(pending.anchorId, withCurrentActive(pending.plan));
+    if (pending.kind !== 'archive' && pending.kind !== 'archiveGroup') {
+      disposeTabs(pending.anchorId, withCurrentActive(pending.plan));
+    }
     setPendingCloseMany(null);
     setCloseManyConfirming(false);
+    // What was accepted closes; an editor changed or a program started since stops the archive, and lut asks again.
+    const programsAccepted = programsWithin(hazards.busyLeafIds);
+    if (pending.kind === 'archive') {
+      const outcome = await archiveSpace(pending.spaceId, hazards.dirtyIds, programsAccepted);
+      if (outcome === 'unconfirmed') void handleArchiveSpace(pending.spaceId);
+    } else if (pending.kind === 'archiveGroup') {
+      const outcome = await archiveGroup(pending.groupId, hazards.dirtyIds, programsAccepted);
+      if (outcome === 'unconfirmed') void handleArchiveGroup(pending.groupId);
+    }
   }, [
     pendingCloseMany,
     archiveSpace,
+    archiveGroup,
+    handleArchiveSpace,
+    handleArchiveGroup,
+    programsWithin,
+    checkSteady,
     disposeTabs,
     evaluateCloseMany,
     spaceTabIds,
+    groupTabIds,
     withCurrentActive,
   ]);
 
@@ -268,6 +379,7 @@ export function useTabCloseGuards({
     handleCloseTabsToRight,
     handleCloseOtherTabs,
     handleArchiveSpace,
+    handleArchiveGroup,
     confirmClose,
     cancelClose,
     confirmTerminalClose,

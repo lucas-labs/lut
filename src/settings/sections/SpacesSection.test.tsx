@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { SpaceMeta } from '@/modules/spaces/lib/store';
+import type { SpaceGroup, SpaceMeta } from '@/modules/spaces/lib/store';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,14 +7,32 @@ import { SpacesSection } from './SpacesSection';
 
 const spaces = vi.hoisted(() => ({
   list: null as SpaceMeta[] | null,
-  canRemove: true,
+  groups: [{ id: 'default', name: 'Default' }] as SpaceGroup[],
+  /** The ids sent as removable; null sends every listed Space's. */
+  removable: null as string[] | null,
+  ephemeralGroupIds: [] as string[],
   edits: [] as unknown[],
+  sent: [] as unknown[],
   unarchived: [] as string[],
   archivedIds: [] as string[],
   deleted: [] as string[],
 }));
-vi.mock('@/modules/spaces', () => ({
-  useSavedSpaces: () => spaces.list && { spaces: spaces.list, canRemove: spaces.canRemove },
+vi.mock('@/modules/spaces', async () => ({
+  NewSpaceGroupDialog: (await import('@/modules/spaces/components/NewSpaceGroupDialog')).NewSpaceGroupDialog,
+  useSavedSpaces: () =>
+    spaces.list && {
+      spaces: spaces.list,
+      groups: spaces.groups,
+      activeGroupId: 'default',
+      removable: spaces.removable ?? spaces.list.filter((s) => !s.archived).map((s) => s.id),
+      ephemeralGroupIds: spaces.ephemeralGroupIds,
+    },
+  requestCreateGroup: vi.fn(async (name: string) => void spaces.sent.push(['create', name])),
+  requestRenameGroup: vi.fn(async (id: string, name: string) => void spaces.sent.push(['rename', id, name])),
+  requestReorderGroups: vi.fn(async (ids: string[]) => void spaces.sent.push(['reorder', ids])),
+  requestArchiveGroup: vi.fn(async (id: string) => void spaces.sent.push(['archive', id])),
+  requestUnarchiveGroup: vi.fn(async (id: string) => void spaces.sent.push(['unarchive', id])),
+  requestDeleteGroup: vi.fn(async (id: string) => void spaces.sent.push(['delete', id])),
   editSpace: vi.fn(async (id: string, patch: unknown) => void spaces.edits.push([id, patch])),
   requestUnarchive: vi.fn(async (id: string) => void spaces.unarchived.push(id)),
   requestArchive: vi.fn(async (id: string) => void spaces.archivedIds.push(id)),
@@ -39,6 +57,7 @@ const space = (id: string, over: Partial<SpaceMeta> = {}): SpaceMeta => ({
   name: id.toUpperCase(),
   root: null,
   toolsFollow: 'pane',
+  groupId: 'default',
   createdAt: 0,
   updatedAt: 0,
   ...over,
@@ -52,11 +71,14 @@ async function render(item?: string) {
   await act(async () => root.render(createElement(SpacesSection, { openTab, item })));
 }
 
+/** The Spaces the list shows, without the group headings and New group. */
 const listed = () =>
-  [...host.querySelectorAll('nav[aria-label="Spaces"] button')].map((b) => ({
-    name: b.textContent,
-    current: b.getAttribute('aria-current') === 'true',
-  }));
+  [...host.querySelectorAll('nav[aria-label="Spaces"] button')]
+    .filter((b) => !b.closest('[data-group-id]') && b.textContent !== 'New group')
+    .map((b) => ({
+      name: b.textContent,
+      current: b.getAttribute('aria-current') === 'true',
+    }));
 const rowOf = (title: string) =>
   [...host.querySelectorAll('[data-slot="setting-row"]')].find(
     (r) => r.querySelector('.font-medium')?.textContent === title,
@@ -74,11 +96,14 @@ async function enter(title: string, text: string) {
 
 beforeEach(() => {
   spaces.list = [space('a', { root: 'C:/a' }), space('b', { color: 'blue' })];
+  spaces.groups = [{ id: 'default', name: 'Default' }];
+  spaces.removable = null;
+  spaces.ephemeralGroupIds = [];
   spaces.edits = [];
+  spaces.sent = [];
   spaces.unarchived = [];
   spaces.archivedIds = [];
   spaces.deleted = [];
-  spaces.canRemove = true;
   folders.clear();
   picked.path = null;
   host = document.createElement('div');
@@ -161,10 +186,11 @@ describe('Settings › Spaces', () => {
     expect(spaces.edits[spaces.edits.length - 1]).toEqual(['b', { toolsFollow: 'space' }]);
   });
 
-  it('points to General when only the ephemeral Space exists', async () => {
+  it('points to General when only the ephemeral Space exists, and offers New group', async () => {
     spaces.list = [];
     await render();
     expect(host.textContent).toContain('No saved Spaces yet.');
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'New group')).toBe(true);
     await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'General')?.click());
     expect(openTab).toHaveBeenCalledWith('general');
   });
@@ -192,7 +218,7 @@ describe('archived Spaces in Settings › Spaces', () => {
   });
 
   it('offers neither Archive nor Delete for the last Space', async () => {
-    spaces.canRemove = false;
+    spaces.removable = [];
     await render();
     expect(action('Archive')).toBeUndefined();
     expect(host.querySelector('button[aria-label="Delete space"]')).toBeNull();
@@ -221,5 +247,159 @@ describe('archived Spaces in Settings › Spaces', () => {
     await render();
     expect(listed()).toEqual([{ name: 'Z', current: true }]);
     expect(unarchive()).toBeDefined();
+  });
+});
+
+describe('Space groups in Settings › Spaces', () => {
+  const nav = () => host.querySelector('nav[aria-label="Spaces"]') as HTMLElement;
+  const entries = () => [...nav().querySelectorAll('button, h2')].map((e) => e.textContent);
+  const heading = (name: string) =>
+    [...nav().querySelectorAll('[data-group-id] button')].find((b) => b.textContent === name) as HTMLButtonElement;
+  const action = (name: string) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement | undefined;
+  const deleteGroup = () => host.querySelector<HTMLButtonElement>('button[aria-label="Delete group"]');
+
+  beforeEach(() => {
+    spaces.groups = [
+      { id: 'default', name: 'Default' },
+      { id: 'work', name: 'Work' },
+      { id: 'old', name: 'Old', archived: true },
+    ];
+    spaces.list = [
+      space('a'),
+      space('w', { groupId: 'work' }),
+      space('z', { groupId: 'work', archived: true }),
+      space('o', { groupId: 'old' }),
+    ];
+  });
+
+  it('lists each group with its Spaces, then the archived groups and Spaces', async () => {
+    await render();
+    expect(entries()).toEqual(['Default', 'A', 'Work', 'W', 'New group', 'Archived', 'Old', 'O', 'Z']);
+  });
+
+  it("shows a group's settings when chosen, and renames it", async () => {
+    await render();
+    await act(async () => heading('Work').click());
+    expect(heading('Work').getAttribute('aria-current')).toBe('true');
+    expect(listed().every((e) => !e.current)).toBe(true);
+    await enter('Name', 'Job');
+    await enter('Name', '  ');
+    expect(spaces.sent).toEqual([['rename', 'work', 'Job']]);
+  });
+
+  it('creates a group with New group, asking for a name', async () => {
+    await render();
+    await act(async () => action('New group')?.click());
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Group name"]') as HTMLInputElement;
+    expect(input.getAttribute('aria-required')).toBe('true');
+    // The dialog is rendered outside the section.
+    const create = () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Create');
+    await act(async () => create()?.click());
+    expect(document.body.textContent).toContain('Name is required');
+    await act(async () => {
+      setValue?.call(input, ' Side ');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => create()?.click());
+    expect(spaces.sent).toEqual([['create', 'Side']]);
+  });
+
+  it('moves a Space to another live group', async () => {
+    await render('a');
+    await act(async () => {
+      rowOf('Group')
+        .querySelector('[role="combobox"]')
+        ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    const options = [...document.querySelectorAll('[role="option"]')];
+    expect(options.map((o) => o.textContent)).toEqual(['Default', 'Work']);
+    await act(async () => options[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(spaces.edits).toEqual([['a', { groupId: 'work' }]]);
+  });
+
+  it('reorders the live groups by dragging a heading', async () => {
+    await render();
+    const from = heading('Work');
+    const to = heading('Default');
+    const elementFromPoint = vi.spyOn(document, 'elementFromPoint').mockReturnValue(to);
+    await act(async () => {
+      from.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientY: 0 }));
+      from.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, button: 0, pointerId: 1, clientY: -20 }));
+    });
+    await act(async () => {
+      from.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1, clientY: -20 }));
+    });
+    elementFromPoint.mockRestore();
+    expect(spaces.sent).toEqual([['reorder', ['work', 'default']]]);
+  });
+
+  it('archives a live group and unarchives an archived one', async () => {
+    await render();
+    await act(async () => heading('Work').click());
+    await act(async () => action('Archive')?.click());
+    await act(async () => heading('Old').click());
+    expect(action('Archive')).toBeUndefined();
+    await act(async () => action('Unarchive')?.click());
+    expect(spaces.sent).toEqual([
+      ['archive', 'work'],
+      ['unarchive', 'old'],
+    ]);
+  });
+
+  it('deletes a group after naming how many Spaces go with it, archived ones counted', async () => {
+    await render();
+    await act(async () => heading('Work').click());
+    await act(async () => deleteGroup()?.click());
+    const dialog = document.querySelector('[role="alertdialog"]') as HTMLElement;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Delete group “Work” and its 2 Spaces?');
+    const confirm = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Delete');
+    await act(async () => confirm?.click());
+    expect(spaces.sent).toEqual([['delete', 'work']]);
+  });
+
+  it('offers neither Archive nor Delete for the last live group', async () => {
+    spaces.groups = [{ id: 'default', name: 'Default' }, spaces.groups[2]];
+    spaces.list = [space('a'), space('o', { groupId: 'old' })];
+    await render();
+    await act(async () => heading('Default').click());
+    expect(action('Archive')).toBeUndefined();
+    expect(deleteGroup()).toBeNull();
+    await act(async () => heading('Old').click());
+    expect(deleteGroup()).not.toBeNull();
+  });
+
+  it('offers only Delete for a Space of an archived group', async () => {
+    await render('o');
+    expect(action('Unarchive')).toBeUndefined();
+    expect(action('Archive')).toBeUndefined();
+    expect(host.querySelector('button[aria-label="Delete space"]')).not.toBeNull();
+  });
+
+  it("shows an archived group's Space in its group, which can't be chosen", async () => {
+    await render('o');
+    expect(rowOf('Group').textContent).toContain('Old');
+    await act(async () => {
+      rowOf('Group')
+        .querySelector('[role="combobox"]')
+        ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+    const options = [...document.querySelectorAll('[role="option"]')];
+    expect(options.map((o) => [o.textContent, o.hasAttribute('data-disabled')])).toEqual([
+      ['Default', false],
+      ['Work', false],
+      ['Old', true],
+    ]);
+  });
+
+  it("warns that deleting a group closes its ephemeral Space's tabs", async () => {
+    spaces.groups = [...spaces.groups, { id: 'side', name: 'Side' }];
+    spaces.ephemeralGroupIds = ['side'];
+    await render();
+    await act(async () => heading('Side').click());
+    await act(async () => deleteGroup()?.click());
+    const dialog = document.querySelector('[role="alertdialog"]') as HTMLElement;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Delete group “Side”?');
+    expect(dialog.textContent).toContain("Its ephemeral Space's tabs close.");
   });
 });

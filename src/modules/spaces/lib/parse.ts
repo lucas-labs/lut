@@ -1,7 +1,8 @@
 import { ShapeError, shapeReaders } from '@/lib/shape';
 import { MAX_PANES_PER_TAB, type SplitDir } from '@/modules/terminal/lib/panes';
+import { DEFAULT_GROUP_ID, defaultGroup } from './groups';
 import type { SerializedNode, SerializedTab } from './serialize';
-import type { LoadedSpaces, SpaceMeta, SpaceState } from './store';
+import type { LoadedSpaces, SpaceGroup, SpaceMeta, SpaceState } from './store';
 import { TOOLS_FOLLOW_DEFAULT, type ToolsFollow } from './toolsFollow';
 
 const { fail, dict, text, flag, count, optional, oneOf, list } = shapeReaders('saved Spaces data');
@@ -17,9 +18,10 @@ export type BrokenTab = {
 
 export type ParsedSpaces = LoadedSpaces & { brokenTabs: BrokenTab[] };
 
-/** The store's keys: the Space list, the active Space, and each Space's saved state. */
+/** The store's keys: the Space list, the groups, the active group, and each Space's saved state. */
 export const SPACES_KEY = 'spaces';
-export const ACTIVE_KEY = 'activeId';
+export const GROUPS_KEY = 'groups';
+export const ACTIVE_GROUP_KEY = 'activeGroupId';
 export const stateKey = (id: string) => `state:${id}`;
 
 const splitDir = oneOf<SplitDir>(['row', 'col']);
@@ -119,6 +121,7 @@ function space(value: unknown, path: string): SpaceMeta {
   return {
     id: text(raw.id, `${path}.id`),
     name: text(raw.name, `${path}.name`),
+    groupId: optional(raw.groupId, `${path}.groupId`, text) ?? DEFAULT_GROUP_ID,
     root: raw.root === null ? null : text(raw.root, `${path}.root`),
     toolsFollow:
       optional(raw.toolsFollow, `${path}.toolsFollow`, toolsFollow) ?? TOOLS_FOLLOW_DEFAULT,
@@ -129,21 +132,55 @@ function space(value: unknown, path: string): SpaceMeta {
   };
 }
 
+function group(value: unknown, path: string): SpaceGroup {
+  const raw = dict(value, path);
+  const archived = optional(raw.archived, `${path}.archived`, flag) === true;
+  const activeId = optional(raw.activeId, `${path}.activeId`, text);
+  return {
+    id: text(raw.id, `${path}.id`),
+    name: text(raw.name, `${path}.name`),
+    ...(archived && { archived: true as const }),
+    ...(activeId !== undefined && { activeId }),
+  };
+}
+
+/** Fails on an id used twice in a list. */
+function uniqueIds(items: { id: string }[], key: string): void {
+  const ids = new Set<string>();
+  items.forEach(({ id }, index) => {
+    if (ids.has(id)) fail(`${key}[${index}].id`);
+    ids.add(id);
+  });
+}
+
+/**
+ * Returns the groups with every Space in one: a Space of no known group goes to Default, which is added when missing,
+ * as it is when no group is saved.
+ */
+function groupsFor(
+  saved: SpaceGroup[],
+  spaces: SpaceMeta[],
+): { groups: SpaceGroup[]; spaces: SpaceMeta[] } {
+  const known = new Set(saved.map((g) => g.id));
+  const placed = spaces.map((s) =>
+    known.has(s.groupId) ? s : { ...s, groupId: DEFAULT_GROUP_ID },
+  );
+  const needsDefault = saved.length === 0 || placed.some((s) => !known.has(s.groupId));
+  return { groups: needsDefault ? [defaultGroup(), ...saved] : saved, spaces: placed };
+}
+
 /**
  * Validates the store's entries. Skips and reports broken tabs and ignores unknown keys; throws a
  * `ShapeError` naming the field when anything else doesn't match.
  */
 export function parseSpacesStore(entries: Iterable<[string, unknown]>): ParsedSpaces {
   const byKey = new Map(entries);
-  const spaces = optional(byKey.get(SPACES_KEY), SPACES_KEY, list(space)) ?? [];
-  const ids = new Set<string>();
-  spaces.forEach(({ id }, index) => {
-    if (ids.has(id)) fail(`spaces[${index}].id`);
-    ids.add(id);
-  });
-  const rawActive = byKey.get(ACTIVE_KEY);
-  const activeId =
-    rawActive === undefined || rawActive === null ? null : text(rawActive, ACTIVE_KEY);
+  const read = optional(byKey.get(SPACES_KEY), SPACES_KEY, list(space)) ?? [];
+  uniqueIds(read, SPACES_KEY);
+  const savedGroups = optional(byKey.get(GROUPS_KEY), GROUPS_KEY, list(group)) ?? [];
+  uniqueIds(savedGroups, GROUPS_KEY);
+  const { groups, spaces } = groupsFor(savedGroups, read);
+  const activeGroupId = optional(byKey.get(ACTIVE_GROUP_KEY), ACTIVE_GROUP_KEY, text) ?? null;
   const states = new Map<string, SpaceState>();
   const brokenTabs: BrokenTab[] = [];
   for (const { id } of spaces) {
@@ -151,5 +188,5 @@ export function parseSpacesStore(entries: Iterable<[string, unknown]>): ParsedSp
     const saved = byKey.get(key);
     if (saved !== undefined) states.set(id, state(saved, key, id, brokenTabs));
   }
-  return { spaces, activeId, states, brokenTabs };
+  return { spaces, groups, activeGroupId, states, brokenTabs };
 }

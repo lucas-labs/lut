@@ -43,6 +43,7 @@ const space = {
   name: 'A',
   root: null,
   toolsFollow: 'pane' as const,
+  groupId: 'default',
   createdAt: 1,
   updatedAt: 1,
 };
@@ -50,7 +51,7 @@ const space = {
 async function writeEverything(store: Awaited<ReturnType<typeof loadStore>>) {
   disk.calls = [];
   await store.saveSpacesList([]);
-  await store.saveActiveId('a');
+  await store.saveActiveGroupId('default');
   await store.saveState('a', { tabs: [], activeTabIndex: 0 });
   await store.deleteSpaceData('a');
   return disk.calls;
@@ -70,14 +71,15 @@ describe('loadAll', () => {
   it('has native check the file before the store plugin reads it, and loads a valid store', async () => {
     disk.entries = [
       ['spaces', [space]],
-      ['activeId', 'a'],
+      ['activeGroupId', 'default'],
     ];
     const store = await loadStore();
     const load = await store.loadAll();
 
     expect(disk.calls).toEqual(['spaces_store_open', 'entries']);
     expect(load.data.spaces).toEqual([space]);
-    expect(load.data.activeId).toBe('a');
+    expect(load.data.activeGroupId).toBe('default');
+    expect(load.data.groups).toEqual([{ id: 'default', name: 'Default' }]);
     expect(load.recovered).toBeNull();
     expect(load.brokenTabsCopy).toBeNull();
     expect(await writeEverything(store)).toHaveLength(4);
@@ -125,7 +127,12 @@ describe('loadAll', () => {
       'clear',
       'save',
     ]);
-    expect(load.data).toEqual({ spaces: [], activeId: null, states: new Map() });
+    expect(load.data).toEqual({
+      spaces: [],
+      groups: [{ id: 'default', name: 'Default' }],
+      activeGroupId: null,
+      states: new Map(),
+    });
     expect(load.recovered).toEqual({
       backupPath: '/data/lut-spaces.corrupt-1.json',
       reason: 'Unexpected saved Spaces data at spaces[0].name',

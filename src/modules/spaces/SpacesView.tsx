@@ -1,3 +1,4 @@
+import { DropLine } from '@/components/DropLine';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   ContextMenu,
@@ -8,6 +9,7 @@ import {
 } from '@/components/ui/context-menu';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { type DropEdge, placeBeside, usePointerDrag } from '@/lib/usePointerDrag';
 import { type RovingItem, useRovingFocus } from '@/lib/useRovingFocus';
 import { cn } from '@/lib/utils';
 import { labelFor, type Tab, TabIcon } from '@/modules/navigation';
@@ -35,7 +37,7 @@ import { isEphemeralSpace } from './lib/ephemeral';
 import { saveEphemeralSpace } from './lib/saveSpace';
 import { accentFor } from './lib/spaceColor';
 import type { SpaceMeta } from './lib/store';
-import { useSpaces } from './lib/useSpaces';
+import { useGroupSpaces, useSpaces } from './lib/useSpaces';
 
 type Props = {
   tabs: Tab[];
@@ -61,8 +63,6 @@ type Props = {
 /** How a space's live state shows on the compact sidebar: a dot on its button, or words in its tooltip. */
 export type SpaceStatusLook = 'dot' | 'label';
 
-type Edge = 'top' | 'bottom';
-
 const HIDDEN_SCROLLBAR = '[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
 
 /** A space's mark on the compact sidebar: the first character of its name, upper-cased; an emoji stays whole. */
@@ -74,18 +74,12 @@ export function spaceInitial(name: string): string {
 /** Why the ephemeral Space carries its mark. */
 const EPHEMERAL_SPACE_HINT = "This Space isn't saved: it starts fresh each time lut opens.";
 
-type DragState = {
-  pointerId: number;
-  startX: number;
-  startY: number;
-  kind: 'space' | 'tab';
-  id: string | number;
-  active: boolean;
-};
+/** What a drag carries: a Space, or a tab. */
+type Dragged = { kind: 'space' | 'tab'; id: string | number };
 
 type DropTarget =
-  | { kind: 'space'; spaceId: string; edge: Edge }
-  | { kind: 'tab'; tabId: number; edge: Edge }
+  | { kind: 'space'; spaceId: string; edge: DropEdge }
+  | { kind: 'tab'; tabId: number; edge: DropEdge }
   | { kind: 'into-space'; spaceId: string };
 
 function subtitleFor(tab: Tab): string | null {
@@ -123,7 +117,7 @@ export function SpacesView({
   // The rail lists the active Space's tabs on its own: its Spaces never expand.
   const expandable = !onRail;
   const allowsShellTitle = useShellTitlePolicy();
-  const spaces = useSpaces((s) => s.spaces);
+  const spaces = useGroupSpaces();
   const activeId = useSpaces((s) => s.activeId);
   // The list's background, below and between the rows, drags the window.
   const dragRegion = useDragRegion();
@@ -135,8 +129,6 @@ export function SpacesView({
   // Every Space starts collapsed; its menu expands it.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
-  const drag = useRef<DragState | null>(null);
-  const dropRef = useRef<DropTarget | null>(null);
   // The spaces are one Tab stop, the arrow keys move between them; the + is its own stop.
   const roving = useRovingFocus(
     spaces.map((sp) => sp.id),
@@ -151,12 +143,45 @@ export function SpacesView({
       ?.querySelector<HTMLElement>(`[data-space-id="${CSS.escape(activeId ?? '')}"]`)
       ?.scrollIntoView({ block: 'nearest' });
   }, [activeId, compact]);
-  const [dragging, setDragging] = useState<{
-    kind: 'space' | 'tab';
-    id: string | number;
-  } | null>(null);
-  const [drop, setDrop] = useState<DropTarget | null>(null);
-  const [overlay, setOverlay] = useState<{ x: number; y: number } | null>(null);
+  const {
+    dragging,
+    drop,
+    overlay,
+    onPointerDown: press,
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel,
+  } = usePointerDrag<Dragged, DropTarget>({
+    target: (hit, edge, st) => {
+      const kind = hit.getAttribute('data-drop');
+      if (st.kind === 'space') {
+        const spaceId = kind === 'space' ? hit.getAttribute('data-space-id') : null;
+        return spaceId && spaceId !== st.id ? { kind: 'space', spaceId, edge } : null;
+      }
+      if (kind === 'tab') {
+        const tabId = Number(hit.getAttribute('data-tab-id'));
+        return tabId !== st.id ? { kind: 'tab', tabId, edge } : null;
+      }
+      const spaceId = kind === 'space' ? hit.getAttribute('data-space-id') : null;
+      return spaceId ? { kind: 'into-space', spaceId } : null;
+    },
+    onDrop: (st, dt) => {
+      if (st.kind === 'space' && dt.kind === 'space') {
+        const order = placeBeside(
+          spaces.map((s) => s.id),
+          st.id as string,
+          dt.spaceId,
+          dt.edge,
+        );
+        if (order) onReorderSpaces(order);
+      } else if (st.kind === 'tab') {
+        if (dt.kind === 'tab') onReorderTab(st.id as number, dt.tabId, dt.edge);
+        else if (dt.kind === 'into-space') onMoveTabToSpace(st.id as number, dt.spaceId);
+      }
+    },
+  });
+
+  const onPointerDown = (e: React.PointerEvent, kind: Dragged['kind'], id: string | number) => press(e, { kind, id });
 
   const tabsBySpace = useMemo(() => {
     const m = new Map<string, Tab[]>();
@@ -178,96 +203,6 @@ export function SpacesView({
       else next.add(id);
       return next;
     });
-
-  const endDrag = (el: Element) => {
-    const st = drag.current;
-    if (st) el.releasePointerCapture?.(st.pointerId);
-    drag.current = null;
-    dropRef.current = null;
-    setDragging(null);
-    setDrop(null);
-    setOverlay(null);
-    document.body.style.userSelect = '';
-  };
-
-  const onPointerDown = (e: React.PointerEvent, kind: 'space' | 'tab', id: string | number) => {
-    if (e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('[data-no-drag]')) return;
-    drag.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      kind,
-      id,
-      active: false,
-    };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-
-  const onPointerMove = (e: React.PointerEvent) => {
-    const st = drag.current;
-    if (!st || st.pointerId !== e.pointerId) return;
-    if (!st.active) {
-      if (Math.hypot(e.clientX - st.startX, e.clientY - st.startY) < 5) return;
-      st.active = true;
-      setDragging({ kind: st.kind, id: st.id });
-      document.body.style.userSelect = 'none';
-    }
-    e.preventDefault();
-    setOverlay({ x: e.clientX, y: e.clientY });
-
-    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-drop]');
-    if (!hit) {
-      dropRef.current = null;
-      setDrop(null);
-      return;
-    }
-    const rect = hit.getBoundingClientRect();
-    const edge: Edge = e.clientY < rect.top + rect.height / 2 ? 'top' : 'bottom';
-    const kind = hit.getAttribute('data-drop');
-    let next: DropTarget | null = null;
-    if (st.kind === 'space') {
-      if (kind === 'space') {
-        const spaceId = hit.getAttribute('data-space-id');
-        if (spaceId && spaceId !== st.id) next = { kind: 'space', spaceId, edge };
-      }
-    } else if (kind === 'tab') {
-      const tabId = Number(hit.getAttribute('data-tab-id'));
-      if (tabId !== st.id) next = { kind: 'tab', tabId, edge };
-    } else if (kind === 'space') {
-      const spaceId = hit.getAttribute('data-space-id');
-      if (spaceId) next = { kind: 'into-space', spaceId };
-    }
-    dropRef.current = next;
-    setDrop(next);
-  };
-
-  const commit = () => {
-    const st = drag.current;
-    const dt = dropRef.current;
-    if (!st?.active || !dt) return;
-    if (st.kind === 'space' && dt.kind === 'space') {
-      const without = spaces.map((s) => s.id).filter((id) => id !== st.id);
-      let idx = without.indexOf(dt.spaceId);
-      if (idx < 0) return;
-      if (dt.edge === 'bottom') idx += 1;
-      without.splice(idx, 0, st.id as string);
-      onReorderSpaces(without);
-    } else if (st.kind === 'tab') {
-      if (dt.kind === 'tab') onReorderTab(st.id as number, dt.tabId, dt.edge);
-      else if (dt.kind === 'into-space') onMoveTabToSpace(st.id as number, dt.spaceId);
-    }
-  };
-
-  // A cancelled pointer (the system took it) drops the drag: no reorder, no switch.
-  const onPointerCancel = (e: React.PointerEvent) => endDrag(e.currentTarget);
-
-  const onPointerUp = (e: React.PointerEvent, onActivate?: () => void) => {
-    const st = drag.current;
-    if (st?.active) commit();
-    else if (st) onActivate?.();
-    endDrag(e.currentTarget);
-  };
 
   const rows = spaces.map((sp) => (
     <SpaceRow
@@ -771,18 +706,6 @@ function TabRow({
         </Button>
       </div>
     </div>
-  );
-}
-
-function DropLine({ edge }: { edge: Edge }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        'pointer-events-none absolute inset-x-1 z-10 h-0.5 rounded-full bg-primary',
-        edge === 'top' ? 'top-0 -translate-y-1/2' : 'bottom-0 translate-y-1/2',
-      )}
-    />
   );
 }
 

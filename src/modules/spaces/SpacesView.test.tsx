@@ -12,7 +12,8 @@ type SpacesViewProps = Parameters<typeof SpacesView>[0];
 vi.mock('./lib/store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lib/store')>()),
   saveSpacesList: vi.fn(async () => {}),
-  saveActiveId: vi.fn(async () => {}),
+  saveGroups: vi.fn(async () => {}),
+  saveActiveGroupId: vi.fn(async () => {}),
   saveState: vi.fn(async () => {}),
   deleteSpaceData: vi.fn(async () => {}),
   flushSpacesStore: vi.fn(async () => {}),
@@ -47,14 +48,24 @@ beforeEach(() => {
   vi.clearAllMocks();
   useSpaces.getState().hydrate(
     [
-      { id: 'a', name: 'Alpha', root: null, color: 'cyan', toolsFollow: 'pane', createdAt: 0, updatedAt: 0 },
-      { id: 'b', name: 'Beta', root: null, toolsFollow: 'pane', createdAt: 0, updatedAt: 0 },
+      {
+        id: 'a',
+        name: 'Alpha',
+        root: null,
+        color: 'cyan',
+        toolsFollow: 'pane',
+        groupId: 'default',
+        createdAt: 0,
+        updatedAt: 0,
+      },
+      { id: 'b', name: 'Beta', root: null, toolsFollow: 'pane', groupId: 'default', createdAt: 0, updatedAt: 0 },
       {
         id: EPHEMERAL_SPACE_ID,
         name: 'Ephemeral',
         ephemeral: { name: 'Ephemeral' },
         root: null,
         toolsFollow: 'pane',
+        groupId: 'default',
         createdAt: 0,
         updatedAt: 0,
       },
@@ -112,6 +123,21 @@ async function chooseItem(label: string) {
 }
 
 describe('SpacesView', () => {
+  it("lists the active Space group's Spaces only, and follows the active Space into another group", async () => {
+    const { spaces } = useSpaces.getState();
+    const work = { ...spaces[1], id: 'w', name: 'Work space', groupId: 'work' };
+    useSpaces.getState().hydrate([...spaces, work], 'a', {}, undefined, [
+      { id: 'default', name: 'Default' },
+      { id: 'work', name: 'Work' },
+    ]);
+    await render();
+    expect(row('w')).toBeNull();
+    expect(row('b')).not.toBeNull();
+    await act(async () => useSpaces.getState().setActive('w'));
+    expect(row('w')?.getAttribute('aria-current')).toBe('true');
+    expect(row('a')).toBeNull();
+  });
+
   it('marks only the active row as current', async () => {
     await render();
     expect(row('a')?.getAttribute('aria-current')).toBe('true');
@@ -462,6 +488,7 @@ describe('SpacesView on the compact sidebar with many spaces', () => {
         name: `Space ${i}`,
         root: null,
         toolsFollow: 'pane' as const,
+        groupId: 'default',
         createdAt: 0,
         updatedAt: 0,
       })),
@@ -490,6 +517,7 @@ describe('SpacesView on the compact sidebar with many spaces', () => {
         name: `Space ${i}`,
         root: null,
         toolsFollow: 'pane' as const,
+        groupId: 'default',
         createdAt: 0,
         updatedAt: 0,
       })),

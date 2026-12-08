@@ -35,6 +35,7 @@ export type CloseManyPending = CloseManyHazards &
   (
     | { kind: CloseManyKind; anchorId: number; plan: CloseTabsPlan }
     | { kind: 'archive'; spaceId: string; spaceName: string; closeIds: number[] }
+    | { kind: 'archiveGroup'; groupId: string; groupName: string; closeIds: number[] }
   );
 
 export function hasCloseManyHazards(hazards: CloseManyHazards): boolean {

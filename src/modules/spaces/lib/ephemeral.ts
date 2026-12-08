@@ -5,8 +5,9 @@ export function isEphemeralSpace(space: SpaceMeta | undefined): boolean {
   return space?.ephemeral !== undefined;
 }
 
-export function renamedEphemeralSpace(spaces: SpaceMeta[]): SpaceMeta | null {
-  return spaces.find((s) => s.ephemeral !== undefined && s.name !== s.ephemeral.name) ?? null;
+/** Returns the ephemeral Spaces renamed since they started, at most one per group. */
+export function renamedEphemeralSpaces(spaces: SpaceMeta[]): SpaceMeta[] {
+  return spaces.filter((s) => s.ephemeral !== undefined && s.name !== s.ephemeral.name);
 }
 
 /**
@@ -20,11 +21,13 @@ export function ephemeralRoot(launchArgDir: string | null, root: string): string
 export function ephemeralSpaceMeta(
   prefs: EphemeralSpacePrefs,
   root: string | null,
+  groupId: string,
   now = Date.now(),
 ): SpaceMeta {
   return {
     id: newSpaceId(),
     name: prefs.name,
+    groupId,
     ephemeral: { name: prefs.name },
     root,
     toolsFollow: prefs.toolsFollow,
