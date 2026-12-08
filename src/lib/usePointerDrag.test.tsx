@@ -105,4 +105,23 @@ describe('dragging with the pointer', () => {
     expect(onDrop).not.toHaveBeenCalled();
     expect(onActivate).not.toHaveBeenCalled();
   });
+
+  it('drops a drag whose item lost the pointer without a release, and lets text be selected again', async () => {
+    const elementFromPoint = vi.spyOn(document, 'elementFromPoint').mockReturnValue(item('b'));
+    await act(async () => {
+      pointer(item('a'), 'pointerdown', 0);
+      pointer(item('a'), 'pointermove', 20);
+    });
+    expect(document.body.style.userSelect).toBe('none');
+    // The item went away: the capture is lost at the document.
+    await act(async () => {
+      document.dispatchEvent(new PointerEvent('lostpointercapture', { pointerId: 1 }));
+    });
+    elementFromPoint.mockRestore();
+    expect(document.body.style.userSelect).toBe('');
+    expect(item('b').textContent).toBe('b');
+    await act(async () => pointer(item('a'), 'pointerup', 20));
+    expect(onDrop).not.toHaveBeenCalled();
+    expect(onActivate).not.toHaveBeenCalled();
+  });
 });

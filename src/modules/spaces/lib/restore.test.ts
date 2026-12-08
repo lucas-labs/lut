@@ -249,7 +249,7 @@ describe('restarting lut restores the saved Spaces', () => {
 
   it('keeps an archived Space hidden, then unarchives it with its tabs as they were', async () => {
     const first = await saveFirstSession();
-    await expect(first.archiveSpace('b')).resolves.toBe(true);
+    await expect(first.archiveSpace('b')).resolves.toBe('archived');
     const s = await session();
     await s.boot();
     expect(s.useSpaces.getState().spaces.map((sp) => sp.id)).toEqual(['a']);

@@ -29,12 +29,14 @@ vi.mock('@/modules/spaces/lib/store', () => ({
 vi.mock('@/modules/settings/preferences', () => ({
   usePreferencesStore: { getState: () => ({ ephemeralSpace: fake.ephemeral }) },
 }));
+const archivingGroups = vi.hoisted(() => new Set<string>());
 vi.mock('@/modules/spaces', async () => ({
   ...(await import('@/modules/spaces/lib/useSpaces')),
   ...(await import('@/modules/spaces/lib/ephemeral')),
   useSpacesBoot: () => {},
   bridgeSpaceEvents: () => () => {},
   useSpacePersistence: () => {},
+  isArchivingGroup: (id: string) => archivingGroups.has(id),
 }));
 vi.mock('./useHostDirs', () => ({
   useHostDirs: () => ({ home: '/home', launchCwd: '/home', launchCwdResolved: true }),
@@ -156,6 +158,14 @@ describe('useWorkspaceCoordinator', () => {
     expect(coordinator().newTabCwd()).toBe('/b');
     act(() => useSpaces.getState().setRoot('b', null));
     expect(coordinator().newTabCwd()).toBeUndefined();
+  });
+
+  it('deletes no Space of a group while it is archived', () => {
+    render();
+    archivingGroups.add('default');
+    act(() => coordinator().deleteSpace('a'));
+    archivingGroups.clear();
+    expect(spaceIds()).toEqual(['a', 'b']);
   });
 
   it('deletes a space with its tabs and moves to the next one', () => {

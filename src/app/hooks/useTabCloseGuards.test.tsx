@@ -148,7 +148,7 @@ describe('archiving a Space', () => {
     expect(fake.archive).not.toHaveBeenCalled();
 
     await act(async () => guards().confirmCloseMany());
-    expect(fake.archive).toHaveBeenCalledWith('b');
+    expect(fake.archive).toHaveBeenCalledWith('b', []);
     expect(guards().pendingCloseMany).toBeNull();
   });
 
@@ -162,7 +162,7 @@ describe('archiving a Space', () => {
     fake.busy = false;
     await act(async () => guards().handleArchiveSpace('b'));
     expect(guards().pendingCloseMany).toBeNull();
-    expect(fake.archive).toHaveBeenCalledWith('b');
+    expect(fake.archive).toHaveBeenCalledWith('b', []);
   });
 
   it('checks a tab moved into the Space during the check, and asks when it runs a process', async () => {
@@ -174,6 +174,17 @@ describe('archiving a Space', () => {
     await act(async () => guards().handleArchiveSpace('b'));
     expect(guards().pendingCloseMany).toMatchObject({ kind: 'archive', spaceId: 'b' });
     expect(fake.archive).not.toHaveBeenCalled();
+  });
+
+  it('checks again and asks when an editor changed while the archive was written', async () => {
+    fake.busy = false;
+    fake.archive.mockImplementationOnce(async () => {
+      fake.busy = true;
+      return 'unsaved';
+    });
+    await act(async () => guards().handleArchiveSpace('b'));
+    expect(fake.archive).toHaveBeenCalledOnce();
+    expect(guards().pendingCloseMany).toMatchObject({ kind: 'archive', spaceId: 'b' });
   });
 
   it('does not ask for the last Space, which cannot be archived', async () => {
@@ -212,7 +223,7 @@ describe('archiving a Space group', () => {
     expect(fake.archiveGroup).not.toHaveBeenCalled();
 
     await act(async () => guards().confirmCloseMany());
-    expect(fake.archiveGroup).toHaveBeenCalledWith('work');
+    expect(fake.archiveGroup).toHaveBeenCalledWith('work', []);
     expect(guards().pendingCloseMany).toBeNull();
   });
 
@@ -220,7 +231,7 @@ describe('archiving a Space group', () => {
     fake.busy = false;
     await act(async () => guards().handleArchiveGroup('work'));
     expect(guards().pendingCloseMany).toBeNull();
-    expect(fake.archiveGroup).toHaveBeenCalledWith('work');
+    expect(fake.archiveGroup).toHaveBeenCalledWith('work', []);
   });
 
   it('does not ask for the last live group, which cannot be archived', async () => {

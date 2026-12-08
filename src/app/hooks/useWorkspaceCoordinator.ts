@@ -6,6 +6,7 @@ import {
   ephemeralRoot,
   ephemeralSpaceMeta,
   groupSpaces,
+  isArchivingGroup,
   nextGroup,
   useSpacePersistence,
   useSpaces,
@@ -130,6 +131,10 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
   );
 
   const deleteSpace = useCallback((id: string) => {
+    // A group being archived keeps its Spaces until it is done.
+    const { spaces: listed, archived } = spaces();
+    const groupId = [...listed, ...archived.spaces].find((s) => s.id === id)?.groupId;
+    if (groupId !== undefined && isArchivingGroup(groupId)) return;
     const nextSpaceId = spaces().remove(id);
     if (!nextSpaceId) return;
     nav().removeTabsForSpace(id, nextSpaceId);
@@ -138,6 +143,7 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
   /** Deletes a Space group with its Spaces and their tabs; the next group becomes active first when it was. */
   const deleteGroup = useCallback(
     (groupId: string) => {
+      if (isArchivingGroup(groupId)) return;
       const state = spaces();
       if (activeGroupOf(state) === groupId) {
         const next = nextGroup(state.groups, groupId);

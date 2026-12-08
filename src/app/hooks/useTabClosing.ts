@@ -63,23 +63,24 @@ export function useTabClosing({
   );
 
   const archive = useCallback(
-    (spaceId: string) => {
+    async (spaceId: string, acknowledged: number[]) => {
       const closedIds = nav()
         .tabs.filter((tab) => tab.spaceId === spaceId)
         .map((tab) => tab.id);
-      void archiveSpace(spaceId).then((archived) => {
-        if (!archived) return;
+      const outcome = await archiveSpace(spaceId, acknowledged);
+      if (outcome === 'archived') {
         for (const id of closedIds) {
           forgetEditor(id);
           forgetPreview(id);
         }
-      });
+      }
+      return outcome;
     },
     [forgetEditor, forgetPreview],
   );
 
   const archiveWholeGroup = useCallback(
-    (groupId: string) => {
+    async (groupId: string, acknowledged: number[]) => {
       const inGroup = new Set(spacesIn(useSpaces.getState().spaces, groupId).map((s) => s.id));
       const closedIds = nav()
         .tabs.filter((tab) => inGroup.has(tab.spaceId))
@@ -88,13 +89,14 @@ export function useTabClosing({
         const next = nextGroup(useSpaces.getState().groups, id);
         if (next) activateGroup(next.id);
       };
-      void archiveGroup(groupId, leave).then((archived) => {
-        if (!archived) return;
+      const outcome = await archiveGroup(groupId, leave, acknowledged);
+      if (outcome === 'archived') {
         for (const id of closedIds) {
           forgetEditor(id);
           forgetPreview(id);
         }
-      });
+      }
+      return outcome;
     },
     [activateGroup, forgetEditor, forgetPreview],
   );

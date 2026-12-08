@@ -9,7 +9,13 @@ import {
 } from '@/app/hooks/tabCloseGuards';
 import { hasUnsavedChanges } from '@/modules/navigation';
 import { usePreferencesStore } from '@/modules/settings/preferences';
-import { canArchive, canRemoveGroup, spacesIn, useSpaces } from '@/modules/spaces';
+import {
+  type ArchiveOutcome,
+  canArchive,
+  canRemoveGroup,
+  spacesIn,
+  useSpaces,
+} from '@/modules/spaces';
 import {
   type CloseTabsPlan,
   planCloseOtherTabs,
@@ -33,8 +39,8 @@ type Params = {
   disposeTab: (id: number) => void;
   disposeDeletedTabs: (ids: number[]) => void;
   disposeTabs: (anchorId: number, plan: CloseTabsPlan) => void;
-  archiveSpace: (spaceId: string) => void;
-  archiveGroup: (groupId: string) => void;
+  archiveSpace: (spaceId: string, acknowledged: number[]) => Promise<ArchiveOutcome>;
+  archiveGroup: (groupId: string, acknowledged: number[]) => Promise<ArchiveOutcome>;
 };
 
 /**
@@ -189,12 +195,19 @@ export function useTabCloseGuards({
     async (
       tabIds: () => number[],
       ask: (closeIds: number[], hazards: CloseManyHazards) => void,
-      archive: () => void,
+      archive: (acknowledged: number[]) => Promise<ArchiveOutcome>,
     ) => {
-      const checked = await checkSteady(tabIds, ++closeManyRequestRef.current);
-      if (!checked) return;
-      if (hasCloseManyHazards(checked.hazards)) ask(checked.closeIds, checked.hazards);
-      else archive();
+      // An editor changed while the archive was written stops it: the tabs are checked again, and lut asks.
+      let outcome: ArchiveOutcome = 'unsaved';
+      while (outcome === 'unsaved') {
+        const checked = await checkSteady(tabIds, ++closeManyRequestRef.current);
+        if (!checked) return;
+        if (hasCloseManyHazards(checked.hazards)) {
+          ask(checked.closeIds, checked.hazards);
+          return;
+        }
+        outcome = await archive([]);
+      }
     },
     [checkSteady],
   );
@@ -209,7 +222,7 @@ export function useTabCloseGuards({
           const spaceName = useSpaces.getState().spaces.find((s) => s.id === spaceId)?.name ?? '';
           setPendingCloseMany({ kind: 'archive', spaceId, spaceName, closeIds, ...hazards });
         },
-        () => archiveSpace(spaceId),
+        (acknowledged) => archiveSpace(spaceId, acknowledged),
       );
     },
     [archiveSpace, guardArchive, spaceTabIds],
@@ -225,7 +238,7 @@ export function useTabCloseGuards({
           const groupName = useSpaces.getState().groups.find((g) => g.id === groupId)?.name ?? '';
           setPendingCloseMany({ kind: 'archiveGroup', groupId, groupName, closeIds, ...hazards });
         },
-        () => archiveGroup(groupId),
+        (acknowledged) => archiveGroup(groupId, acknowledged),
       );
     },
     [archiveGroup, guardArchive, groupTabIds],
@@ -259,15 +272,25 @@ export function useTabCloseGuards({
       setCloseManyConfirming(false);
       return;
     }
-    if (pending.kind === 'archive') archiveSpace(pending.spaceId);
-    else if (pending.kind === 'archiveGroup') archiveGroup(pending.groupId);
-    else disposeTabs(pending.anchorId, withCurrentActive(pending.plan));
+    if (pending.kind !== 'archive' && pending.kind !== 'archiveGroup') {
+      disposeTabs(pending.anchorId, withCurrentActive(pending.plan));
+    }
     setPendingCloseMany(null);
     setCloseManyConfirming(false);
+    // The changes accepted close; an editor changed since stops the archive, and lut asks again.
+    if (pending.kind === 'archive') {
+      const outcome = await archiveSpace(pending.spaceId, hazards.dirtyIds);
+      if (outcome === 'unsaved') void handleArchiveSpace(pending.spaceId);
+    } else if (pending.kind === 'archiveGroup') {
+      const outcome = await archiveGroup(pending.groupId, hazards.dirtyIds);
+      if (outcome === 'unsaved') void handleArchiveGroup(pending.groupId);
+    }
   }, [
     pendingCloseMany,
     archiveSpace,
     archiveGroup,
+    handleArchiveSpace,
+    handleArchiveGroup,
     checkSteady,
     disposeTabs,
     evaluateCloseMany,

@@ -1,4 +1,4 @@
-import { type PointerEvent, useRef, useState } from 'react';
+import { type PointerEvent, useEffect, useRef, useState } from 'react';
 
 /** Which half of a drop target the pointer is over. */
 export type DropEdge = 'top' | 'bottom';
@@ -29,9 +29,7 @@ export function usePointerDrag<Item, Target>({ target, onDrop }: Options<Item, T
   const [drop, setDrop] = useState<Target | null>(null);
   const [overlay, setOverlay] = useState<{ x: number; y: number } | null>(null);
 
-  const end = (el: Element) => {
-    const st = pressed.current;
-    if (st) el.releasePointerCapture?.(st.pointerId);
+  const reset = () => {
     pressed.current = null;
     dropRef.current = null;
     setDragging(null);
@@ -39,6 +37,25 @@ export function usePointerDrag<Item, Target>({ target, onDrop }: Options<Item, T
     setOverlay(null);
     document.body.style.userSelect = '';
   };
+
+  const end = (el: Element) => {
+    const st = pressed.current;
+    if (st) el.releasePointerCapture?.(st.pointerId);
+    reset();
+  };
+
+  // A pressed item that goes away (a group switch, a re-render) loses the pointer without a release: the drag is
+  // dropped, and text selection comes back.
+  useEffect(() => {
+    const lost = (e: globalThis.PointerEvent) => {
+      if (pressed.current?.pointerId === e.pointerId) reset();
+    };
+    document.addEventListener('lostpointercapture', lost);
+    return () => {
+      document.removeEventListener('lostpointercapture', lost);
+      if (pressed.current?.active) document.body.style.userSelect = '';
+    };
+  }, []);
 
   const show = (next: Target | null) => {
     dropRef.current = next;

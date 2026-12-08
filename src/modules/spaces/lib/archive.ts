@@ -1,4 +1,4 @@
-import { useNavigationStore } from '@/modules/navigation';
+import { hasUnsavedChanges, useNavigationStore } from '@/modules/navigation';
 import { toast } from 'sonner';
 import { activeGroupOf, canRemoveGroup, spacesIn } from './groups';
 import { hydrateTabs } from './serialize';
@@ -21,6 +21,25 @@ const unarchiving = new Map<string, symbol>();
 /** The Spaces being archived; they can't be unarchived until it ends. */
 const archiving = new Set<string>();
 
+/** The groups being archived. */
+const archivingGroups = new Set<string>();
+
+/** How an archive ended: done, refused for an editor's changes not accepted, or failed. */
+export type ArchiveOutcome = 'archived' | 'unsaved' | 'failed';
+
+/** Returns true when a tab of these Spaces has unsaved changes the user didn't accept closing. */
+function unsavedTabs(spaceIds: Set<string>, acknowledged: readonly number[]): boolean {
+  return nav().tabs.some(
+    (t) => spaceIds.has(t.spaceId) && !acknowledged.includes(t.id) && hasUnsavedChanges(t),
+  );
+}
+
+/** Returns the group of a Space, listed or archived. */
+function groupOf(id: string): string | undefined {
+  const { spaces, archived } = useSpaces.getState();
+  return [...spaces, ...archived.spaces].find((s) => s.id === id)?.groupId;
+}
+
 /** Serializes the Space's open tabs. */
 function stateNow(id: string): SpaceState {
   const space = useSpaces.getState().spaces.find((s) => s.id === id);
@@ -37,21 +56,26 @@ function stateNow(id: string): SpaceState {
 }
 
 /**
- * Saves the Space's tabs, archives it and closes its tabs. Returns false, leaving the Space and its
- * tabs as they were, if it can't be archived or saving fails.
+ * Saves the Space's tabs, archives it and closes its tabs. Changes nothing if it can't be archived, saving fails, or
+ * an editor has changes outside `acknowledged`, the tabs the user accepted closing.
  */
-export async function archiveSpace(id: string): Promise<boolean> {
-  if (unarchiving.delete(id)) return true;
-  if (archiving.has(id) || !canArchive(useSpaces.getState(), id)) return false;
+export async function archiveSpace(
+  id: string,
+  acknowledged: readonly number[] = [],
+): Promise<ArchiveOutcome> {
+  if (unarchiving.delete(id)) return 'archived';
+  const groupId = groupOf(id);
+  if (archiving.has(id) || (groupId !== undefined && archivingGroups.has(groupId))) return 'failed';
+  if (!canArchive(useSpaces.getState(), id)) return 'failed';
   if (!canSaveSpaces()) {
     toast.error('Could not archive the Space', {
       description: "lut won't save your Spaces this session, so archiving would lose it.",
     });
-    return false;
+    return 'failed';
   }
   archiving.add(id);
   try {
-    return await archiveSaved(id);
+    return await archiveSaved(id, acknowledged);
   } finally {
     archiving.delete(id);
   }
@@ -81,26 +105,37 @@ async function saveSteady(
   }
 }
 
-/** Saves the Space's tabs, archives it and closes them; undoes the archive if the list isn't written. */
-async function archiveSaved(id: string): Promise<boolean> {
+/**
+ * Saves the Space's tabs, archives it and closes them; undoes the archive if the list isn't written, or an editor
+ * changed meanwhile.
+ */
+async function archiveSaved(id: string, acknowledged: readonly number[]): Promise<ArchiveOutcome> {
   const state = await saveSteady(
     id,
     () => canArchive(useSpaces.getState(), id),
     'Could not archive the Space',
   );
-  if (!state) return false;
+  if (!state) return 'failed';
+  const closing = new Set([id]);
+  if (unsavedTabs(closing, acknowledged)) return 'unsaved';
   const before = useSpaces.getState();
   const index = before.spaces.findIndex((s) => s.id === id);
   const nextSpaceId = before.archive(id, state);
+  const undo = () => undoArchive(id, index, before.activeId === id ? nextSpaceId : null);
   try {
     await flushSpacesStore();
   } catch (error) {
-    undoArchive(id, index, before.activeId === id ? nextSpaceId : null);
+    undo();
     toast.error('Could not archive the Space', { description: String(error) });
-    return false;
+    return 'failed';
+  }
+  // An editor changed during the write would close with its changes.
+  if (unsavedTabs(closing, acknowledged)) {
+    undo();
+    return 'unsaved';
   }
   if (nextSpaceId) nav().removeTabsForSpace(id, nextSpaceId);
-  return true;
+  return 'archived';
 }
 
 /**
@@ -126,7 +161,9 @@ function undoArchive(id: string, index: number, nextSpaceId: string | null): voi
 export async function unarchiveSpace(id: string): Promise<boolean> {
   const { archived } = useSpaces.getState();
   const space = archived.spaces.find((s) => s.id === id);
-  if (!space || unarchiving.has(id) || archiving.has(id)) return false;
+  if (!space || unarchiving.has(id) || archiving.has(id) || archivingGroups.has(space.groupId)) {
+    return false;
+  }
   const token = Symbol(id);
   unarchiving.set(id, token);
   const saved = archived.states.get(id);
@@ -146,10 +183,10 @@ export async function unarchiveSpace(id: string): Promise<boolean> {
   return true;
 }
 
-/** The groups being archived. */
-const archivingGroups = new Set<string>();
-
-/** Returns true while the group is being archived: no Space moves in or out, and it can't be unarchived. */
+/**
+ * Returns true while the group is being archived: none of its Spaces moves, is archived, unarchived or deleted, and
+ * the group can't be unarchived or deleted.
+ */
 export function isArchivingGroup(groupId: string): boolean {
   return archivingGroups.has(groupId);
 }
@@ -158,64 +195,86 @@ const GROUP_FAILED = 'Could not archive the Space group';
 
 /**
  * Saves a group's Spaces, archives it with them and closes their tabs and its ephemeral Space, calling `leave` first
- * when it is the active group. Returns false, changing nothing, if it can't be archived or saving fails.
+ * when active. Changes nothing if it can't be archived, saving fails, or an editor changed outside `acknowledged`.
  */
 export async function archiveGroup(
   groupId: string,
   leave: (groupId: string) => void,
-): Promise<boolean> {
-  if (archivingGroups.has(groupId) || !canRemoveGroup(useSpaces.getState().groups, groupId))
-    return false;
+  acknowledged: readonly number[] = [],
+): Promise<ArchiveOutcome> {
+  if (archivingGroups.has(groupId) || !canRemoveGroup(useSpaces.getState().groups, groupId)) {
+    return 'failed';
+  }
   if (!canSaveSpaces()) {
     toast.error(GROUP_FAILED, {
       description: "lut won't save your Spaces this session, so archiving would lose them.",
     });
-    return false;
+    return 'failed';
   }
   archivingGroups.add(groupId);
   try {
-    return await archiveGroupSaved(groupId, leave);
+    return await archiveGroupSaved(groupId, leave, acknowledged);
   } finally {
     archivingGroups.delete(groupId);
   }
 }
 
-/** Saves the group's Spaces, archives it and closes their tabs; undoes the archive if the list isn't written. */
+/** Lists the group again with the Spaces archived with it. */
+function undoGroupArchive(groupId: string): void {
+  for (const id of useSpaces.getState().unarchiveGroup(groupId)) {
+    useSpaces.getState().unarchive(id);
+  }
+}
+
+/**
+ * Saves the group's Spaces, archives it and closes their tabs; undoes the archive if the list isn't written, or an
+ * editor changed meanwhile.
+ */
 async function archiveGroupSaved(
   groupId: string,
   leave: (groupId: string) => void,
-): Promise<boolean> {
-  const still = () => canRemoveGroup(useSpaces.getState().groups, groupId);
+  acknowledged: readonly number[],
+): Promise<ArchiveOutcome> {
+  const members = () => spacesIn(useSpaces.getState().spaces, groupId);
+  // A Space no longer listed in the group is never saved: its state would be empty.
+  const still = (id: string) =>
+    canRemoveGroup(useSpaces.getState().groups, groupId) && members().some((s) => s.id === id);
   const states = new Map<string, SpaceState>();
   const unsaved = () =>
-    spacesIn(useSpaces.getState().spaces, groupId).filter(
+    members().filter(
       (s) => !s.ephemeral && JSON.stringify(states.get(s.id)) !== JSON.stringify(stateNow(s.id)),
     );
   // A Space whose tabs changed while the others were written is saved again.
   for (let next = unsaved(); next.length > 0; next = unsaved()) {
     for (const space of next) {
-      const state = await saveSteady(space.id, still, GROUP_FAILED);
-      if (!state) return false;
+      const state = await saveSteady(space.id, () => still(space.id), GROUP_FAILED);
+      if (!state) return 'failed';
       states.set(space.id, state);
     }
   }
+  const closing = members();
+  const closingIds = new Set(closing.map((s) => s.id));
+  if (unsavedTabs(closingIds, acknowledged)) return 'unsaved';
   if (activeGroupOf(useSpaces.getState()) === groupId) leave(groupId);
-  const closing = spacesIn(useSpaces.getState().spaces, groupId);
-  if (!useSpaces.getState().archiveGroup(groupId, states)) return false;
+  if (!useSpaces.getState().archiveGroup(groupId, states)) return 'failed';
   try {
     await flushSpacesStore();
   } catch (error) {
-    for (const id of useSpaces.getState().unarchiveGroup(groupId))
-      useSpaces.getState().unarchive(id);
+    undoGroupArchive(groupId);
     toast.error(GROUP_FAILED, { description: String(error) });
-    return false;
+    return 'failed';
+  }
+  // An editor changed during the write would close with its changes.
+  if (unsavedTabs(closingIds, acknowledged)) {
+    undoGroupArchive(groupId);
+    return 'unsaved';
   }
   const activeSpaceId = useSpaces.getState().activeId;
   for (const space of closing) {
     if (space.ephemeral) useSpaces.getState().remove(space.id);
     if (activeSpaceId) nav().removeTabsForSpace(space.id, activeSpaceId);
   }
-  return true;
+  return 'archived';
 }
 
 /**
