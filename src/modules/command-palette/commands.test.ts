@@ -1,5 +1,5 @@
 import type { Tab } from '@/modules/tabs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type CommandPaletteActionContext, createCommandItems } from './commands';
 
 function terminalTab(id: number): Tab {
@@ -51,6 +51,10 @@ function baseContext(over: Partial<CommandPaletteActionContext> = {}): CommandPa
     openSpacesOverview: noop,
     newSpace: noop,
     switchSpace: noop,
+    spaceGroups: [{ id: 'default', name: 'Default' }],
+    activeSpaceGroupId: 'default',
+    newSpaceGroup: noop,
+    switchSpaceGroup: noop,
     ...over,
   };
 }
@@ -157,5 +161,34 @@ describe('createCommandItems', () => {
       'spaces.switch.sp1',
     );
     expect(reason).toBe('Current space');
+  });
+
+  it('creates a Space group, and switches groups only once there are two', () => {
+    const newSpaceGroup = vi.fn();
+    const ids = (over: Partial<CommandPaletteActionContext>) =>
+      createCommandItems(baseContext(over)).map((i) => i.id);
+    expect(ids({}).filter((id) => id.startsWith('spaces.group.'))).toEqual([]);
+    createCommandItems(baseContext({ newSpaceGroup }))
+      .find((i) => i.id === 'spaces.newGroup')
+      ?.run();
+    expect(newSpaceGroup).toHaveBeenCalled();
+
+    const switchSpaceGroup = vi.fn();
+    const two = {
+      spaceGroups: [
+        { id: 'default', name: 'Default' },
+        { id: 'work', name: 'Work' },
+      ],
+      switchSpaceGroup,
+    };
+    const items = createCommandItems(baseContext(two)).filter((i) =>
+      i.id.startsWith('spaces.group.'),
+    );
+    expect(items.map((i) => [i.title, i.disabledReason])).toEqual([
+      ['Switch to Space group: Default', 'Current Space group'],
+      ['Switch to Space group: Work', undefined],
+    ]);
+    items[1].run();
+    expect(switchSpaceGroup).toHaveBeenCalledWith('work');
   });
 });

@@ -7,9 +7,10 @@ const store = vi.hoisted(() => ({
   saveSpacesList: vi.fn(async () => {
     order.push('list');
   }),
-  saveActiveId: vi.fn(async () => {
+  saveGroups: vi.fn(async () => {
     order.push('active');
   }),
+  saveActiveGroupId: vi.fn(async () => {}),
   saveState: vi.fn(async (id: string) => {
     order.push(`tabs:${id}`);
   }),
@@ -30,7 +31,13 @@ const allocId = () => ++next;
 beforeEach(() => {
   vi.clearAllMocks();
   order.length = 0;
-  const base = { root: null, toolsFollow: 'pane' as const, createdAt: 0, updatedAt: 0 };
+  const base = {
+    root: null,
+    toolsFollow: 'pane' as const,
+    groupId: 'default',
+    createdAt: 0,
+    updatedAt: 0,
+  };
   useSpaces.getState().hydrate(
     [
       { ...base, id: 'eph', name: 'App', ephemeral: { name: 'Scratch' } },

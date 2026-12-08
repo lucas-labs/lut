@@ -3,7 +3,7 @@ import {
   ephemeralRoot,
   ephemeralSpaceMeta,
   isEphemeralSpace,
-  renamedEphemeralSpace,
+  renamedEphemeralSpaces,
 } from './ephemeral';
 
 const prefs = {
@@ -24,25 +24,28 @@ describe('the ephemeral Space', () => {
   });
 
   it('is built from its settings, with the colour only when one is set', () => {
-    const meta = ephemeralSpaceMeta(prefs, 'C:/work', 5);
+    const meta = ephemeralSpaceMeta(prefs, 'C:/work', 'default', 5);
     expect(meta).toEqual({
       id: expect.stringMatching(/^sp-/),
       name: 'Scratch',
       ephemeral: { name: 'Scratch' },
       root: 'C:/work',
       toolsFollow: 'space',
+      groupId: 'default',
       createdAt: 5,
       updatedAt: 5,
     });
-    expect(ephemeralSpaceMeta({ ...prefs, color: 'blue' }, null).color).toBe('blue');
+    expect(ephemeralSpaceMeta({ ...prefs, color: 'blue' }, null, 'default').color).toBe('blue');
   });
 
   it('gets a new id each time, so a saved one never clashes with the next', () => {
-    expect(ephemeralSpaceMeta(prefs, null).id).not.toBe(ephemeralSpaceMeta(prefs, null).id);
+    expect(ephemeralSpaceMeta(prefs, null, 'default').id).not.toBe(
+      ephemeralSpaceMeta(prefs, null, 'default').id,
+    );
   });
 
   it('is told apart by its mark', () => {
-    const meta = ephemeralSpaceMeta(prefs, null);
+    const meta = ephemeralSpaceMeta(prefs, null, 'default');
     const { ephemeral: _ephemeral, ...saved } = meta;
     expect(isEphemeralSpace(meta)).toBe(true);
     expect(isEphemeralSpace(saved)).toBe(false);
@@ -50,12 +53,19 @@ describe('the ephemeral Space', () => {
   });
 
   it('counts as renamed only while its name differs from the one it started with', () => {
-    const meta = ephemeralSpaceMeta(prefs, null);
+    const meta = ephemeralSpaceMeta(prefs, null, 'default');
     const other = { ...meta, id: 'a', ephemeral: undefined, name: 'Other' };
-    expect(renamedEphemeralSpace([meta, other])).toBeNull();
+    expect(renamedEphemeralSpaces([meta, other])).toEqual([]);
     const renamed = { ...meta, name: 'App' };
-    expect(renamedEphemeralSpace([other, renamed])).toBe(renamed);
-    expect(renamedEphemeralSpace([{ ...renamed, name: 'Scratch' }])).toBeNull();
-    expect(renamedEphemeralSpace([other])).toBeNull();
+    expect(renamedEphemeralSpaces([other, renamed])).toEqual([renamed]);
+    expect(renamedEphemeralSpaces([{ ...renamed, name: 'Scratch' }])).toEqual([]);
+    expect(renamedEphemeralSpaces([other])).toEqual([]);
+  });
+
+  it("is made in the group it's asked for, one per group, and each renamed one is listed", () => {
+    const work = { ...ephemeralSpaceMeta(prefs, null, 'work'), name: 'Api' };
+    const home = { ...ephemeralSpaceMeta(prefs, null, 'default'), name: 'Notes' };
+    expect(work.groupId).toBe('work');
+    expect(renamedEphemeralSpaces([home, work])).toEqual([home, work]);
   });
 });

@@ -129,6 +129,7 @@ describe('archiving a Space', () => {
     name: id.toUpperCase(),
     root: null,
     toolsFollow: 'pane' as const,
+    groupId: 'default',
     createdAt: 1,
     updatedAt: 1,
   });

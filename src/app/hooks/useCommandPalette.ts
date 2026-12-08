@@ -2,10 +2,11 @@ import { createCommandItems, type PaletteInitialMode } from '@/modules/command-p
 import type { SearchTarget } from '@/modules/header';
 import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import type { SidebarViewId } from '@/modules/sidebar';
-import { useSpaces } from '@/modules/spaces';
+import { activeGroupOf, liveGroups, useGroupSpaces, useSpaces } from '@/modules/spaces';
 import type { Tab } from '@/modules/tabs';
 import type { PaneDirection } from '@/modules/terminal';
 import { useCallback, useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 
 type CommandPaletteArgs = {
   tabs: Tab[];
@@ -38,6 +39,9 @@ type CommandPaletteArgs = {
   openSidebarView: (view: SidebarViewId) => void;
   newSpace: () => string;
   switchSpace: (id: string) => void;
+  /** Opens the dialog that names a new Space group. */
+  openNewSpaceGroup: () => void;
+  activateGroup: (id: string) => void;
 };
 
 /** Holds the command palette's open state; builds its command list only while it's open. */
@@ -71,9 +75,13 @@ export function useCommandPalette({
   openSidebarView,
   newSpace,
   switchSpace,
+  openNewSpaceGroup,
+  activateGroup,
 }: CommandPaletteArgs) {
   const [open, setOpen] = useState(false);
-  const spaces = useSpaces((s) => s.spaces);
+  const spaces = useGroupSpaces();
+  const spaceGroups = useSpaces(useShallow((s) => liveGroups(s.groups)));
+  const activeSpaceGroupId = useSpaces(activeGroupOf);
   const [initialMode, setInitialMode] = useState<PaletteInitialMode>('commands');
   const openCommandPalette = useCallback((mode: PaletteInitialMode = 'commands') => {
     setInitialMode(mode);
@@ -119,6 +127,10 @@ export function useCommandPalette({
             openSpacesOverview: () => openSidebarView('spaces'),
             newSpace: () => void newSpace(),
             switchSpace,
+            spaceGroups,
+            activeSpaceGroupId,
+            newSpaceGroup: openNewSpaceGroup,
+            switchSpaceGroup: activateGroup,
           })
         : [],
     [
@@ -153,6 +165,10 @@ export function useCommandPalette({
       activeSpaceId,
       newSpace,
       switchSpace,
+      spaceGroups,
+      activeSpaceGroupId,
+      openNewSpaceGroup,
+      activateGroup,
     ],
   );
 

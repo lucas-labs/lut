@@ -39,11 +39,11 @@ type SpaceEdit = { id: string; patch: SpacePatch };
 
 /** Returns the saved Spaces in sidebar order, then the archived ones. Skips the ephemeral Space. */
 function savedSpaces(): SavedSpaces {
-  const { spaces, archived } = useSpaces.getState();
-  const saved = spaces.filter((s) => !isEphemeralSpace(s));
+  const state = useSpaces.getState();
+  const saved = state.spaces.filter((s) => !isEphemeralSpace(s));
   return {
-    spaces: [...saved, ...archived.spaces],
-    canRemove: saved.some((s) => canArchive(spaces, s.id)),
+    spaces: [...saved, ...state.archived.spaces],
+    canRemove: saved.some((s) => canArchive(state, s.id)),
   };
 }
 
@@ -81,8 +81,8 @@ export function bridgeSpaceEvents(deleteSpace: (id: string) => void): () => void
     }),
     listen<string>(DELETE_EVENT, (event) => {
       const id = event.payload;
-      const { spaces, archived } = useSpaces.getState();
-      if (archived.spaces.some((s) => s.id === id) || canArchive(spaces, id)) deleteSpace(id);
+      const state = useSpaces.getState();
+      if (state.archived.spaces.some((s) => s.id === id) || canArchive(state, id)) deleteSpace(id);
     }),
   ];
   const unsubscribe = useSpaces.subscribe((state, previous) => {

@@ -36,7 +36,7 @@ const editor = (id: number, spaceId: string): Tab => ({
 });
 
 function space(id: string, root: string | null, toolsFollow: SpaceMeta['toolsFollow']): SpaceMeta {
-  return { id, name: id, root, toolsFollow, createdAt: 1, updatedAt: 1 };
+  return { id, name: id, root, toolsFollow, groupId: 'default', createdAt: 1, updatedAt: 1 };
 }
 
 describe('the tools context', () => {

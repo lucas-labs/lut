@@ -35,7 +35,7 @@ import { isEphemeralSpace } from './lib/ephemeral';
 import { saveEphemeralSpace } from './lib/saveSpace';
 import { accentFor } from './lib/spaceColor';
 import type { SpaceMeta } from './lib/store';
-import { useSpaces } from './lib/useSpaces';
+import { useGroupSpaces, useSpaces } from './lib/useSpaces';
 
 type Props = {
   tabs: Tab[];
@@ -123,7 +123,7 @@ export function SpacesView({
   // The rail lists the active Space's tabs on its own: its Spaces never expand.
   const expandable = !onRail;
   const allowsShellTitle = useShellTitlePolicy();
-  const spaces = useSpaces((s) => s.spaces);
+  const spaces = useGroupSpaces();
   const activeId = useSpaces((s) => s.activeId);
   // The list's background, below and between the rows, drags the window.
   const dragRegion = useDragRegion();

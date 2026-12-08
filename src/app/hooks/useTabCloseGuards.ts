@@ -158,7 +158,7 @@ export function useTabCloseGuards({
   /** Archives a Space, asking first when its tabs hold unsaved changes or running programs. */
   const handleArchiveSpace = useCallback(
     async (spaceId: string) => {
-      if (!canArchive(useSpaces.getState().spaces, spaceId)) return;
+      if (!canArchive(useSpaces.getState(), spaceId)) return;
       const requestId = ++closeManyRequestRef.current;
       let closeIds = spaceTabIds(spaceId);
       let hazards = await evaluateCloseMany(closeIds);

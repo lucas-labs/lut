@@ -39,6 +39,7 @@ const space = (id: string, over: Partial<SpaceMeta> = {}): SpaceMeta => ({
   name: id.toUpperCase(),
   root: null,
   toolsFollow: 'pane',
+  groupId: 'default',
   createdAt: 0,
   updatedAt: 0,
   ...over,

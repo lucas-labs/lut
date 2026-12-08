@@ -1,5 +1,14 @@
 import { DEFAULT_SPACE_ID, useNavigationStore } from '@/modules/navigation';
-import { bridgeSpaceEvents, useSpacePersistence, useSpaces, useSpacesBoot } from '@/modules/spaces';
+import { usePreferencesStore } from '@/modules/settings/preferences';
+import {
+  bridgeSpaceEvents,
+  ephemeralRoot,
+  ephemeralSpaceMeta,
+  groupSpaces,
+  useSpacePersistence,
+  useSpaces,
+  useSpacesBoot,
+} from '@/modules/spaces';
 import { useCallback, useEffect, useRef } from 'react';
 import { useHostDirs } from './useHostDirs';
 
@@ -54,7 +63,8 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
   const switchSpace = useCallback((id: string) => spaces().setActive(id), []);
 
   const cycleSpace = useCallback((delta: 1 | -1) => {
-    const { spaces: list, activeId, setActive } = spaces();
+    const { activeId, setActive } = spaces();
+    const list = groupSpaces(spaces());
     if (list.length < 2) return;
     const idx = list.findIndex((s) => s.id === activeId);
     const next = (idx + delta + list.length) % list.length;
@@ -63,17 +73,59 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
 
   const reorderSpaces = useCallback((ids: string[]) => spaces().reorder(ids), []);
 
+  /** Opens a fresh tab at a new Space's root and makes the Space active. */
+  const openSpace = useCallback((id: string, root: string | null) => {
+    nav().setActiveSpaceForNewTabs(id);
+    nav().newTab(root ?? undefined);
+    spaces().setActive(id);
+  }, []);
+
   const newSpace = useCallback(() => {
-    const { spaces: list, create, setActive } = spaces();
-    const meta = create({
-      name: `Space ${list.length + 1}`,
+    const meta = spaces().create({
+      name: `Space ${groupSpaces(spaces()).length + 1}`,
       root: activeCwd ?? home ?? null,
     });
-    nav().setActiveSpaceForNewTabs(meta.id);
-    nav().newTab(meta.root ?? undefined);
-    setActive(meta.id);
+    openSpace(meta.id, meta.root);
     return meta.id;
-  }, [activeCwd, home]);
+  }, [activeCwd, home, openSpace]);
+
+  /**
+   * Makes a group active on its last active Space, else its first one. A group with none gets one: the ephemeral
+   * Space when it's on, else a new Space.
+   */
+  const activateGroup = useCallback(
+    (groupId: string) => {
+      const state = spaces();
+      const group = state.groups.find((g) => g.id === groupId && !g.archived);
+      if (!group) return;
+      const inGroup = state.spaces.filter((s) => s.groupId === groupId);
+      const last = state.lastActive[groupId] ?? group.activeId;
+      const target = inGroup.find((s) => s.id === last) ?? inGroup[0];
+      if (target) {
+        state.setActive(target.id);
+        return;
+      }
+      const prefs = usePreferencesStore.getState().ephemeralSpace;
+      if (prefs.enabled) {
+        const meta = ephemeralSpaceMeta(prefs, ephemeralRoot(null, prefs.root), groupId);
+        state.add(meta);
+        openSpace(meta.id, meta.root);
+        return;
+      }
+      const meta = state.create({ name: 'Space 1', root: activeCwd ?? home ?? null, groupId });
+      openSpace(meta.id, meta.root);
+    },
+    [activeCwd, home, openSpace],
+  );
+
+  /** Creates a Space group and makes it active. */
+  const createGroup = useCallback(
+    (name: string) => {
+      const group = spaces().createGroup(name);
+      activateGroup(group.id);
+    },
+    [activateGroup],
+  );
 
   const deleteSpace = useCallback((id: string) => {
     const nextSpaceId = spaces().remove(id);
@@ -128,6 +180,8 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     cycleSpace,
     reorderSpaces,
     newSpace,
+    activateGroup,
+    createGroup,
     deleteSpace,
     newTabCwd,
     newTabInSpace,

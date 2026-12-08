@@ -1,10 +1,15 @@
 import { create } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
+import { activeGroupOf, defaultGroup, spacesIn } from './groups';
 import {
   deleteSpaceData,
   flushSpacesStore,
+  newGroupId,
   newSpaceId,
-  saveActiveId,
+  saveActiveGroupId,
+  saveGroups,
   saveSpacesList,
+  type SpaceGroup,
   type SpaceMeta,
   type SpaceState,
 } from './store';
@@ -14,6 +19,8 @@ type CreateInput = {
   id?: string;
   name: string;
   root: string | null;
+  /** The active group when left out. */
+  groupId?: string;
 };
 
 /** The archived Spaces, apart from the list, with the state each was saved with. */
@@ -23,7 +30,11 @@ type State = {
   /** The Spaces in the list, the rail and the palette; the archived ones are kept apart, in `archived`. */
   spaces: SpaceMeta[];
   archived: ArchivedSpaces;
+  /** Every group, in its order; the archived ones carry their mark. */
+  groups: SpaceGroup[];
   activeId: string | null;
+  /** Each group's last active Space this session, the ephemeral one too. */
+  lastActive: Record<string, string>;
   hydrated: boolean;
   // Per-space active tab index loaded from disk, so persistence preserves it
   // for spaces the user never visits this session.
@@ -33,12 +44,16 @@ type State = {
     activeId: string | null,
     initialActiveIndex?: Record<string, number>,
     archived?: ArchivedSpaces,
+    groups?: SpaceGroup[],
   ) => void;
   create: (input: CreateInput) => SpaceMeta;
+  /** Lists a Space made elsewhere, such as the ephemeral one, last in its group. */
+  add: (space: SpaceMeta) => void;
   rename: (id: string, name: string) => void;
   setColor: (id: string, color: string | undefined) => void;
   setRoot: (id: string, root: string | null) => void;
   setToolsFollow: (id: string, toolsFollow: ToolsFollow) => void;
+  /** Reorders a group's Spaces within the places they hold in the list. */
   reorder: (orderedIds: string[]) => void;
   remove: (id: string) => string | null;
   /** Moves a Space to `archived` with its state and saves the list. Returns the active Space after it. */
@@ -48,17 +63,40 @@ type State = {
   setActive: (id: string) => void;
   /** Turns the ephemeral Space into a saved one and writes the file. On failure it stays ephemeral and throws. */
   save: (id: string) => Promise<void>;
+  /** Adds a group, last, and saves the groups. */
+  createGroup: (name: string) => SpaceGroup;
 };
 
-/** The ephemeral Space is not saved as active: the last saved Space that was stays. */
-function saveActive(spaces: SpaceMeta[], id: string | null): void {
-  if (spaces.find((s) => s.id === id)?.ephemeral === undefined) void saveActiveId(id);
+/** Returns false for the ephemeral Space, which is never saved, not even as a group's last active one. */
+function isSaved(spaces: SpaceMeta[], id: string | null): boolean {
+  return spaces.find((s) => s.id === id)?.ephemeral === undefined;
 }
 
-/** False for the ephemeral Space, which is never saved, and for the last Space in the list. */
-export function canArchive(spaces: SpaceMeta[], id: string): boolean {
-  const space = spaces.find((s) => s.id === id);
-  return space !== undefined && space.ephemeral === undefined && spaces.length > 1;
+/**
+ * Returns false for the ephemeral Space, which is never saved, and for the active group's last Space: lut always
+ * needs an active Space. Another group's Spaces can all go.
+ */
+export function canArchive(
+  state: { spaces: SpaceMeta[]; groups: SpaceGroup[]; activeId: string | null },
+  id: string,
+): boolean {
+  const space = state.spaces.find((s) => s.id === id);
+  if (space === undefined || space.ephemeral !== undefined) return false;
+  return space.groupId !== activeGroupOf(state) || spacesIn(state.spaces, space.groupId).length > 1;
+}
+
+/** Returns the active group's listed Spaces, in their order. */
+export function groupSpaces(state: {
+  spaces: SpaceMeta[];
+  groups: SpaceGroup[];
+  activeId: string | null;
+}): SpaceMeta[] {
+  return spacesIn(state.spaces, activeGroupOf(state));
+}
+
+/** Returns the active group's listed Spaces, in their order. */
+export function useGroupSpaces(): SpaceMeta[] {
+  return useSpaces(useShallow(groupSpaces));
 }
 
 const NO_ARCHIVED: ArchivedSpaces = { spaces: [], states: new Map() };
@@ -77,15 +115,52 @@ export const useSpaces = create<State>((set, get) => {
     void saveList(spaces, archived.spaces);
   };
 
+  /** Returns the Space active once `id` leaves the list: the first other one of its group, else null. */
+  const fallback = (spaces: SpaceMeta[], id: string): string | null => {
+    const prev = get();
+    if (prev.activeId !== id) return prev.activeId;
+    const groupId = prev.spaces.find((s) => s.id === id)?.groupId ?? activeGroupOf(prev);
+    return spacesIn(spaces, groupId)[0]?.id ?? null;
+  };
+
+  /** Makes a Space active, records it as its group's last one and saves the active group. */
+  const activate = (id: string | null, spaces = get().spaces) => {
+    const groupId = spaces.find((s) => s.id === id)?.groupId;
+    if (id === null || groupId === undefined) {
+      set({ activeId: id });
+      return;
+    }
+    const lastActive = { ...get().lastActive, [groupId]: id };
+    if (!isSaved(spaces, id)) {
+      set({ activeId: id, lastActive });
+      void saveActiveGroupId(groupId);
+      return;
+    }
+    const groups = get().groups.map((g) => (g.id === groupId ? { ...g, activeId: id } : g));
+    set({ activeId: id, lastActive, groups });
+    void saveGroups(groups);
+    void saveActiveGroupId(groupId);
+  };
+
   return {
     spaces: [],
     archived: NO_ARCHIVED,
+    groups: [defaultGroup()],
     activeId: null,
+    lastActive: {},
     hydrated: false,
     initialActiveIndex: {},
 
-    hydrate: (spaces, activeId, initialActiveIndex = {}, archived = NO_ARCHIVED) => {
-      set({ spaces, archived, activeId, initialActiveIndex, hydrated: true });
+    hydrate: (
+      spaces,
+      activeId,
+      initialActiveIndex = {},
+      archived = NO_ARCHIVED,
+      groups = [defaultGroup()],
+    ) => {
+      const groupId = spaces.find((s) => s.id === activeId)?.groupId;
+      const lastActive = groupId && activeId ? { [groupId]: activeId } : {};
+      set({ spaces, archived, groups, activeId, lastActive, initialActiveIndex, hydrated: true });
     },
 
     create: (input) => {
@@ -93,15 +168,20 @@ export const useSpaces = create<State>((set, get) => {
       const meta: SpaceMeta = {
         id: input.id ?? newSpaceId(),
         name: input.name,
+        groupId: input.groupId ?? activeGroupOf(get()),
         root: input.root,
         toolsFollow: TOOLS_FOLLOW_DEFAULT,
         createdAt: now,
         updatedAt: now,
       };
-      const spaces = [...get().spaces, meta];
+      get().add(meta);
+      return meta;
+    },
+
+    add: (space) => {
+      const spaces = [...get().spaces, space];
       set({ spaces });
       void saveList(spaces);
-      return meta;
     },
 
     rename: (id, name) => update(id, { name }),
@@ -110,16 +190,15 @@ export const useSpaces = create<State>((set, get) => {
     setToolsFollow: (id, toolsFollow) => update(id, { toolsFollow }),
 
     reorder: (orderedIds) => {
-      const byId = new Map(get().spaces.map((s) => [s.id, s]));
-      const next: SpaceMeta[] = [];
-      for (const id of orderedIds) {
-        const s = byId.get(id);
-        if (s) next.push(s);
-      }
-      for (const s of get().spaces) {
-        if (!next.includes(s)) next.push(s);
-      }
-      if (next.length !== get().spaces.length) return;
+      const prev = get().spaces;
+      const byId = new Map(prev.map((s) => [s.id, s]));
+      const ids = [...new Set(orderedIds)].filter((id) => byId.has(id));
+      const groupId = byId.get(ids[0] ?? '')?.groupId;
+      // Only one group's Spaces, all of them: the others keep their places.
+      if (groupId === undefined || ids.length !== spacesIn(prev, groupId).length) return;
+      if (ids.some((id) => byId.get(id)?.groupId !== groupId)) return;
+      let k = 0;
+      const next = prev.map((s) => (s.groupId === groupId ? (byId.get(ids[k++]) ?? s) : s));
       set({ spaces: next });
       void saveList(next);
     },
@@ -137,28 +216,27 @@ export const useSpaces = create<State>((set, get) => {
         return prev.activeId;
       }
       const spaces = prev.spaces.filter((s) => s.id !== id);
-      let activeId = prev.activeId;
-      if (activeId === id) activeId = spaces[0]?.id ?? null;
-      set({ spaces, activeId });
+      const activeId = fallback(spaces, id);
+      set({ spaces });
       void saveList(spaces);
-      if (prev.spaces.find((s) => s.id === id)?.ephemeral === undefined) void deleteSpaceData(id);
-      if (activeId !== prev.activeId) saveActive(spaces, activeId);
+      if (isSaved(prev.spaces, id)) void deleteSpaceData(id);
+      if (activeId !== prev.activeId) activate(activeId, spaces);
       return activeId;
     },
 
     archive: (id, state) => {
       const prev = get();
       const space = prev.spaces.find((s) => s.id === id);
-      if (!space || !canArchive(prev.spaces, id)) return prev.activeId;
+      if (!space || !canArchive(prev, id)) return prev.activeId;
       const spaces = prev.spaces.filter((s) => s.id !== id);
       const archived = {
         spaces: [...prev.archived.spaces, { ...space, archived: true as const }],
         states: new Map(prev.archived.states).set(id, state),
       };
-      const activeId = prev.activeId === id ? (spaces[0]?.id ?? null) : prev.activeId;
-      set({ spaces, archived, activeId });
+      const activeId = fallback(spaces, id);
+      set({ spaces, archived });
       void saveList(spaces, archived.spaces);
-      if (activeId !== prev.activeId) saveActive(spaces, activeId);
+      if (activeId !== prev.activeId) activate(activeId, spaces);
       return activeId;
     },
 
@@ -178,8 +256,7 @@ export const useSpaces = create<State>((set, get) => {
 
     setActive: (id) => {
       if (get().activeId === id) return;
-      set({ activeId: id });
-      saveActive(get().spaces, id);
+      activate(id);
     },
 
     save: async (id) => {
@@ -194,12 +271,25 @@ export const useSpaces = create<State>((set, get) => {
       try {
         await saveList(spaces);
         // Read now: another Space chosen while the list was written is saved as active by setActive.
-        if (get().activeId === id) await saveActiveId(id);
+        if (get().activeId === id) {
+          const groupId = spaces.find((s) => s.id === id)?.groupId;
+          const groups = get().groups.map((g) => (g.id === groupId ? { ...g, activeId: id } : g));
+          set({ groups });
+          await saveGroups(groups);
+        }
         await flushSpacesStore();
       } catch (error) {
         set({ spaces: get().spaces.map((s) => (s.id === id ? { ...s, ephemeral: mark } : s)) });
         throw error;
       }
+    },
+
+    createGroup: (name) => {
+      const group: SpaceGroup = { id: newGroupId(), name };
+      const groups = [...get().groups, group];
+      set({ groups });
+      void saveGroups(groups);
+      return group;
     },
   };
 });

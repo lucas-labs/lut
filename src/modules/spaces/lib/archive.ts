@@ -4,7 +4,6 @@ import { hydrateTabs } from './serialize';
 import {
   canSaveSpaces,
   flushSpacesStore,
-  saveActiveId,
   saveSpacesList,
   saveState,
   type SpaceState,
@@ -42,7 +41,7 @@ function stateNow(id: string): SpaceState {
  */
 export async function archiveSpace(id: string): Promise<boolean> {
   if (unarchiving.delete(id)) return true;
-  if (archiving.has(id) || !canArchive(useSpaces.getState().spaces, id)) return false;
+  if (archiving.has(id) || !canArchive(useSpaces.getState(), id)) return false;
   if (!canSaveSpaces()) {
     toast.error('Could not archive the Space', {
       description: "lut won't save your Spaces this session, so archiving would lose it.",
@@ -68,7 +67,7 @@ async function archiveSaved(id: string): Promise<boolean> {
       toast.error('Could not archive the Space', { description: String(error) });
       return false;
     }
-    if (!canArchive(useSpaces.getState().spaces, id)) return false;
+    if (!canArchive(useSpaces.getState(), id)) return false;
     const now = stateNow(id);
     if (JSON.stringify(now) === JSON.stringify(state)) break;
     state = now;
@@ -101,10 +100,9 @@ function undoArchive(id: string, index: number, nextSpaceId: string | null): voi
   const states = new Map(now.archived.states);
   states.delete(id);
   const archived = { spaces: now.archived.spaces.filter((s) => s.id !== id), states };
-  const activeId = nextSpaceId !== null && now.activeId === nextSpaceId ? id : now.activeId;
-  useSpaces.setState({ spaces, archived, activeId });
+  useSpaces.setState({ spaces, archived });
   void saveSpacesList([...spaces, ...archived.spaces]);
-  if (activeId !== now.activeId) void saveActiveId(activeId);
+  if (nextSpaceId !== null && now.activeId === nextSpaceId) useSpaces.getState().setActive(id);
 }
 
 /** Restores an archived Space's tabs at the end of the list. Returns false if it isn't archived. */

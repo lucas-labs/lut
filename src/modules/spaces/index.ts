@@ -1,9 +1,11 @@
+export { NewSpaceGroupDialog } from './components/NewSpaceGroupDialog';
 export { archiveSpace } from './lib/archive';
-export { renamedEphemeralSpace } from './lib/ephemeral';
+export { ephemeralRoot, ephemeralSpaceMeta, renamedEphemeralSpaces } from './lib/ephemeral';
+export { activeGroupOf, liveGroups } from './lib/groups';
 export { readRoot } from './lib/root';
 export { saveEphemeralSpace, waitForSpaceSave } from './lib/saveSpace';
 export { useSpacePersistence } from './lib/useSpacePersistence';
-export { canArchive, useSpaces } from './lib/useSpaces';
+export { canArchive, groupSpaces, useGroupSpaces, useSpaces } from './lib/useSpaces';
 export { useSpacesBoot } from './lib/useSpacesBoot';
 export { useToolsContext } from './lib/useToolsContext';
 export {

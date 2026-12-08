@@ -4,7 +4,8 @@ import { freshTerminalTab } from './serialize';
 
 const store = vi.hoisted(() => ({
   saveSpacesList: vi.fn(async (_spaces: unknown) => {}),
-  saveActiveId: vi.fn(async (_id: unknown) => {}),
+  saveGroups: vi.fn(async (_id: unknown) => {}),
+  saveActiveGroupId: vi.fn(async (_id: unknown) => {}),
   saveState: vi.fn(async (_id: string, _state: unknown) => {}),
   deleteSpaceData: vi.fn(async () => {}),
   canSaveSpaces: vi.fn(() => true),
@@ -24,7 +25,13 @@ const { seedActiveTab, writtenActiveTab } = await import('./useSpacePersistence'
 let next = 100;
 const allocId = () => ++next;
 const nav = () => useNavigationStore.getState();
-const base = { root: null, toolsFollow: 'pane' as const, createdAt: 0, updatedAt: 0 };
+const base = {
+  root: null,
+  toolsFollow: 'pane' as const,
+  groupId: 'default',
+  createdAt: 0,
+  updatedAt: 0,
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -79,7 +86,7 @@ describe('archiving a Space', () => {
   it('makes another Space active when it was the active one', async () => {
     await archiveSpace('b');
     expect(useSpaces.getState().activeId).toBe('eph');
-    expect(store.saveActiveId).not.toHaveBeenCalled();
+    expect(store.saveGroups).not.toHaveBeenCalled();
   });
 
   it('refuses the ephemeral Space and the last Space', async () => {

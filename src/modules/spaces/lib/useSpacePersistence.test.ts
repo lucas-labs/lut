@@ -12,6 +12,7 @@ const space = (id: string, ephemeral = false): SpaceMeta => ({
   name: id,
   root: null,
   toolsFollow: 'pane',
+  groupId: 'default',
   createdAt: 0,
   updatedAt: 0,
   ...(ephemeral && { ephemeral: { name: id } }),

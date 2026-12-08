@@ -25,7 +25,8 @@ vi.mock('./lib/archive', () => ({ unarchiveSpace: unarchive }));
 vi.mock('./lib/store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lib/store')>()),
   saveSpacesList: vi.fn(async () => {}),
-  saveActiveId: vi.fn(async () => {}),
+  saveGroups: vi.fn(async () => {}),
+  saveActiveGroupId: vi.fn(async () => {}),
   deleteSpaceData: vi.fn(async () => {}),
 }));
 
@@ -34,6 +35,7 @@ const space = (id: string, over: Partial<SpaceMeta> = {}): SpaceMeta => ({
   name: id.toUpperCase(),
   root: `C:/${id}`,
   toolsFollow: 'pane',
+  groupId: 'default',
   createdAt: 0,
   updatedAt: 0,
   ...over,
