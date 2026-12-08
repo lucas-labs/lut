@@ -6,6 +6,7 @@ import {
   type KeyBinding,
   matchBinding,
   type Shortcut,
+  SHORTCUT_GROUPS,
   SHORTCUTS,
 } from './shortcuts';
 
@@ -163,6 +164,11 @@ describe('matchBinding', () => {
 });
 
 describe('SHORTCUTS registry', () => {
+  it('puts every shortcut in a group Settings draws', () => {
+    const missing = SHORTCUTS.filter((s) => !SHORTCUT_GROUPS.includes(s.group)).map((s) => s.id);
+    expect(missing).toEqual([]);
+  });
+
   it('binds Mod+S to editor.save', () => {
     const save = SHORTCUTS.find((s) => s.id === 'editor.save');
     expect(save).toBeDefined();

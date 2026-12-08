@@ -276,7 +276,7 @@ const SHORTCUT_META: Omit<Shortcut, 'defaultBindings'>[] = [
   },
   {
     id: 'tab.selectByIndex',
-    label: 'Jump to tab 1\u20139',
+    label: 'Jump to tab',
     group: 'Tabs',
   },
   {
@@ -401,6 +401,7 @@ export const SHORTCUTS: Shortcut[] = buildShortcuts(IS_MAC);
 export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   'General',
   'Tabs',
+  'Spaces',
   'Panes',
   'Terminal',
   'View',

@@ -59,6 +59,28 @@ describe('ShortcutsSection', () => {
     );
   });
 
+  it('lists every shortcut, the Spaces group included', () => {
+    render();
+    const titles = [...host.querySelectorAll('[data-slot="setting-row"]')].map(
+      (row) => row.querySelector('span')?.textContent,
+    );
+    expect(titles).toEqual(expect.arrayContaining(SHORTCUTS.map((s) => s.label)));
+    expect(titles).toHaveLength(SHORTCUTS.length);
+    expect([...host.querySelectorAll('section h2')].map((h) => h.textContent)).toContain('Spaces');
+  });
+
+  it('shows Jump to tab as a range of digits that cannot be changed', () => {
+    prefs.shortcuts = { 'tab.selectByIndex': [] };
+    render();
+    expect(byLabel('Record shortcut for Jump to tab')).toBeNull();
+    const row = [...host.querySelectorAll('[data-slot="setting-row"]')].find(
+      (r) => r.querySelector('span')?.textContent === 'Jump to tab',
+    );
+    const keys = [...(row?.querySelectorAll('kbd[data-slot="kbd"]') ?? [])].map((k) => k.textContent);
+    expect(keys).toEqual(['^Ctrl', 'Shift', '1…9']);
+    expect(row?.querySelector('button')).toBeNull();
+  });
+
   it('says under a pane layout shortcut that it only acts in a split', () => {
     render();
     const description = rowOf('Focus pane left')?.querySelector('[id$="-description"]');
