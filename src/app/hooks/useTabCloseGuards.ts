@@ -13,6 +13,7 @@ import {
   type ArchiveOutcome,
   canArchive,
   canRemoveGroup,
+  type ProgramsCheck,
   spacesIn,
   useSpaces,
 } from '@/modules/spaces';
@@ -39,8 +40,16 @@ type Params = {
   disposeTab: (id: number) => void;
   disposeDeletedTabs: (ids: number[]) => void;
   disposeTabs: (anchorId: number, plan: CloseTabsPlan) => void;
-  archiveSpace: (spaceId: string, acknowledged: number[]) => Promise<ArchiveOutcome>;
-  archiveGroup: (groupId: string, acknowledged: number[]) => Promise<ArchiveOutcome>;
+  archiveSpace: (
+    spaceId: string,
+    acknowledged: number[],
+    programsAccepted: ProgramsCheck,
+  ) => Promise<ArchiveOutcome>;
+  archiveGroup: (
+    groupId: string,
+    acknowledged: number[],
+    programsAccepted: ProgramsCheck,
+  ) => Promise<ArchiveOutcome>;
 };
 
 /**
@@ -187,6 +196,16 @@ export function useTabCloseGuards({
     [evaluateCloseMany],
   );
 
+  /** Returns a check that the tabs about to close run no program but in `accepted`, the busy panes accepted. */
+  const programsWithin = useCallback(
+    (accepted: readonly number[]): ProgramsCheck =>
+      async (tabIds) => {
+        const { busyLeafIds } = await evaluateCloseMany(tabIds);
+        return busyLeafIds.every((id) => accepted.includes(id));
+      },
+    [evaluateCloseMany],
+  );
+
   /**
    * Runs `archive`, after asking with `ask` when the tabs it closes, `tabIds()`, hold unsaved changes or running
    * programs.
@@ -195,21 +214,22 @@ export function useTabCloseGuards({
     async (
       tabIds: () => number[],
       ask: (closeIds: number[], hazards: CloseManyHazards) => void,
-      archive: (acknowledged: number[]) => Promise<ArchiveOutcome>,
+      archive: (acknowledged: number[], programsAccepted: ProgramsCheck) => Promise<ArchiveOutcome>,
     ) => {
-      // An editor changed while the archive was written stops it: the tabs are checked again, and lut asks.
-      let outcome: ArchiveOutcome = 'unsaved';
-      while (outcome === 'unsaved') {
+      // An editor changed or a program started while the archive was written stops it: the tabs are checked
+      // again, and lut asks.
+      let outcome: ArchiveOutcome = 'unconfirmed';
+      while (outcome === 'unconfirmed') {
         const checked = await checkSteady(tabIds, ++closeManyRequestRef.current);
         if (!checked) return;
         if (hasCloseManyHazards(checked.hazards)) {
           ask(checked.closeIds, checked.hazards);
           return;
         }
-        outcome = await archive([]);
+        outcome = await archive([], programsWithin([]));
       }
     },
-    [checkSteady],
+    [checkSteady, programsWithin],
   );
 
   /** Archives a Space, asking first when its tabs hold unsaved changes or running programs. */
@@ -222,7 +242,7 @@ export function useTabCloseGuards({
           const spaceName = useSpaces.getState().spaces.find((s) => s.id === spaceId)?.name ?? '';
           setPendingCloseMany({ kind: 'archive', spaceId, spaceName, closeIds, ...hazards });
         },
-        (acknowledged) => archiveSpace(spaceId, acknowledged),
+        (acknowledged, programsAccepted) => archiveSpace(spaceId, acknowledged, programsAccepted),
       );
     },
     [archiveSpace, guardArchive, spaceTabIds],
@@ -238,7 +258,7 @@ export function useTabCloseGuards({
           const groupName = useSpaces.getState().groups.find((g) => g.id === groupId)?.name ?? '';
           setPendingCloseMany({ kind: 'archiveGroup', groupId, groupName, closeIds, ...hazards });
         },
-        (acknowledged) => archiveGroup(groupId, acknowledged),
+        (acknowledged, programsAccepted) => archiveGroup(groupId, acknowledged, programsAccepted),
       );
     },
     [archiveGroup, guardArchive, groupTabIds],
@@ -277,13 +297,14 @@ export function useTabCloseGuards({
     }
     setPendingCloseMany(null);
     setCloseManyConfirming(false);
-    // The changes accepted close; an editor changed since stops the archive, and lut asks again.
+    // What was accepted closes; an editor changed or a program started since stops the archive, and lut asks again.
+    const programsAccepted = programsWithin(hazards.busyLeafIds);
     if (pending.kind === 'archive') {
-      const outcome = await archiveSpace(pending.spaceId, hazards.dirtyIds);
-      if (outcome === 'unsaved') void handleArchiveSpace(pending.spaceId);
+      const outcome = await archiveSpace(pending.spaceId, hazards.dirtyIds, programsAccepted);
+      if (outcome === 'unconfirmed') void handleArchiveSpace(pending.spaceId);
     } else if (pending.kind === 'archiveGroup') {
-      const outcome = await archiveGroup(pending.groupId, hazards.dirtyIds);
-      if (outcome === 'unsaved') void handleArchiveGroup(pending.groupId);
+      const outcome = await archiveGroup(pending.groupId, hazards.dirtyIds, programsAccepted);
+      if (outcome === 'unconfirmed') void handleArchiveGroup(pending.groupId);
     }
   }, [
     pendingCloseMany,
@@ -291,6 +312,7 @@ export function useTabCloseGuards({
     archiveGroup,
     handleArchiveSpace,
     handleArchiveGroup,
+    programsWithin,
     checkSteady,
     disposeTabs,
     evaluateCloseMany,

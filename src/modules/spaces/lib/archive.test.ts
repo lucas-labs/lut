@@ -179,7 +179,7 @@ describe('archiving a Space', () => {
   it('stops, keeping the Space, when an editor has changes the user did not accept closing', async () => {
     const [, b1, b2] = nav().tabs;
     dirty.add(b1.id);
-    await expect(archiveSpace('b')).resolves.toBe('unsaved');
+    await expect(archiveSpace('b')).resolves.toBe('unconfirmed');
     expect(listed()).toEqual(['eph', 'a', 'b']);
     // Accepted: it closes with the others.
     await expect(archiveSpace('b', [b1.id])).resolves.toBe('archived');
@@ -190,7 +190,19 @@ describe('archiving a Space', () => {
     store.flushSpacesStore.mockImplementationOnce(async () => {
       dirty.add(nav().tabs[1].id);
     });
-    await expect(archiveSpace('b')).resolves.toBe('unsaved');
+    await expect(archiveSpace('b')).resolves.toBe('unconfirmed');
+    expect(listed()).toEqual(['eph', 'a', 'b']);
+    expect(archivedIds()).toEqual([]);
+    expect(nav().tabs).toHaveLength(3);
+  });
+
+  it('lists the Space again when a program not accepted runs once the list is written', async () => {
+    const programs = vi.fn(async (_tabIds: number[]) => false);
+    const tabIds = nav()
+      .tabs.filter((t) => t.spaceId === 'b')
+      .map((t) => t.id);
+    await expect(archiveSpace('b', [], programs)).resolves.toBe('unconfirmed');
+    expect(programs).toHaveBeenCalledWith(tabIds);
     expect(listed()).toEqual(['eph', 'a', 'b']);
     expect(archivedIds()).toEqual([]);
     expect(nav().tabs).toHaveLength(3);
@@ -394,9 +406,34 @@ describe('archiving a Space group', () => {
     store.flushSpacesStore.mockImplementationOnce(async () => {
       dirty.add(nav().tabs.find((t) => t.spaceId === 'w1')?.id ?? -1);
     });
-    await expect(archiveGroup('work', leave)).resolves.toBe('unsaved');
+    await expect(archiveGroup('work', leave)).resolves.toBe('unconfirmed');
     expect(groupMarks()[1]).toEqual(['work', undefined]);
     expect(listed().sort()).toEqual(['a', 'eph', 'w1', 'w2']);
     expect(nav().tabs).toHaveLength(4);
+  });
+
+  it('lists the group again, and goes back to it, when a program not accepted runs once the list is written', async () => {
+    useSpaces.getState().setActive('w2');
+    const programs = vi.fn(async (_tabIds: number[]) => false);
+    await expect(archiveGroup('work', leave, [], programs)).resolves.toBe('unconfirmed');
+    expect(programs).toHaveBeenCalledOnce();
+    expect(groupMarks()[1]).toEqual(['work', undefined]);
+    expect(useSpaces.getState().activeId).toBe('w2');
+    expect(nav().tabs).toHaveLength(4);
+  });
+
+  it('goes back to the group when the list cannot be written, unless another Space was chosen meanwhile', async () => {
+    useSpaces.getState().setActive('w2');
+    store.flushSpacesStore.mockRejectedValueOnce(new Error('disk full'));
+    await expect(archiveGroup('work', leave)).resolves.toBe('failed');
+    expect(useSpaces.getState().activeId).toBe('w2');
+
+    store.flushSpacesStore.mockImplementationOnce(async () => {
+      useSpaces.getState().create({ name: 'C', root: null });
+      useSpaces.getState().setActive('sp-new');
+      throw new Error('disk full');
+    });
+    await expect(archiveGroup('work', leave)).resolves.toBe('failed');
+    expect(useSpaces.getState().activeId).toBe('sp-new');
   });
 });

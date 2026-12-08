@@ -1,5 +1,11 @@
 export { NewSpaceGroupDialog } from './components/NewSpaceGroupDialog';
-export { archiveGroup, type ArchiveOutcome, archiveSpace, isArchivingGroup } from './lib/archive';
+export {
+  archiveGroup,
+  type ArchiveOutcome,
+  archiveSpace,
+  isArchivingGroup,
+  type ProgramsCheck,
+} from './lib/archive';
 export { ephemeralRoot, ephemeralSpaceMeta, renamedEphemeralSpaces } from './lib/ephemeral';
 export { activeGroupOf, canRemoveGroup, liveGroups, nextGroup, spacesIn } from './lib/groups';
 export { readRoot } from './lib/root';

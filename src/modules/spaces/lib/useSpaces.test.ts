@@ -155,6 +155,13 @@ describe('Space groups in the Spaces store', () => {
     expect(store.saveActiveGroupId).toHaveBeenLastCalledWith('work');
   });
 
+  it('activates a listed Space only, keeping the active one otherwise', () => {
+    useSpaces.getState().archive('w1', { tabs: [], activeTabIndex: 0 });
+    useSpaces.getState().setActive('w1');
+    useSpaces.getState().setActive('none');
+    expect(useSpaces.getState().activeId).toBe('a');
+  });
+
   it('remembers each group its last active Space', () => {
     useSpaces.getState().setActive('b');
     useSpaces.getState().setActive('w2');
@@ -227,7 +234,9 @@ describe('Space groups in the Spaces store', () => {
   });
 
   it('deletes a group with its Spaces and their data, but never the active one', () => {
+    useSpaces.getState().archive('w2', { tabs: [], activeTabIndex: 0 });
     expect(useSpaces.getState().removeGroup('default')).toEqual([]);
+    // An archived Space is returned too: one still being archived has tabs to close.
     expect(useSpaces.getState().removeGroup('work')).toEqual(['w1', 'w2']);
     expect(ids()).toEqual(['a', 'b']);
     expect(useSpaces.getState().groups.map((g) => g.id)).toEqual(['default']);

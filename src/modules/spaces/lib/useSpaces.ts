@@ -62,6 +62,7 @@ type State = {
    * Moves an archived Space to the end of the list and saves it. Returns null if it isn't archived, or its group is.
    */
   unarchive: (id: string) => SpaceMeta | null;
+  /** Makes a listed Space active; one not listed, such as a Space being archived, is ignored. */
   setActive: (id: string) => void;
   /** Turns the ephemeral Space into a saved one and writes the file. On failure it stays ephemeral and throws. */
   save: (id: string) => Promise<void>;
@@ -79,7 +80,7 @@ type State = {
   archiveGroup: (id: string, states: Map<string, SpaceState>) => boolean;
   /** Unarchives a group. Returns its Spaces still to restore: those archived with it, not on their own. */
   unarchiveGroup: (id: string) => string[];
-  /** Deletes a group that is not the active one, with its Spaces. Returns the listed ones, whose tabs must close. */
+  /** Deletes a group that is not the active one, with its Spaces. Returns them all, whose tabs must close. */
   removeGroup: (id: string) => string[];
 };
 
@@ -277,7 +278,7 @@ export const useSpaces = create<State>((set, get) => {
     },
 
     setActive: (id) => {
-      if (get().activeId === id) return;
+      if (get().activeId === id || !get().spaces.some((s) => s.id === id)) return;
       activate(id);
     },
 
@@ -398,7 +399,8 @@ export const useSpaces = create<State>((set, get) => {
       void saveList(spaces, archived.spaces);
       setGroups(prev.groups.filter((g) => g.id !== id));
       for (const s of gone) if (s.ephemeral === undefined) void deleteSpaceData(s.id);
-      return listed.map((s) => s.id);
+      // A Space still being archived has left the list but not yet closed its tabs.
+      return gone.map((s) => s.id);
     },
   };
 });

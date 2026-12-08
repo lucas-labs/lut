@@ -5,6 +5,7 @@ import {
   listenArchiveRequests,
   listenGroupArchiveRequests,
   nextGroup,
+  type ProgramsCheck,
   spacesIn,
   useSpaces,
 } from '@/modules/spaces';
@@ -63,11 +64,11 @@ export function useTabClosing({
   );
 
   const archive = useCallback(
-    async (spaceId: string, acknowledged: number[]) => {
+    async (spaceId: string, acknowledged: number[], programsAccepted: ProgramsCheck) => {
       const closedIds = nav()
         .tabs.filter((tab) => tab.spaceId === spaceId)
         .map((tab) => tab.id);
-      const outcome = await archiveSpace(spaceId, acknowledged);
+      const outcome = await archiveSpace(spaceId, acknowledged, programsAccepted);
       if (outcome === 'archived') {
         for (const id of closedIds) {
           forgetEditor(id);
@@ -80,7 +81,7 @@ export function useTabClosing({
   );
 
   const archiveWholeGroup = useCallback(
-    async (groupId: string, acknowledged: number[]) => {
+    async (groupId: string, acknowledged: number[], programsAccepted: ProgramsCheck) => {
       const inGroup = new Set(spacesIn(useSpaces.getState().spaces, groupId).map((s) => s.id));
       const closedIds = nav()
         .tabs.filter((tab) => inGroup.has(tab.spaceId))
@@ -89,7 +90,7 @@ export function useTabClosing({
         const next = nextGroup(useSpaces.getState().groups, id);
         if (next) activateGroup(next.id);
       };
-      const outcome = await archiveGroup(groupId, leave, acknowledged);
+      const outcome = await archiveGroup(groupId, leave, acknowledged, programsAccepted);
       if (outcome === 'archived') {
         for (const id of closedIds) {
           forgetEditor(id);
