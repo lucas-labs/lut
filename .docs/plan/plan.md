@@ -7144,34 +7144,52 @@ restored.
 **Verification:** `pnpm test src/modules/sidebar`; manual: a fresh install (or `lut.sidebar.view` removed) opens the
 sidebar on Spaces.
 
-### E26-15 — Choose a Space's icon: its initial, an emoji or an icon
+### E26-15 — Choose a Space's icon and a Space group's icon
 
 ```yaml
 id: E26-15
-depends-on: [E18-02]
+depends-on: [E18-02, E26-23]
 refs: [.docs/plan/analysis/decisions.md]
 covers: [state-settings/spaces-ui]
 type: task
 scope: ui
-size: M
+size: L
+size-exception: the shared picker, its emoji section and its three users (profiles, Spaces, groups) are one change.
 ```
 
 **Goal:** A Space shows the initial of its name (the compact rail, E27). Each Space can choose what represents it: its
-initial (the default), an emoji or an icon, set in Settings › Spaces (E18-02) and, for the ephemeral Space, with its
-settings in Settings › General (E16-15).
+initial (the default), an emoji, an icon or an image, set in Settings › Spaces (E18-02) and, for the ephemeral Space,
+with its settings in Settings › General (E16-15). Each Space group can choose an emoji, an icon or an image, never an
+initial, set in its form in Settings › Spaces (E26-23); none by default. In the compact rail, the active group's icon
+replaces the lut logo at the top; a group without one keeps the logo.
+
+All three choose with the profiles' icon picker (Settings › Profiles), moved out of the profiles to be shared. It takes
+the sections it shows, `kinds={['emojis', 'shells', 'general']}`, so each use can leave sections out and a new
+section can be added later. The new "Emoji" section lists a few emojis that suit a Space or a group; its last button is a **+** that
+takes any other emoji typed by hand. Profiles, Spaces and groups all show every section for now, so a profile can
+also take an emoji.
 
 **Acceptance criteria:**
 
-- [ ] `SpaceMeta` gets the chosen icon (initial, an emoji, or an icon id), validated by the store parser; none means
-      the initial.
-- [ ] Settings › Spaces and the ephemeral Space's settings offer the choice, per the user's design.
-- [ ] Wherever a Space shows its initial today, it shows the chosen icon. Icons come from `packages/lut-icons` only.
-- [ ] Tests: each kind round-trips through the store; an unknown icon id falls back to the initial.
+- [ ] The icon picker moves out of `settings/sections/profiles` and takes the chosen value, what its button shows and
+      `kinds`; Settings › Profiles keeps working as today, plus the emoji section.
+- [ ] The "Emoji" section: a short list of emojis, then **+**, which takes one emoji typed or pasted by hand.
+- [ ] A profile's icon may be an emoji, validated by the profiles parser and shown wherever its icon shows.
+- [ ] `SpaceMeta` gets the chosen icon (initial, an emoji, an icon id or an image), validated by the store parser;
+      none means the initial.
+- [ ] `SpaceGroup` gets an optional icon (an emoji, an icon id or an image), validated by the store parser; none
+      means no icon.
+- [ ] Settings › Spaces and the ephemeral Space's settings offer the Space's choice, and the group form offers the
+      group's icon. Icons come from `packages/lut-icons` only; images are stored as the profiles' are.
+- [ ] Wherever a Space shows its initial today, it shows the chosen icon.
+- [ ] The compact rail shows the active group's icon in place of the lut logo, and the logo when the group has none.
+- [ ] Tests: each kind round-trips through the profiles and Spaces stores, a group's too; an unknown Space icon falls
+      back to the initial and an unknown group icon to none; the picker shows only the sections in `kinds`; **+**
+      takes one emoji; the rail shows the group's icon or the logo.
 
-**Verification:** `pnpm test`; manual: give one Space an emoji and another an icon, check the Spaces list and the
-compact rail, restart.
-
-**Notes:** the picker waits for the user's design.
+**Verification:** `pnpm test`; manual: give one Space an emoji, another an icon and a third an image, check the Spaces
+list and the compact rail; give a group an icon, switch to it and back to a group without one, check the top of the
+rail; give a profile an emoji; restart.
 
 ### E26-16 — Open lut tabs and panes from any terminal, as `wt.exe` does
 
