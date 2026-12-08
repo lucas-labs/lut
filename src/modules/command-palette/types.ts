@@ -17,8 +17,8 @@ export type PaletteItem = {
 /** What a query without a sigil means. */
 export type PaletteBase = 'commands' | 'files';
 export type PaletteMode = PaletteBase | 'content' | 'help';
-/** `profiles` opens on the list of terminal profiles, to open a tab with one. */
-export type PaletteInitialMode = PaletteBase | 'content' | 'profiles';
+/** `profiles` opens on the list of terminal profiles, to open a tab with one; `spaceGroups` on the Space groups. */
+export type PaletteInitialMode = PaletteBase | 'content' | 'profiles' | 'spaceGroups';
 
 /** How to open a file picked in the palette. */
 export type OpenFileTarget = {

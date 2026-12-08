@@ -21,6 +21,7 @@ export type ShortcutId =
   | 'space.next'
   | 'space.prev'
   | 'space.overview'
+  | 'space.switchGroup'
   | 'pane.splitRight'
   | 'pane.splitDown'
   | 'pane.focusNext'
@@ -276,7 +277,7 @@ const SHORTCUT_META: Omit<Shortcut, 'defaultBindings'>[] = [
   },
   {
     id: 'tab.selectByIndex',
-    label: 'Jump to tab 1\u20139',
+    label: 'Jump to tab',
     group: 'Tabs',
   },
   {
@@ -292,6 +293,11 @@ const SHORTCUT_META: Omit<Shortcut, 'defaultBindings'>[] = [
   {
     id: 'space.overview',
     label: 'Open spaces',
+    group: 'Spaces',
+  },
+  {
+    id: 'space.switchGroup',
+    label: 'Switch Space group',
     group: 'Spaces',
   },
   {
@@ -401,6 +407,7 @@ export const SHORTCUTS: Shortcut[] = buildShortcuts(IS_MAC);
 export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   'General',
   'Tabs',
+  'Spaces',
   'Panes',
   'Terminal',
   'View',

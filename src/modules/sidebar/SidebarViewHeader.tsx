@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import { useDragRegion } from '@/modules/platform';
 import { createContext, type ReactNode, useContext } from 'react';
 import { RAIL_MIN_WIDTH } from './sidebarWidth';
 
@@ -9,15 +10,14 @@ export type SidebarTrafficLights = 'corner' | 'rail' | null;
 
 type HeaderRow = {
   lights: SidebarTrafficLights;
-  drag: boolean;
   railWidth?: number;
 };
 
-const HeaderRowContext = createContext<HeaderRow>({ lights: null, drag: false });
+const HeaderRowContext = createContext<HeaderRow>({ lights: null });
 
-/** Configures the view headers inside it: `drag` drags the window; `lights` leaves room for the traffic lights. */
-export function SidebarHeaderRow({ lights, drag, railWidth, children }: HeaderRow & { children: ReactNode }) {
-  return <HeaderRowContext value={{ lights, drag, railWidth }}>{children}</HeaderRowContext>;
+/** Configures the view headers inside it: `lights` leaves room for the traffic lights. */
+export function SidebarHeaderRow({ lights, railWidth, children }: HeaderRow & { children: ReactNode }) {
+  return <HeaderRowContext value={{ lights, railWidth }}>{children}</HeaderRowContext>;
 }
 
 const HEADER_INSET = { corner: 'h-7 pl-20', rail: 'h-7' } as const;
@@ -25,7 +25,10 @@ const HEADER_INSET = { corner: 'h-7 pl-20', rail: 'h-7' } as const;
 const LIGHTS_REACH = 80;
 const TITLE_INSET = 18;
 
-/** Renders a sidebar view's title and actions; `titleHint` shows on hovering the title. */
+/**
+ * Renders a sidebar view's title and actions; `titleHint` shows on hovering the title. Drags the window as the tabs'
+ * header does.
+ */
 export function SidebarViewHeader({
   title,
   titleHint,
@@ -35,7 +38,8 @@ export function SidebarViewHeader({
   titleHint?: string;
   children?: ReactNode;
 }) {
-  const { lights, drag, railWidth = RAIL_MIN_WIDTH } = useContext(HeaderRowContext);
+  const { lights, railWidth = RAIL_MIN_WIDTH } = useContext(HeaderRowContext);
+  const drag = useDragRegion() === '';
   return (
     <TooltipProvider delayDuration={800} skipDelayDuration={300}>
       <div

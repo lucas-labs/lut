@@ -171,7 +171,6 @@ export default function App() {
           <AppShell
             titleBarPlacement={titleBarPlacement}
             focusMode={focusMode}
-            fullScreen={fullScreen}
             compact={compactSidebar}
             compactPanelOpen={panels.compactPanelOpen}
             onCompactPanelChange={panels.setCompactPanelOpen}

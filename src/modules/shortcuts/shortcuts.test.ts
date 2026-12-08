@@ -6,6 +6,7 @@ import {
   type KeyBinding,
   matchBinding,
   type Shortcut,
+  SHORTCUT_GROUPS,
   SHORTCUTS,
 } from './shortcuts';
 
@@ -163,6 +164,11 @@ describe('matchBinding', () => {
 });
 
 describe('SHORTCUTS registry', () => {
+  it('puts every shortcut in a group Settings draws', () => {
+    const missing = SHORTCUTS.filter((s) => !SHORTCUT_GROUPS.includes(s.group)).map((s) => s.id);
+    expect(missing).toEqual([]);
+  });
+
   it('binds Mod+S to editor.save', () => {
     const save = SHORTCUTS.find((s) => s.id === 'editor.save');
     expect(save).toBeDefined();
@@ -195,6 +201,19 @@ describe('palette shortcuts', () => {
     // Ctrl+P is readline's previous-history: the palette never takes it.
     expect(matchBinding(press('p', { ctrlKey: true }), files)).toBe(false);
     expect(matchBinding(press('p', { ctrlKey: true }), commands)).toBe(false);
+  });
+
+  it('switches the Space group on Ctrl+Shift+Space, and Command+Shift+Space on macOS', () => {
+    const [other] = defaults(buildShortcuts(false), 'space.switchGroup');
+    const [mac] = defaults(buildShortcuts(true), 'space.switchGroup');
+    expect(matchBinding(press(' ', { code: 'Space', ctrlKey: true, shiftKey: true }), other)).toBe(
+      true,
+    );
+    expect(matchBinding(press(' ', { code: 'Space', metaKey: true, shiftKey: true }), mac)).toBe(
+      true,
+    );
+    // Ctrl+Space stays the terminal's NUL and the editor's completion.
+    expect(matchBinding(press(' ', { code: 'Space', ctrlKey: true }), other)).toBe(false);
   });
 
   it('keeps the macOS terminal clear ahead of the palette on the shared key', () => {

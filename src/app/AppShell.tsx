@@ -83,8 +83,6 @@ function closeAfterDrag(panel: RefObject<PanelImperativeHandle | null>, close: (
 type Props = {
   /** Shows only the workspace, with the title bar as an overlay; the side panels keep their state. */
   focusMode: boolean;
-  /** The window is in OS full screen: nothing drags it. */
-  fullScreen: boolean;
   /** Shows `rail` instead of the sidebar and the tab column; the views open beside it. */
   compact: boolean;
   rail: ReactNode;
@@ -132,7 +130,6 @@ type Props = {
  */
 export function AppShell({
   focusMode,
-  fullScreen,
   compact,
   rail,
   railWidth,
@@ -348,11 +345,9 @@ export function AppShell({
                   <div data-tauri-drag-region className="h-7 shrink-0" />
                 ) : null}
                 <div className="min-h-0 flex-1">
-                  {/* Beside the inline title bar, the views' headers drag the window as the bar does. */}
                   <SidebarHeaderRow
                     lights={sidebarTrafficLights(compact, titleBarPlacement)}
                     railWidth={railEdge.width}
-                    drag={titleBarPlacement === 'inline' && !fullScreen}
                   >
                     {sidebar}
                   </SidebarHeaderRow>

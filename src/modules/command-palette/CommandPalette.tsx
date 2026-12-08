@@ -38,7 +38,15 @@ type Props = {
   onOpenFile: (path: string, target: OpenFileTarget) => void;
   /** Opens a terminal tab with a profile picked on the profiles page. */
   onOpenProfile: (profileId: string) => void;
+  /** The Space groups that are not archived, listed on the Space groups page. */
+  spaceGroups: { id: string; name: string }[];
+  activeSpaceGroupId: string;
+  /** Activates a group picked on the Space groups page. */
+  onSwitchSpaceGroup: (groupId: string) => void;
 };
+
+/** The pages the palette can open on directly. */
+const OPENING_PAGES = new Set<PaletteInitialMode>(['profiles', 'spaceGroups']);
 
 const SHORTCUTS_BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]));
 const THEME_PREVIEW_DELAY_MS = 140;
@@ -54,11 +62,22 @@ export function CommandPalette({
   onOpenContentHit,
   onOpenFile,
   onOpenProfile,
+  spaceGroups,
+  activeSpaceGroupId,
+  onSwitchSpaceGroup,
 }: Props) {
   const [query, setQuery] = useState('');
   const [value, setValue] = useState('');
-  const [page, setPage] = useState<'root' | 'themes' | 'profiles'>('root');
+  const [page, setPage] = useState<'root' | 'themes' | 'profiles' | 'spaceGroups'>('root');
+  /** The palette opened on its page: leaving the page closes it. */
+  const [openedOnPage, setOpenedOnPage] = useState(false);
   const [base, setBase] = useState<PaletteBase>('commands');
+  /** Open, or still fading out: the rows stay as they were until the dialog is gone. */
+  const [shown, setShown] = useState(open);
+  if (open && !shown) setShown(true);
+  // The list is only built while the palette is open: the last one stays on screen as it closes.
+  const [shownCommands, setShownCommands] = useState(commandItems);
+  if (open && shownCommands !== commandItems) setShownCommands(commandItems);
   const userShortcuts = usePreferencesStore((s) => s.shortcuts);
   const showHidden = usePreferencesStore((s) => s.showHidden);
   const { themeId, customThemes, setThemeId, previewThemeId } = useTheme();
@@ -66,23 +85,24 @@ export function CommandPalette({
   const parsed = parseQuery(query, base);
   const inThemes = page === 'themes';
   const inProfiles = page === 'profiles';
+  const inSpaceGroups = page === 'spaceGroups';
   /** A page of its own: the query filters that page, not commands, files or contents. */
   const inPage = page !== 'root';
   const themeFilter = inThemes ? query.trim() : '';
   const profilesList = useProfiles();
   const profilesRead = useProfilesRead();
 
-  const content = useContentSearch(workspaceRoot, parsed.term, open && !inPage && parsed.mode === 'content');
+  const content = useContentSearch(workspaceRoot, parsed.term, shown && !inPage && parsed.mode === 'content');
 
   const fileTarget = useMemo(
     () => parseFileTarget(parsed.mode === 'files' ? parsed.term : ''),
     [parsed.mode, parsed.term],
   );
-  const filesActive = open && !inPage && parsed.mode === 'files';
+  const filesActive = shown && !inPage && parsed.mode === 'files';
   const files = useFileSearch(workspaceRoot, fileTarget.query, filesActive, showHidden);
 
-  const mru = useMemo(() => (open ? mruSnapshot() : {}), [open]);
-  const recent = useMemo(() => (open && workspaceRoot ? recentFiles(workspaceRoot) : []), [open, workspaceRoot]);
+  const mru = useMemo(() => (shown ? mruSnapshot() : {}), [shown]);
+  const recent = useMemo(() => (shown && workspaceRoot ? recentFiles(workspaceRoot) : []), [shown, workspaceRoot]);
 
   const fileRows = useMemo<FileHit[]>(() => {
     if (!filesActive || !workspaceRoot) return [];
@@ -104,8 +124,8 @@ export function CommandPalette({
 
   const rankedCommands = useMemo(() => {
     if (inPage || parsed.mode !== 'commands') return [];
-    return rankCommands(commandItems, parsed.term, mru);
-  }, [commandItems, parsed.term, parsed.mode, inPage, mru]);
+    return rankCommands(shownCommands, parsed.term, mru);
+  }, [shownCommands, parsed.term, parsed.mode, inPage, mru]);
 
   const themes = useMemo(() => {
     if (!inThemes) return [];
@@ -131,26 +151,31 @@ export function CommandPalette({
       .map((x) => x.p);
   }, [inProfiles, profilesList, query]);
 
+  const groups = useMemo(() => {
+    if (!inSpaceGroups) return [];
+    const q = query.trim().toLowerCase();
+    if (!q) return spaceGroups;
+    return spaceGroups
+      .map((g) => ({ g, s: fuzzyBest(q, [g.name]) }))
+      .filter((x) => x.s !== null)
+      .sort((a, b) => (b.s ?? 0) - (a.s ?? 0))
+      .map((x) => x.g);
+  }, [inSpaceGroups, spaceGroups, query]);
+
   // A list that could not be read at startup is read again each time the page opens.
   useEffect(() => {
     if (inProfiles) readProfilesAgain();
   }, [inProfiles]);
 
-  const resetPalette = useCallback(() => {
-    setQuery('');
-    setValue('');
-    setPage('root');
-    previewThemeId(null);
-  }, [previewThemeId]);
-
   const openSideRef = useRef(false);
 
+  // The page, query and rows stay as they were while the dialog fades out; the next opening resets them.
   const handleOpenChange = useCallback(
     (next: boolean) => {
-      if (!next) resetPalette();
+      if (!next) previewThemeId(null);
       onOpenChange(next);
     },
-    [onOpenChange, resetPalette],
+    [onOpenChange, previewThemeId],
   );
 
   // Each opening starts in the mode it was opened with.
@@ -159,9 +184,11 @@ export function CommandPalette({
   if (opening !== openedAs) {
     setOpenedAs(opening);
     if (opening) {
+      setValue('');
       setQuery(opening === 'content' ? '#' : '');
       setBase(opening === 'files' ? 'files' : 'commands');
-      setPage(opening === 'profiles' ? 'profiles' : 'root');
+      setPage(opening === 'profiles' || opening === 'spaceGroups' ? opening : 'root');
+      setOpenedOnPage(OPENING_PAGES.has(opening));
     }
   }
 
@@ -174,12 +201,12 @@ export function CommandPalette({
   }, [open, initialMode]);
 
   useEffect(() => {
-    if (!inThemes || !value.startsWith('theme:')) return;
+    if (!open || !inThemes || !value.startsWith('theme:')) return;
     const id = value.slice('theme:'.length);
     if (id === 'back') return;
     const handle = window.setTimeout(() => previewThemeId(id), THEME_PREVIEW_DELAY_MS);
     return () => window.clearTimeout(handle);
-  }, [value, inThemes, previewThemeId]);
+  }, [open, value, inThemes, previewThemeId]);
 
   const runAfterClose = useCallback(
     (fn: () => void) => {
@@ -190,13 +217,22 @@ export function CommandPalette({
   );
 
   const enterThemes = useCallback(() => {
+    setOpenedOnPage(false);
     setPage('themes');
     setQuery('');
     setValue('');
   }, []);
 
   const enterProfiles = useCallback(() => {
+    setOpenedOnPage(false);
     setPage('profiles');
+    setQuery('');
+    setValue('');
+  }, []);
+
+  const enterSpaceGroups = useCallback(() => {
+    setOpenedOnPage(false);
+    setPage('spaceGroups');
     setQuery('');
     setValue('');
   }, []);
@@ -214,11 +250,12 @@ export function CommandPalette({
       if (item.disabledReason) return;
       if (item.id === 'theme.pick') return enterThemes();
       if (item.id === 'tab.newWithProfile') return enterProfiles();
+      if (item.id === 'space.switchGroup') return enterSpaceGroups();
       if (item.id === 'search.content') return setQuery('#');
       recordUse(item.id);
       runAfterClose(item.run);
     },
-    [enterThemes, enterProfiles, runAfterClose],
+    [enterThemes, enterProfiles, enterSpaceGroups, runAfterClose],
   );
 
   const openContent = useCallback(
@@ -256,28 +293,44 @@ export function CommandPalette({
     [onOpenProfile, runAfterClose],
   );
 
+  const switchSpaceGroup = useCallback(
+    (id: string) => runAfterClose(() => onSwitchSpaceGroup(id)),
+    [onSwitchSpaceGroup, runAfterClose],
+  );
+
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === 'Enter') openSideRef.current = e.metaKey || e.ctrlKey;
-      if (!inPage) return;
-      if (e.key === 'Escape' || (e.key === 'Backspace' && query.length === 0)) {
-        e.preventDefault();
-        e.stopPropagation();
-        exitPage();
-      }
+      if (!inPage || e.key !== 'Backspace' || query.length > 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (openedOnPage) handleOpenChange(false);
+      else exitPage();
     },
-    [inPage, query, exitPage],
+    [inPage, query, openedOnPage, handleOpenChange, exitPage],
+  );
+
+  // The dialog closes on Escape before the palette sees the key: a page entered from the commands goes back instead.
+  const onEscapeKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      if (!inPage || openedOnPage) return;
+      e.preventDefault();
+      exitPage();
+    },
+    [inPage, openedOnPage, exitPage],
   );
 
   const placeholder = inThemes
     ? 'Search themes...'
     : inProfiles
       ? 'Search profiles...'
-      : parsed.mode === 'files'
-        ? 'Go to file... (add :line to jump)'
-        : parsed.mode === 'content'
-          ? 'Find text in files...'
-          : 'Type a command, / for files, # to find in files';
+      : inSpaceGroups
+        ? 'Search Space groups...'
+        : parsed.mode === 'files'
+          ? 'Go to file... (add :line to jump)'
+          : parsed.mode === 'content'
+            ? 'Find text in files...'
+            : 'Type a command, / for files, # to find in files';
 
   const showFiles = !inPage && parsed.mode === 'files';
 
@@ -288,6 +341,8 @@ export function CommandPalette({
       title="Command Palette"
       description="Run a command, switch theme, or search your workspace."
       className="w-[min(600px,calc(100vw-32px))]"
+      onEscapeKeyDown={onEscapeKeyDown}
+      onCloseAutoFocus={() => setShown(false)}
     >
       <Command shouldFilter={false} loop value={value} onValueChange={setValue} onKeyDown={onKeyDown}>
         <CommandInput
@@ -353,6 +408,23 @@ export function CommandPalette({
                 ) : null}
                 {profilesRead === 'listed' && profiles.length === 0 ? <StatusItem label="No profiles" /> : null}
                 <CommandItem value="profile:back" onSelect={exitPage}>
+                  <ArrowTurnBackIcon size="sm" />
+                  <span>Back</span>
+                </CommandItem>
+              </CommandGroup>
+            ) : inSpaceGroups ? (
+              // Back comes last, as on the profiles page, so Enter activates the first group.
+              <CommandGroup heading="Space groups">
+                {groups.map((g) => (
+                  <CommandItem key={g.id} value={`group:${g.id}`} onSelect={() => switchSpaceGroup(g.id)}>
+                    <span className="truncate">{g.name}</span>
+                    {g.id === activeSpaceGroupId ? (
+                      <CheckmarkIcon size="sm" className="ml-auto text-muted-foreground" />
+                    ) : null}
+                  </CommandItem>
+                ))}
+                {groups.length === 0 ? <StatusItem label="No Space groups" /> : null}
+                <CommandItem value="group:back" onSelect={exitPage}>
                   <ArrowTurnBackIcon size="sm" />
                   <span>Back</span>
                 </CommandItem>

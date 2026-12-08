@@ -34,10 +34,18 @@ import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { InlineRename } from './components/InlineRename';
 import { isEphemeralSpace } from './lib/ephemeral';
+import { activeGroupOf, DEFAULT_GROUP_ID } from './lib/groups';
 import { saveEphemeralSpace } from './lib/saveSpace';
 import { accentFor } from './lib/spaceColor';
-import type { SpaceMeta } from './lib/store';
+import type { SpaceGroup, SpaceMeta } from './lib/store';
 import { useGroupSpaces, useSpaces } from './lib/useSpaces';
+
+/** Returns the Spaces header's title: the active group's name, or "Spaces" for the Default group. */
+function headerTitle(state: { spaces: SpaceMeta[]; groups: SpaceGroup[]; activeId: string | null }): string {
+  const id = activeGroupOf(state);
+  if (id === DEFAULT_GROUP_ID) return 'Spaces';
+  return state.groups.find((g) => g.id === id)?.name ?? 'Spaces';
+}
 
 type Props = {
   tabs: Tab[];
@@ -119,6 +127,7 @@ export function SpacesView({
   const allowsShellTitle = useShellTitlePolicy();
   const spaces = useGroupSpaces();
   const activeId = useSpaces((s) => s.activeId);
+  const title = useSpaces(headerTitle);
   // The list's background, below and between the rows, drags the window.
   const dragRegion = useDragRegion();
   const setActive = useSpaces((s) => s.setActive);
@@ -308,7 +317,7 @@ export function SpacesView({
 
   return (
     <div data-tauri-drag-region={dragRegion} className="flex h-full min-h-0 flex-col">
-      <SidebarViewHeader title="Spaces" titleHint={shortcut ? `Spaces (${shortcut})` : undefined}>
+      <SidebarViewHeader title={title} titleHint={shortcut ? `${title} (${shortcut})` : undefined}>
         <Button variant="ghost" size="icon-sm" onClick={onNewSpace} aria-label="New space" title="New space">
           <PlusIcon size="md" />
         </Button>

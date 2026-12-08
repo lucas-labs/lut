@@ -18,8 +18,9 @@ import type { KeyBinding, ShortcutId } from './shortcuts';
  * with a comma or an equals sign. Chords also avoid what the editor's
  * CodeMirror keymaps bind (shortcutDefaults.test.ts reads them from the
  * packages), and Jump to tab takes Ctrl+Shift+1 to 9 (Ctrl+2 to 8 are control
- * bytes). Ctrl+Shift+C/V are the clipboard,
- * and Ctrl+Shift+U/E belong to the GTK and IBus input methods. Editor
+ * bytes). Ctrl+Shift+Space switches the Space group: a terminal reads it as
+ * the NUL of Ctrl+Space, which keeps that function. Ctrl+Shift+C/V are the
+ * clipboard, and Ctrl+Shift+U/E belong to the GTK and IBus input methods. Editor
  * shortcuts keep their plain Ctrl chords: the host only runs them in editor
  * tabs, which never hold a terminal.
  *
@@ -75,6 +76,7 @@ export const MAC_DEFAULTS: Readonly<Record<ShortcutId, readonly KeyBinding[]>> =
   'space.next': [{ shift: true, meta: true, key: ']' }],
   'space.prev': [{ shift: true, meta: true, key: '[' }],
   'space.overview': [{ shift: true, meta: true, key: 's' }],
+  'space.switchGroup': [{ shift: true, meta: true, key: ' ' }],
   'explorer.search': [{ shift: true, meta: true, key: 'f' }],
   'search.focus': [{ meta: true, key: 'f' }],
   'agent.focusAttention': [{ shift: true, meta: true, key: 'a' }],
@@ -148,6 +150,7 @@ export const WIN_LINUX_DEFAULTS: Readonly<Record<ShortcutId, readonly KeyBinding
   'space.next': [{ ctrl: true, alt: true, key: 'PageDown' }],
   'space.prev': [{ ctrl: true, alt: true, key: 'PageUp' }],
   'space.overview': [{ ...CS, key: 's' }],
+  'space.switchGroup': [{ ...CS, key: ' ' }],
   'explorer.search': [{ ...CS, key: '/' }],
   'search.focus': [{ ...CS, key: 'f' }],
   'agent.focusAttention': [{ ...CS, key: 'a' }],

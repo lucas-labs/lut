@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { DragRegionProvider } from '@/modules/platform';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -9,12 +10,14 @@ import { SidebarHeaderRow, type SidebarTrafficLights, SidebarViewHeader } from '
 let host: HTMLDivElement;
 let root: Root;
 
-function header(lights: SidebarTrafficLights, drag = lights !== null, railWidth?: number) {
+function header(lights: SidebarTrafficLights, drag = true, railWidth?: number) {
   act(() =>
     root.render(
-      <SidebarHeaderRow lights={lights} drag={drag} railWidth={railWidth}>
-        <SidebarViewHeader title="Spaces" />
-      </SidebarHeaderRow>,
+      <DragRegionProvider value={drag ? '' : 'false'}>
+        <SidebarHeaderRow lights={lights} railWidth={railWidth}>
+          <SidebarViewHeader title="Spaces" />
+        </SidebarHeaderRow>
+      </DragRegionProvider>,
     ),
   );
   const row = host.querySelector<HTMLElement>('div');
@@ -34,14 +37,14 @@ afterEach(() => {
 });
 
 describe('SidebarViewHeader', () => {
-  it('is its own 30 px row away from the traffic lights, and drags the window beside the title bar', () => {
+  it('is its own 30 px row away from the traffic lights, and drags the window but in full screen', () => {
+    // `deep`: the title drags too, the actions stay buttons.
     let row = header(null);
     expect(row.className).toContain('h-[30px]');
-    expect(row.hasAttribute('data-tauri-drag-region')).toBe(false);
-    // `deep`: the title drags too, the actions stay buttons.
-    row = header(null, true);
-    expect(row.className).toContain('h-[30px]');
     expect(row.getAttribute('data-tauri-drag-region')).toBe('deep');
+    row = header(null, false);
+    expect(row.className).toContain('h-[30px]');
+    expect(row.hasAttribute('data-tauri-drag-region')).toBe(false);
   });
 
   it("shares macOS's traffic lights' row, its title 80 px from the window's edge, and drags the window", () => {

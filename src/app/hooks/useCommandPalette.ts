@@ -128,9 +128,7 @@ export function useCommandPalette({
             newSpace: () => void newSpace(),
             switchSpace,
             spaceGroups,
-            activeSpaceGroupId,
             newSpaceGroup: openNewSpaceGroup,
-            switchSpaceGroup: activateGroup,
           })
         : [],
     [
@@ -166,11 +164,18 @@ export function useCommandPalette({
       newSpace,
       switchSpace,
       spaceGroups,
-      activeSpaceGroupId,
       openNewSpaceGroup,
-      activateGroup,
     ],
   );
 
-  return { open, setOpen, initialMode, openCommandPalette, commandItems };
+  return {
+    open,
+    setOpen,
+    initialMode,
+    openCommandPalette,
+    commandItems,
+    spaceGroups,
+    activeSpaceGroupId,
+    switchSpaceGroup: activateGroup,
+  };
 }

@@ -123,7 +123,7 @@ async function chooseItem(label: string) {
 }
 
 describe('SpacesView', () => {
-  it("lists the active Space group's Spaces only, and follows the active Space into another group", async () => {
+  it("lists the active Space group's Spaces only, titled with its name, and follows the active Space", async () => {
     const { spaces } = useSpaces.getState();
     const work = { ...spaces[1], id: 'w', name: 'Work space', groupId: 'work' };
     useSpaces.getState().hydrate([...spaces, work], 'a', {}, undefined, [
@@ -131,11 +131,15 @@ describe('SpacesView', () => {
       { id: 'work', name: 'Work' },
     ]);
     await render();
+    const title = () => host.querySelector('span[title], span.truncate.text-xs')?.textContent;
     expect(row('w')).toBeNull();
     expect(row('b')).not.toBeNull();
+    // The Default group keeps the "Spaces" title; another group shows its name.
+    expect(title()).toBe('Spaces');
     await act(async () => useSpaces.getState().setActive('w'));
     expect(row('w')?.getAttribute('aria-current')).toBe('true');
     expect(row('a')).toBeNull();
+    expect(title()).toBe('Work');
   });
 
   it('marks only the active row as current', async () => {

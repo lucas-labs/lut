@@ -38,11 +38,9 @@ export function ShortcutsSection() {
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
 
   const filteredShortcuts = useMemo(() => {
-    // Filter out internal/non-overridable shortcuts like tab.selectByIndex.
-    const base = SHORTCUTS.filter((s) => s.id !== 'tab.selectByIndex');
-    if (!search) return base;
+    if (!search) return SHORTCUTS;
     const lower = search.toLowerCase();
-    return base.filter((s) => s.label.toLowerCase().includes(lower) || s.group.toLowerCase().includes(lower));
+    return SHORTCUTS.filter((s) => s.label.toLowerCase().includes(lower) || s.group.toLowerCase().includes(lower));
   }, [search]);
 
   const onRecord = (id: ShortcutId, binding: KeyBinding) => {
@@ -98,19 +96,23 @@ export function ShortcutsSection() {
           return (
             <SettingsGroup key={group} title={group}>
               <SettingRowList>
-                {items.map((s) => (
-                  <ShortcutRow
-                    key={s.id}
-                    shortcut={s}
-                    isRecording={recordingId === s.id}
-                    onToggleRecording={() => setRecordingId((id) => (id === s.id ? null : s.id))}
-                    onStopRecording={() => setRecordingId(null)}
-                    onRecord={(b) => onRecord(s.id, b)}
-                    onClear={() => onClear(s.id)}
-                    onReset={() => onResetShortcut(s.id)}
-                    userBindings={userShortcuts[s.id]}
-                  />
-                ))}
+                {items.map((s) =>
+                  s.id === 'tab.selectByIndex' ? (
+                    <JumpToTabRow key={s.id} shortcut={s} />
+                  ) : (
+                    <ShortcutRow
+                      key={s.id}
+                      shortcut={s}
+                      isRecording={recordingId === s.id}
+                      onToggleRecording={() => setRecordingId((id) => (id === s.id ? null : s.id))}
+                      onStopRecording={() => setRecordingId(null)}
+                      onRecord={(b) => onRecord(s.id, b)}
+                      onClear={() => onClear(s.id)}
+                      onReset={() => onResetShortcut(s.id)}
+                      userBindings={userShortcuts[s.id]}
+                    />
+                  ),
+                )}
               </SettingRowList>
             </SettingsGroup>
           );
@@ -228,6 +230,23 @@ function ShortcutRow({
           </Button>
         </div>
       )}
+    </SettingRow>
+  );
+}
+
+/** Shows Jump to tab's keys as one range of digits; they can't be changed, so the row has no controls. */
+function JumpToTabRow({ shortcut }: { shortcut: Shortcut }) {
+  const tokens = getBindingTokens(shortcut.defaultBindings[0]);
+  const range = [...tokens.slice(0, -1), '1…9'];
+  return (
+    <SettingRow title={shortcut.label} description="Can't be changed.">
+      <KbdGroup>
+        {range.map((t) => (
+          <Kbd key={t}>
+            <ShortcutKey token={t} />
+          </Kbd>
+        ))}
+      </KbdGroup>
     </SettingRow>
   );
 }
