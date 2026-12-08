@@ -201,12 +201,12 @@ export function CommandPalette({
   }, [open, initialMode]);
 
   useEffect(() => {
-    if (!inThemes || !value.startsWith('theme:')) return;
+    if (!open || !inThemes || !value.startsWith('theme:')) return;
     const id = value.slice('theme:'.length);
     if (id === 'back') return;
     const handle = window.setTimeout(() => previewThemeId(id), THEME_PREVIEW_DELAY_MS);
     return () => window.clearTimeout(handle);
-  }, [value, inThemes, previewThemeId]);
+  }, [open, value, inThemes, previewThemeId]);
 
   const runAfterClose = useCallback(
     (fn: () => void) => {
