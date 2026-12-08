@@ -18,7 +18,7 @@ vi.mock('@/modules/workspace', async (importOriginal) => ({
   workspaceNative: { workspaceAuthorize: async () => authorize.gate ?? undefined },
 }));
 
-const { archiveSpace, unarchiveSpace } = await import('./archive');
+const { archiveGroup, archiveSpace, unarchiveGroup, unarchiveSpace } = await import('./archive');
 const { useSpaces } = await import('./useSpaces');
 const { seedActiveTab, writtenActiveTab } = await import('./useSpacePersistence');
 
@@ -215,5 +215,106 @@ describe('unarchiving a Space', () => {
   it('does nothing for a Space that is not archived', async () => {
     await expect(unarchiveSpace('a')).resolves.toBe(false);
     expect(nav().tabs).toHaveLength(3);
+  });
+});
+
+describe('archiving a Space group', () => {
+  const groups = [
+    { id: 'default', name: 'Default' },
+    { id: 'work', name: 'Work' },
+  ];
+  const leave = vi.fn((_groupId: string) => useSpaces.getState().setActive('a'));
+
+  beforeEach(() => {
+    leave.mockClear();
+    useSpaces.getState().hydrate(
+      [
+        { ...base, id: 'a', name: 'A' },
+        { ...base, id: 'w1', name: 'W1', groupId: 'work' },
+        { ...base, id: 'eph', name: 'Scratch', groupId: 'work', ephemeral: { name: 'Scratch' } },
+        { ...base, id: 'w2', name: 'W2', groupId: 'work' },
+      ],
+      'a',
+      {},
+      {
+        spaces: [{ ...base, id: 'old', name: 'Old', groupId: 'work', archived: true }],
+        states: new Map(),
+      },
+      groups,
+    );
+    const tabs = [
+      freshTerminalTab('a', 'C:/a', allocId),
+      freshTerminalTab('w1', 'C:/w1', allocId),
+      freshTerminalTab('eph', 'C:/eph', allocId),
+      freshTerminalTab('w2', 'C:/w2', allocId),
+    ];
+    useNavigationStore.setState({
+      ...initialNavigationData(),
+      tabs,
+      activeId: tabs[0].id,
+      activeSpaceId: 'a',
+    });
+  });
+
+  const groupMarks = () => useSpaces.getState().groups.map((g) => [g.id, g.archived]);
+
+  it('archives the saved Spaces unmarked with the group, closing their tabs and the ephemeral Space', async () => {
+    await expect(archiveGroup('work', leave)).resolves.toBe(true);
+    expect(store.saveState.mock.calls.map(([id]) => id)).toEqual(['w1', 'w2']);
+    expect(listed()).toEqual(['a']);
+    expect(useSpaces.getState().archived.spaces.map((s) => [s.id, s.archived])).toEqual([
+      ['old', true],
+      ['w1', undefined],
+      ['w2', undefined],
+    ]);
+    expect(groupMarks()).toEqual([
+      ['default', undefined],
+      ['work', true],
+    ]);
+    expect(store.saveGroups).toHaveBeenLastCalledWith(useSpaces.getState().groups);
+    expect(nav().tabs.map((t) => t.spaceId)).toEqual(['a']);
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it('leaves the group first when it is the active one', async () => {
+    useSpaces.getState().setActive('w2');
+    await expect(archiveGroup('work', leave)).resolves.toBe(true);
+    expect(leave).toHaveBeenCalledWith('work');
+    expect(useSpaces.getState().activeId).toBe('a');
+    expect(groupMarks()[1]).toEqual(['work', true]);
+  });
+
+  it('refuses the last live group', async () => {
+    await archiveGroup('work', leave);
+    await expect(archiveGroup('default', leave)).resolves.toBe(false);
+    expect(listed()).toEqual(['a']);
+  });
+
+  it('leaves the group, its Spaces and their tabs when a state cannot be saved', async () => {
+    store.saveState.mockRejectedValueOnce(new Error('disk full'));
+    await expect(archiveGroup('work', leave)).resolves.toBe(false);
+    expect(listed()).toEqual(['a', 'w1', 'eph', 'w2']);
+    expect(groupMarks()[1]).toEqual(['work', undefined]);
+    expect(nav().tabs).toHaveLength(4);
+  });
+
+  it('puts the group and its Spaces back when the list cannot be written', async () => {
+    store.flushSpacesStore.mockRejectedValueOnce(new Error('disk full'));
+    await expect(archiveGroup('work', leave)).resolves.toBe(false);
+    expect(listed().sort()).toEqual(['a', 'eph', 'w1', 'w2']);
+    expect(archivedIds()).toEqual(['old']);
+    expect(groupMarks()[1]).toEqual(['work', undefined]);
+    expect(nav().tabs).toHaveLength(4);
+  });
+
+  it('unarchives the group with the Spaces archived with it, and their tabs, leaving the active one', async () => {
+    await archiveGroup('work', leave);
+    await expect(unarchiveGroup('work')).resolves.toBe(true);
+    expect(groupMarks()[1]).toEqual(['work', undefined]);
+    expect(listed()).toEqual(['a', 'w1', 'w2']);
+    expect(archivedIds()).toEqual(['old']);
+    expect(nav().tabs.map((t) => t.spaceId)).toEqual(['a', 'w1', 'w2']);
+    expect(useSpaces.getState().activeId).toBe('a');
+    await expect(unarchiveGroup('work')).resolves.toBe(false);
   });
 });

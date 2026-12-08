@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
-import { activeGroupOf, defaultGroup, spacesIn } from './groups';
+import { activeGroupOf, canRemoveGroup, defaultGroup, liveGroups, spacesIn } from './groups';
 import {
   deleteSpaceData,
   flushSpacesStore,
@@ -58,13 +58,29 @@ type State = {
   remove: (id: string) => string | null;
   /** Moves a Space to `archived` with its state and saves the list. Returns the active Space after it. */
   archive: (id: string, state: SpaceState) => string | null;
-  /** Moves an archived Space to the end of the list and saves it. Returns null if it isn't archived. */
+  /**
+   * Moves an archived Space to the end of the list and saves it. Returns null if it isn't archived, or its group is.
+   */
   unarchive: (id: string) => SpaceMeta | null;
   setActive: (id: string) => void;
   /** Turns the ephemeral Space into a saved one and writes the file. On failure it stays ephemeral and throws. */
   save: (id: string) => Promise<void>;
   /** Adds a group, last, and saves the groups. */
   createGroup: (name: string) => SpaceGroup;
+  renameGroup: (id: string, name: string) => void;
+  /** Reorders the live groups within the places they hold among all groups. */
+  reorderGroups: (orderedIds: string[]) => void;
+  /** Moves a Space, archived or not, last into another live group; the active Space takes the active group along. */
+  moveToGroup: (spaceId: string, groupId: string) => void;
+  /**
+   * Archives a group that is not the active one: its saved Spaces move to `archived` with their states, unmarked,
+   * so they come back with it. Returns false if it can't be archived.
+   */
+  archiveGroup: (id: string, states: Map<string, SpaceState>) => boolean;
+  /** Unarchives a group. Returns its Spaces still to restore: those archived with it, not on their own. */
+  unarchiveGroup: (id: string) => string[];
+  /** Deletes a group that is not the active one, with its Spaces. Returns the listed ones, whose tabs must close. */
+  removeGroup: (id: string) => string[];
 };
 
 /** Returns false for the ephemeral Space, which is never saved, not even as a group's last active one. */
@@ -121,6 +137,11 @@ export const useSpaces = create<State>((set, get) => {
     if (prev.activeId !== id) return prev.activeId;
     const groupId = prev.spaces.find((s) => s.id === id)?.groupId ?? activeGroupOf(prev);
     return spacesIn(spaces, groupId)[0]?.id ?? null;
+  };
+
+  const setGroups = (groups: SpaceGroup[]) => {
+    set({ groups });
+    void saveGroups(groups);
   };
 
   /** Makes a Space active, records it as its group's last one and saves the active group. */
@@ -243,7 +264,8 @@ export const useSpaces = create<State>((set, get) => {
     unarchive: (id) => {
       const prev = get();
       const found = prev.archived.spaces.find((s) => s.id === id);
-      if (!found) return null;
+      // A Space of an archived group comes back with its group only.
+      if (!found || prev.groups.some((g) => g.id === found.groupId && g.archived)) return null;
       const { archived: _archived, ...space } = found;
       const states = new Map(prev.archived.states);
       states.delete(id);
@@ -286,10 +308,96 @@ export const useSpaces = create<State>((set, get) => {
 
     createGroup: (name) => {
       const group: SpaceGroup = { id: newGroupId(), name };
-      const groups = [...get().groups, group];
-      set({ groups });
-      void saveGroups(groups);
+      setGroups([...get().groups, group]);
       return group;
+    },
+
+    renameGroup: (id, name) =>
+      setGroups(get().groups.map((g) => (g.id === id ? { ...g, name } : g))),
+
+    reorderGroups: (orderedIds) => {
+      const prev = get().groups;
+      const live = liveGroups(prev);
+      const byId = new Map(live.map((g) => [g.id, g]));
+      const ids = [...new Set(orderedIds)].filter((id) => byId.has(id));
+      if (ids.length !== live.length) return;
+      let k = 0;
+      setGroups(prev.map((g) => (g.archived ? g : (byId.get(ids[k++]) ?? g))));
+    },
+
+    moveToGroup: (spaceId, groupId) => {
+      const prev = get();
+      if (!liveGroups(prev.groups).some((g) => g.id === groupId)) return;
+      const move = (s: SpaceMeta) =>
+        s.id === spaceId ? { ...s, groupId, updatedAt: Date.now() } : s;
+      const listed = prev.spaces.find((s) => s.id === spaceId);
+      if (listed) {
+        if (listed.groupId === groupId) return;
+        const spaces = [...prev.spaces.filter((s) => s.id !== spaceId), move(listed)];
+        set({ spaces });
+        void saveList(spaces);
+        if (prev.activeId === spaceId) activate(spaceId, spaces);
+        return;
+      }
+      // An archived Space taken out of its archived group stays archived, on its own.
+      const archived = {
+        ...prev.archived,
+        spaces: prev.archived.spaces.map((s) =>
+          s.id === spaceId ? { ...move(s), archived: true as const } : s,
+        ),
+      };
+      set({ archived });
+      void saveList(prev.spaces, archived.spaces);
+    },
+
+    archiveGroup: (id, states) => {
+      const prev = get();
+      if (!canRemoveGroup(prev.groups, id) || activeGroupOf(prev) === id) return false;
+      // The ephemeral Space is never saved: it stays listed until its tabs close.
+      const moving = prev.spaces.filter((s) => s.groupId === id && s.ephemeral === undefined);
+      const spaces = prev.spaces.filter((s) => !moving.includes(s));
+      const kept = new Map(prev.archived.states);
+      for (const s of moving) {
+        const state = states.get(s.id);
+        if (state) kept.set(s.id, state);
+      }
+      const archived = { spaces: [...prev.archived.spaces, ...moving], states: kept };
+      set({ spaces, archived });
+      void saveList(spaces, archived.spaces);
+      setGroups(prev.groups.map((g) => (g.id === id ? { ...g, archived: true as const } : g)));
+      return true;
+    },
+
+    unarchiveGroup: (id) => {
+      const prev = get();
+      if (!prev.groups.some((g) => g.id === id && g.archived)) return [];
+      setGroups(
+        prev.groups.map((g) => {
+          if (g.id !== id) return g;
+          const { archived: _archived, ...live } = g;
+          return live;
+        }),
+      );
+      return prev.archived.spaces.filter((s) => s.groupId === id && !s.archived).map((s) => s.id);
+    },
+
+    removeGroup: (id) => {
+      const prev = get();
+      const group = prev.groups.find((g) => g.id === id);
+      if (!group || activeGroupOf(prev) === id) return [];
+      // An archived group can always go: the live ones stay.
+      if (!group.archived && !canRemoveGroup(prev.groups, id)) return [];
+      const listed = prev.spaces.filter((s) => s.groupId === id);
+      const gone = [...listed, ...prev.archived.spaces.filter((s) => s.groupId === id)];
+      const states = new Map(prev.archived.states);
+      for (const s of gone) states.delete(s.id);
+      const spaces = prev.spaces.filter((s) => s.groupId !== id);
+      const archived = { spaces: prev.archived.spaces.filter((s) => s.groupId !== id), states };
+      set({ spaces, archived });
+      void saveList(spaces, archived.spaces);
+      setGroups(prev.groups.filter((g) => g.id !== id));
+      for (const s of gone) if (s.ephemeral === undefined) void deleteSpaceData(s.id);
+      return listed.map((s) => s.id);
     },
   };
 });

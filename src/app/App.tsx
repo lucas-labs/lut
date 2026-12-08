@@ -79,6 +79,7 @@ export default function App() {
     activeId,
     forgetEditor: editors.forgetEditor,
     forgetPreview: previews.forgetPreview,
+    activateGroup: workspace.activateGroup,
   });
   const appClose = useAppCloseGuard();
   useProfilesLoadNotice();

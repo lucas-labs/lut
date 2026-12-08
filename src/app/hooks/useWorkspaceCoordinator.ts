@@ -1,10 +1,12 @@
 import { DEFAULT_SPACE_ID, useNavigationStore } from '@/modules/navigation';
 import { usePreferencesStore } from '@/modules/settings/preferences';
 import {
+  activeGroupOf,
   bridgeSpaceEvents,
   ephemeralRoot,
   ephemeralSpaceMeta,
   groupSpaces,
+  nextGroup,
   useSpacePersistence,
   useSpaces,
   useSpacesBoot,
@@ -133,8 +135,24 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     nav().removeTabsForSpace(id, nextSpaceId);
   }, []);
 
+  /** Deletes a Space group with its Spaces and their tabs; the next group becomes active first when it was. */
+  const deleteGroup = useCallback(
+    (groupId: string) => {
+      const state = spaces();
+      if (activeGroupOf(state) === groupId) {
+        const next = nextGroup(state.groups, groupId);
+        if (!next) return;
+        activateGroup(next.id);
+      }
+      const closed = spaces().removeGroup(groupId);
+      const activeId = spaces().activeId;
+      if (activeId) for (const id of closed) nav().removeTabsForSpace(id, activeId);
+    },
+    [activateGroup],
+  );
+
   // The Settings window changes the Spaces through these events.
-  useEffect(() => bridgeSpaceEvents(deleteSpace), [deleteSpace]);
+  useEffect(() => bridgeSpaceEvents({ deleteSpace, deleteGroup }), [deleteSpace, deleteGroup]);
 
   /** Sets a Space's root; the ephemeral Space keeps it for the session, as it does a rename. */
   const setSpaceRoot = useCallback((spaceId: string, root: string | null) => {

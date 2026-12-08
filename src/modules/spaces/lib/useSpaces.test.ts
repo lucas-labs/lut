@@ -199,4 +199,63 @@ describe('Space groups in the Spaces store', () => {
     expect(useSpaces.getState().groups.map((g) => g.id)).toEqual(['default', 'work', 'gr-new']);
     expect(store.saveGroups).toHaveBeenLastCalledWith(useSpaces.getState().groups);
   });
+
+  it('renames a group and reorders the live ones within their places', () => {
+    useSpaces.getState().renameGroup('work', 'Job');
+    expect(useSpaces.getState().groups[1].name).toBe('Job');
+    const old = { id: 'old', name: 'Old', archived: true as const };
+    useSpaces.setState({ groups: [groups[0], old, groups[1]] });
+    useSpaces.getState().reorderGroups(['work', 'default']);
+    expect(useSpaces.getState().groups.map((g) => g.id)).toEqual(['work', 'old', 'default']);
+    // An order missing a live group, or naming an archived one, is refused.
+    useSpaces.getState().reorderGroups(['default']);
+    useSpaces.getState().reorderGroups(['default', 'old']);
+    expect(useSpaces.getState().groups.map((g) => g.id)).toEqual(['work', 'old', 'default']);
+  });
+
+  it('moves a Space last into another group, taking the active group with the active Space', () => {
+    useSpaces.getState().moveToGroup('b', 'work');
+    expect(useSpaces.getState().spaces.map((s) => [s.id, s.groupId])).toEqual([
+      ['a', 'default'],
+      ['w1', 'work'],
+      ['w2', 'work'],
+      ['b', 'work'],
+    ]);
+    useSpaces.getState().moveToGroup('a', 'work');
+    expect(store.saveActiveGroupId).toHaveBeenLastCalledWith('work');
+    expect(groupSpaces(useSpaces.getState()).map((s) => s.id)).toEqual(['w1', 'w2', 'b', 'a']);
+  });
+
+  it('deletes a group with its Spaces and their data, but never the active one', () => {
+    expect(useSpaces.getState().removeGroup('default')).toEqual([]);
+    expect(useSpaces.getState().removeGroup('work')).toEqual(['w1', 'w2']);
+    expect(ids()).toEqual(['a', 'b']);
+    expect(useSpaces.getState().groups.map((g) => g.id)).toEqual(['default']);
+    expect(store.deleteSpaceData).toHaveBeenCalledWith('w1');
+    expect(store.deleteSpaceData).toHaveBeenCalledWith('w2');
+  });
+
+  it('archives a group that is not active with its Spaces, unmarked, and unarchives it', () => {
+    expect(useSpaces.getState().archiveGroup('default', new Map())).toBe(false);
+    expect(useSpaces.getState().archiveGroup('work', new Map())).toBe(true);
+    expect(ids()).toEqual(['a', 'b']);
+    expect(useSpaces.getState().archived.spaces.map((s) => [s.id, s.archived])).toEqual([
+      ['w1', undefined],
+      ['w2', undefined],
+    ]);
+    expect(useSpaces.getState().unarchiveGroup('work')).toEqual(['w1', 'w2']);
+    expect(useSpaces.getState().groups[1].archived).toBeUndefined();
+  });
+
+  it('brings a Space of an archived group back with its group only, or archived on its own if moved out', () => {
+    useSpaces.getState().archiveGroup('work', new Map());
+    expect(useSpaces.getState().unarchive('w1')).toBeNull();
+    useSpaces.getState().moveToGroup('w1', 'default');
+    expect(useSpaces.getState().archived.spaces[0]).toMatchObject({
+      id: 'w1',
+      groupId: 'default',
+      archived: true,
+    });
+    expect(useSpaces.getState().unarchive('w1')).toMatchObject({ id: 'w1', groupId: 'default' });
+  });
 });

@@ -128,7 +128,12 @@ export function AppOverlays({
         onCreated={(path) => store.openFileTab(path)}
       />
 
-      <NewSpaceGroupDialog open={newGroupOpen} onOpenChange={setNewGroupOpen} onCreate={onCreateGroup} />
+      <NewSpaceGroupDialog
+        open={newGroupOpen}
+        onOpenChange={setNewGroupOpen}
+        onCreate={onCreateGroup}
+        description="A group holds its own Spaces. It becomes active with one new Space."
+      />
 
       <CloseDialogs
         tabs={tabs}

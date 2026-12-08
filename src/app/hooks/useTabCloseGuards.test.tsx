@@ -11,6 +11,7 @@ const fake = vi.hoisted(() => ({
   busy: true,
   dispose: vi.fn(),
   archive: vi.fn(),
+  archiveGroup: vi.fn(),
   onCheck: null as (() => void) | null,
 }));
 
@@ -51,6 +52,7 @@ function Harness() {
     disposeTabs: (anchorId, plan) => store().closeTabs(anchorId, plan),
     disposeDeletedTabs: () => {},
     archiveSpace: fake.archive,
+    archiveGroup: fake.archiveGroup,
   });
   useLayoutEffect(() => {
     probe.current = result;
@@ -64,6 +66,7 @@ beforeEach(async () => {
   stop = startSessionReconciler();
   fake.dispose.mockClear();
   fake.archive.mockClear();
+  fake.archiveGroup.mockClear();
   fake.busy = true;
   fake.onCheck = null;
   host = document.createElement('div');
@@ -178,5 +181,52 @@ describe('archiving a Space', () => {
     await act(async () => guards().handleArchiveSpace('b'));
     expect(guards().pendingCloseMany).toBeNull();
     expect(fake.archive).not.toHaveBeenCalled();
+  });
+});
+
+describe('archiving a Space group', () => {
+  const space = (id: string, groupId: string) => ({
+    id,
+    name: id.toUpperCase(),
+    root: null,
+    toolsFollow: 'pane' as const,
+    groupId,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const groups = [
+    { id: 'default', name: 'Default' },
+    { id: 'work', name: 'Work' },
+  ];
+
+  beforeEach(() => {
+    useSpaces
+      .getState()
+      .hydrate([space('a', 'default'), space('w1', 'work'), space('w2', 'work')], 'a', {}, undefined, groups);
+    store().newTabInSpace('w2');
+  });
+
+  it("asks first when its Spaces' tabs run a process, and archives on accept", async () => {
+    await act(async () => guards().handleArchiveGroup('work'));
+    expect(guards().pendingCloseMany).toMatchObject({ kind: 'archiveGroup', groupId: 'work', groupName: 'Work' });
+    expect(fake.archiveGroup).not.toHaveBeenCalled();
+
+    await act(async () => guards().confirmCloseMany());
+    expect(fake.archiveGroup).toHaveBeenCalledWith('work');
+    expect(guards().pendingCloseMany).toBeNull();
+  });
+
+  it('archives an idle group straight away', async () => {
+    fake.busy = false;
+    await act(async () => guards().handleArchiveGroup('work'));
+    expect(guards().pendingCloseMany).toBeNull();
+    expect(fake.archiveGroup).toHaveBeenCalledWith('work');
+  });
+
+  it('does not ask for the last live group, which cannot be archived', async () => {
+    useSpaces.getState().hydrate([space('w1', 'work')], 'w1', {}, undefined, [groups[1]]);
+    await act(async () => guards().handleArchiveGroup('work'));
+    expect(guards().pendingCloseMany).toBeNull();
+    expect(fake.archiveGroup).not.toHaveBeenCalled();
   });
 });

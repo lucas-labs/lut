@@ -1,7 +1,7 @@
 export { NewSpaceGroupDialog } from './components/NewSpaceGroupDialog';
-export { archiveSpace } from './lib/archive';
+export { archiveGroup, archiveSpace } from './lib/archive';
 export { ephemeralRoot, ephemeralSpaceMeta, renamedEphemeralSpaces } from './lib/ephemeral';
-export { activeGroupOf, liveGroups } from './lib/groups';
+export { activeGroupOf, canRemoveGroup, liveGroups, nextGroup, spacesIn } from './lib/groups';
 export { readRoot } from './lib/root';
 export { saveEphemeralSpace, waitForSpaceSave } from './lib/saveSpace';
 export { useSpacePersistence } from './lib/useSpacePersistence';
@@ -12,9 +12,16 @@ export {
   bridgeSpaceEvents,
   editSpace,
   listenArchiveRequests,
+  listenGroupArchiveRequests,
   requestArchive,
+  requestArchiveGroup,
+  requestCreateGroup,
   requestDelete,
+  requestDeleteGroup,
+  requestRenameGroup,
+  requestReorderGroups,
   requestUnarchive,
+  requestUnarchiveGroup,
   useSavedSpaces,
 } from './spaceEvents';
 export { spaceInitial, type SpaceStatusLook, SpacesView } from './SpacesView';

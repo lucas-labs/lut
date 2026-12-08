@@ -15,10 +15,11 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreate: (name: string) => void;
+  description: string;
 };
 
 /** Asks the name of a new Space group and creates it. */
-export function NewSpaceGroupDialog({ open, onOpenChange, onCreate }: Props) {
+export function NewSpaceGroupDialog({ open, onOpenChange, onCreate, description }: Props) {
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -56,7 +57,7 @@ export function NewSpaceGroupDialog({ open, onOpenChange, onCreate }: Props) {
             <SpacesIcon size="md" />
             New Space group
           </DialogTitle>
-          <DialogDescription>A group holds its own Spaces. It becomes active with one new Space.</DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <Input
           variant="subtle"

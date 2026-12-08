@@ -23,6 +23,19 @@ export function activeGroupOf(state: {
   return active?.groupId ?? liveGroups(state.groups)[0]?.id ?? DEFAULT_GROUP_ID;
 }
 
+/** Returns false for an archived or unknown group, and for the last live one: lut always has a group. */
+export function canRemoveGroup(groups: SpaceGroup[], id: string): boolean {
+  const live = liveGroups(groups);
+  return live.length > 1 && live.some((g) => g.id === id);
+}
+
+/** Returns the live group made active when `id` goes: the one after it, else the one before. */
+export function nextGroup(groups: SpaceGroup[], id: string): SpaceGroup | null {
+  const live = liveGroups(groups);
+  const at = live.findIndex((g) => g.id === id);
+  return live[at + 1] ?? live[at - 1] ?? null;
+}
+
 /** Returns the listed Spaces of a group, in their order. */
 export function spacesIn(spaces: SpaceMeta[], groupId: string): SpaceMeta[] {
   return spaces.filter((s) => s.groupId === groupId);
