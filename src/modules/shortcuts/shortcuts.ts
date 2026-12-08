@@ -21,6 +21,7 @@ export type ShortcutId =
   | 'space.next'
   | 'space.prev'
   | 'space.overview'
+  | 'space.switchGroup'
   | 'pane.splitRight'
   | 'pane.splitDown'
   | 'pane.focusNext'
@@ -292,6 +293,11 @@ const SHORTCUT_META: Omit<Shortcut, 'defaultBindings'>[] = [
   {
     id: 'space.overview',
     label: 'Open spaces',
+    group: 'Spaces',
+  },
+  {
+    id: 'space.switchGroup',
+    label: 'Switch Space group',
     group: 'Spaces',
   },
   {

@@ -93,6 +93,12 @@ describe('createAppShortcutHandlers', () => {
     expect(a.stepSwitcher).toHaveBeenNthCalledWith(2, -1);
   });
 
+  it('opens the palette on the Space groups to switch the group', () => {
+    const a = args();
+    createAppShortcutHandlers(a)['space.switchGroup']?.(key({}));
+    expect(a.openCommandPalette).toHaveBeenCalledWith('spaceGroups');
+  });
+
   it('selects a tab by its digit in the active space, or the default space', () => {
     const a = args();
     createAppShortcutHandlers(a)['tab.selectByIndex']?.(

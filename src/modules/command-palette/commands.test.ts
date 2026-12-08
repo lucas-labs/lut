@@ -52,9 +52,7 @@ function baseContext(over: Partial<CommandPaletteActionContext> = {}): CommandPa
     newSpace: noop,
     switchSpace: noop,
     spaceGroups: [{ id: 'default', name: 'Default' }],
-    activeSpaceGroupId: 'default',
     newSpaceGroup: noop,
-    switchSpaceGroup: noop,
     ...over,
   };
 }
@@ -167,28 +165,22 @@ describe('createCommandItems', () => {
     const newSpaceGroup = vi.fn();
     const ids = (over: Partial<CommandPaletteActionContext>) =>
       createCommandItems(baseContext(over)).map((i) => i.id);
-    expect(ids({}).filter((id) => id.startsWith('spaces.group.'))).toEqual([]);
+    expect(ids({})).not.toContain('space.switchGroup');
     createCommandItems(baseContext({ newSpaceGroup }))
       .find((i) => i.id === 'spaces.newGroup')
       ?.run();
     expect(newSpaceGroup).toHaveBeenCalled();
 
-    const switchSpaceGroup = vi.fn();
     const two = {
       spaceGroups: [
         { id: 'default', name: 'Default' },
         { id: 'work', name: 'Work' },
       ],
-      switchSpaceGroup,
     };
-    const items = createCommandItems(baseContext(two)).filter((i) =>
-      i.id.startsWith('spaces.group.'),
-    );
-    expect(items.map((i) => [i.title, i.disabledReason])).toEqual([
-      ['Switch to Space group: Default', 'Current Space group'],
-      ['Switch to Space group: Work', undefined],
+    const items = createCommandItems(baseContext(two)).filter((i) => i.id === 'space.switchGroup');
+    expect(items.map((i) => [i.title, i.shortcutId])).toEqual([
+      ['Switch Space group...', 'space.switchGroup'],
     ]);
-    items[1].run();
-    expect(switchSpaceGroup).toHaveBeenCalledWith('work');
+    expect(items[0].keywords).toEqual(expect.arrayContaining(['Work']));
   });
 });

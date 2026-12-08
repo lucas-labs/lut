@@ -119,6 +119,9 @@ export function AppOverlays({
         onOpenContentHit={openFileAtLine}
         onOpenFile={openPaletteFile}
         onOpenProfile={openProfile}
+        spaceGroups={palette.spaceGroups}
+        activeSpaceGroupId={palette.activeSpaceGroupId}
+        onSwitchSpaceGroup={palette.switchSpaceGroup}
       />
 
       <NewEditorDialog

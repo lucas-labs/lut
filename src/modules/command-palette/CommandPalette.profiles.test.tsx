@@ -51,6 +51,7 @@ const COMMANDS: PaletteItem[] = [
 let host: HTMLDivElement;
 let root: Root;
 const onOpenProfile = vi.fn();
+const onOpenChange = vi.fn();
 
 beforeAll(() => {
   // cmdk scrolls the selected row into view; happy-dom has no layout.
@@ -69,6 +70,7 @@ beforeEach(() => {
   profiles.read = 'listed';
   profiles.readAgain.mockClear();
   onOpenProfile.mockClear();
+  onOpenChange.mockClear();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -84,13 +86,16 @@ const render = (initialMode: PaletteInitialMode) =>
     root.render(
       createElement(CommandPalette, {
         open: true,
-        onOpenChange: () => {},
+        onOpenChange,
         initialMode,
         commandItems: COMMANDS,
         workspaceRoot: null,
         onOpenContentHit: () => {},
         onOpenFile: () => {},
         onOpenProfile,
+        spaceGroups: [],
+        activeSpaceGroupId: 'default',
+        onSwitchSpaceGroup: () => {},
       }),
     ),
   );
@@ -106,6 +111,12 @@ async function type(text: string) {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
     setter?.call(input(), text);
     input().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function pressEscape() {
+  await act(async () => {
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   });
 }
 
@@ -166,6 +177,19 @@ describe('the palette profiles page', () => {
     expect(rows()).toEqual(['New tab with profile...']);
     await pressEnter();
     expect(rows()).toEqual(['PowerShell 7Default', 'Command Prompt', 'Back']);
+  });
+
+  it('closes on Escape when opened on the profiles, and goes back when reached from its command', async () => {
+    await render('profiles');
+    await pressEscape();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    onOpenChange.mockClear();
+    await render('commands');
+    await pressEnter();
+    await pressEscape();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(rows()).toEqual(['New tab with profile...']);
   });
 
   it('tells when the profiles could not be read, and reads them again', async () => {

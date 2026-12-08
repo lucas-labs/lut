@@ -114,6 +114,7 @@ export function createAppShortcutHandlers({
     'space.next': () => cycleSpace(1),
     'space.prev': () => cycleSpace(-1),
     'space.overview': () => openSidebarView('spaces'),
+    'space.switchGroup': () => openCommandPalette('spaceGroups'),
     'pane.splitRight': () => splitActivePaneInActiveTab('row'),
     'pane.splitDown': () => splitActivePaneInActiveTab('col'),
     'pane.focusNext': () => focusNextPane(1),

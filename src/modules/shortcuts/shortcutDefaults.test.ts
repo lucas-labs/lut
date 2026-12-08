@@ -56,6 +56,7 @@ tab.selectByIndex: Cmd+1
 space.next: Shift+Cmd+]
 space.prev: Shift+Cmd+[
 space.overview: Shift+Cmd+s
+space.switchGroup: Shift+Cmd+ 
 explorer.search: Shift+Cmd+f
 search.focus: Cmd+f
 agent.focusAttention: Shift+Cmd+a
@@ -174,13 +175,15 @@ const TUI_EVENTS: { name: string; event: Partial<KeyboardEvent> }[] = [
   ]),
 ];
 
-/** Claimed by the OS, the clipboard or an input method. */
+/**
+ * Claimed by the OS, the clipboard or an input method. Ctrl+Shift+Space is left to Switch Space group: only ibus set to
+ * start on Ctrl+Space takes it, to switch back, and GNOME starts ibus on Super+Space.
+ */
 const RESERVED: KeyBinding[] = [
   { ctrl: true, shift: true, key: 'c' },
   { ctrl: true, shift: true, key: 'v' },
   { ctrl: true, shift: true, key: 'u' },
   { ctrl: true, shift: true, key: 'e' },
-  { ctrl: true, shift: true, key: ' ' },
   { ctrl: true, key: ' ', shift: false },
   { alt: true, key: 'Tab' },
   { alt: true, key: 'F4' },

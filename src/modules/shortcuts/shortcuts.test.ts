@@ -203,6 +203,19 @@ describe('palette shortcuts', () => {
     expect(matchBinding(press('p', { ctrlKey: true }), commands)).toBe(false);
   });
 
+  it('switches the Space group on Ctrl+Shift+Space, and Command+Shift+Space on macOS', () => {
+    const [other] = defaults(buildShortcuts(false), 'space.switchGroup');
+    const [mac] = defaults(buildShortcuts(true), 'space.switchGroup');
+    expect(matchBinding(press(' ', { code: 'Space', ctrlKey: true, shiftKey: true }), other)).toBe(
+      true,
+    );
+    expect(matchBinding(press(' ', { code: 'Space', metaKey: true, shiftKey: true }), mac)).toBe(
+      true,
+    );
+    // Ctrl+Space stays the terminal's NUL and the editor's completion.
+    expect(matchBinding(press(' ', { code: 'Space', ctrlKey: true }), other)).toBe(false);
+  });
+
   it('keeps the macOS terminal clear ahead of the palette on the shared key', () => {
     const ids = buildShortcuts(true).map((s) => s.id);
     expect(ids.indexOf('terminal.clear')).toBeLessThan(ids.indexOf('commandPalette.open'));
