@@ -229,4 +229,16 @@ describe('archiving a Space group', () => {
     expect(guards().pendingCloseMany).toBeNull();
     expect(fake.archiveGroup).not.toHaveBeenCalled();
   });
+
+  it('checks a tab opened in the group while the confirmation is checked, and asks again when it runs a process', async () => {
+    await act(async () => guards().handleArchiveGroup('work'));
+    const opened = { id: 0 };
+    fake.onCheck = () => {
+      opened.id = store().newTabInSpace('w1');
+    };
+    await act(async () => guards().confirmCloseMany());
+    expect(fake.archiveGroup).not.toHaveBeenCalled();
+    expect(guards().pendingCloseMany).toMatchObject({ kind: 'archiveGroup', groupId: 'work' });
+    expect((guards().pendingCloseMany as { closeIds: number[] }).closeIds).toContain(opened.id);
+  });
 });

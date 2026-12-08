@@ -247,6 +247,17 @@ describe('Space groups in the Spaces store', () => {
     expect(useSpaces.getState().groups[1].archived).toBeUndefined();
   });
 
+  it("saves the ephemeral Space as its group's last one, even while another group is active", async () => {
+    const eph = space('e', { ephemeral: { name: 'E' } });
+    useSpaces
+      .getState()
+      .hydrate([space('a'), eph, space('w1', { groupId: 'work' })], 'e', {}, undefined, groups);
+    useSpaces.getState().setActive('w1');
+    await useSpaces.getState().save('e');
+    expect(savedActive('default')).toBe('e');
+    expect(savedActive('work')).toBe('w1');
+  });
+
   it('brings a Space of an archived group back with its group only, or archived on its own if moved out', () => {
     useSpaces.getState().archiveGroup('work', new Map());
     expect(useSpaces.getState().unarchive('w1')).toBeNull();

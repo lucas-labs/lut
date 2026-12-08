@@ -111,8 +111,8 @@ export function GroupSetting({
   onChange,
 }: {
   value: string;
-  /** The live groups, in their order. */
-  groups: { id: string; name: string }[];
+  /** The groups in their order; an archived one is shown but can't be chosen. */
+  groups: { id: string; name: string; archived?: true }[];
   onChange: (groupId: string) => void;
 }) {
   return (
@@ -124,7 +124,7 @@ export function GroupSetting({
           </SelectTrigger>
           <SelectContent>
             {groups.map((group) => (
-              <SelectItem key={group.id} value={group.id}>
+              <SelectItem key={group.id} value={group.id} disabled={group.archived}>
                 {group.name}
               </SelectItem>
             ))}

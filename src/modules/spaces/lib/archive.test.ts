@@ -317,4 +317,31 @@ describe('archiving a Space group', () => {
     expect(useSpaces.getState().activeId).toBe('a');
     await expect(unarchiveGroup('work')).resolves.toBe(false);
   });
+
+  it('saves a Space again when a tab opens in it while another Space is written', async () => {
+    store.saveState.mockImplementation(async (id: string) => {
+      if (id === 'w2' && nav().tabs.filter((t) => t.spaceId === 'w1').length === 1)
+        nav().newTabInSpace('w1');
+    });
+    await expect(archiveGroup('work', leave)).resolves.toBe(true);
+    store.saveState.mockImplementation(async () => {});
+    const w1Saves = store.saveState.mock.calls.filter(([id]) => id === 'w1');
+    expect(w1Saves).toHaveLength(2);
+    expect((w1Saves[1][1] as { tabs: unknown[] }).tabs).toHaveLength(2);
+    expect(nav().tabs.map((t) => t.spaceId)).toEqual(['a']);
+  });
+
+  it('refuses to unarchive the group until its archive ends', async () => {
+    let release = () => {};
+    store.flushSpacesStore.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (release = resolve)),
+    );
+    const archiving = archiveGroup('work', leave);
+    await vi.waitFor(() => expect(groupMarks()[1]).toEqual(['work', true]));
+    await expect(unarchiveGroup('work')).resolves.toBe(false);
+    release();
+    await expect(archiving).resolves.toBe(true);
+    expect(nav().tabs.map((t) => t.spaceId)).toEqual(['a']);
+    await expect(unarchiveGroup('work')).resolves.toBe(true);
+  });
 });

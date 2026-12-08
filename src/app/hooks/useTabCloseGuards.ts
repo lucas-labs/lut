@@ -163,6 +163,25 @@ export function useTabCloseGuards({
   );
 
   /**
+   * Checks the tabs `tabIds()` names again until they stop changing, so a tab moved in during a check is checked too.
+   * Returns null when a newer request took over.
+   */
+  const checkSteady = useCallback(
+    async (tabIds: () => number[], requestId: number) => {
+      let closeIds = tabIds();
+      let hazards = await evaluateCloseMany(closeIds);
+      if (requestId !== closeManyRequestRef.current) return null;
+      for (let now = tabIds(); !sameIds(now, closeIds); now = tabIds()) {
+        closeIds = now;
+        hazards = await evaluateCloseMany(closeIds);
+        if (requestId !== closeManyRequestRef.current) return null;
+      }
+      return { closeIds, hazards };
+    },
+    [evaluateCloseMany],
+  );
+
+  /**
    * Runs `archive`, after asking with `ask` when the tabs it closes, `tabIds()`, hold unsaved changes or running
    * programs.
    */
@@ -172,20 +191,12 @@ export function useTabCloseGuards({
       ask: (closeIds: number[], hazards: CloseManyHazards) => void,
       archive: () => void,
     ) => {
-      const requestId = ++closeManyRequestRef.current;
-      let closeIds = tabIds();
-      let hazards = await evaluateCloseMany(closeIds);
-      if (requestId !== closeManyRequestRef.current) return;
-      // A tab moved in during the check would close unchecked, so it is checked too.
-      for (let now = tabIds(); !sameIds(now, closeIds); now = tabIds()) {
-        closeIds = now;
-        hazards = await evaluateCloseMany(closeIds);
-        if (requestId !== closeManyRequestRef.current) return;
-      }
-      if (hasCloseManyHazards(hazards)) ask(closeIds, hazards);
+      const checked = await checkSteady(tabIds, ++closeManyRequestRef.current);
+      if (!checked) return;
+      if (hasCloseManyHazards(checked.hazards)) ask(checked.closeIds, checked.hazards);
       else archive();
     },
-    [evaluateCloseMany],
+    [checkSteady],
   );
 
   /** Archives a Space, asking first when its tabs hold unsaved changes or running programs. */
@@ -224,17 +235,25 @@ export function useTabCloseGuards({
     if (pendingCloseMany === null) return;
     const requestId = ++closeManyRequestRef.current;
     setCloseManyConfirming(true);
-    // A Space's or a group's tabs are read again: one opened in it since is closed too, so it is checked too.
-    const pending =
-      pendingCloseMany.kind === 'archive'
-        ? { ...pendingCloseMany, closeIds: spaceTabIds(pendingCloseMany.spaceId) }
-        : pendingCloseMany.kind === 'archiveGroup'
-          ? { ...pendingCloseMany, closeIds: groupTabIds(pendingCloseMany.groupId) }
-          : pendingCloseMany;
-    const hazards = await evaluateCloseMany(
-      'closeIds' in pending ? pending.closeIds : pending.plan.closeIds,
-    );
-    if (requestId !== closeManyRequestRef.current) return;
+    // A Space's or a group's tabs are read again until they stop changing: one opened or moved in since is closed
+    // too, so it is checked too.
+    const current = pendingCloseMany;
+    let pending: typeof current;
+    let hazards: CloseManyHazards;
+    if (current.kind === 'archive' || current.kind === 'archiveGroup') {
+      const tabIds =
+        current.kind === 'archive'
+          ? () => spaceTabIds(current.spaceId)
+          : () => groupTabIds(current.groupId);
+      const checked = await checkSteady(tabIds, requestId);
+      if (!checked) return;
+      pending = { ...current, closeIds: checked.closeIds };
+      hazards = checked.hazards;
+    } else {
+      hazards = await evaluateCloseMany(current.plan.closeIds);
+      if (requestId !== closeManyRequestRef.current) return;
+      pending = current;
+    }
     if (hasNewCloseManyHazards(pending, hazards)) {
       setPendingCloseMany({ ...pending, ...hazards });
       setCloseManyConfirming(false);
@@ -249,6 +268,7 @@ export function useTabCloseGuards({
     pendingCloseMany,
     archiveSpace,
     archiveGroup,
+    checkSteady,
     disposeTabs,
     evaluateCloseMany,
     spaceTabIds,

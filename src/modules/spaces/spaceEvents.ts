@@ -1,7 +1,7 @@
 import { normalizeHostPath, workspaceNative } from '@/modules/workspace';
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { useEffect, useState } from 'react';
-import { unarchiveGroup, unarchiveSpace } from './lib/archive';
+import { isArchivingGroup, unarchiveGroup, unarchiveSpace } from './lib/archive';
 import { isEphemeralSpace } from './lib/ephemeral';
 import { activeGroupOf, canRemoveGroup } from './lib/groups';
 import type { SpaceGroup, SpaceMeta } from './lib/store';
@@ -32,6 +32,8 @@ export type SavedSpaces = {
   activeGroupId: string;
   /** The listed Spaces that can be archived or deleted: all but the active group's last one. */
   removable: string[];
+  /** The groups that hold an ephemeral Space, whose tabs close when the group is deleted. */
+  ephemeralGroupIds: string[];
 };
 
 /** What Settings › Spaces edits; a field left out is kept. */
@@ -57,6 +59,7 @@ function savedSpaces(): SavedSpaces {
     groups: state.groups,
     activeGroupId: activeGroupOf(state),
     removable: saved.filter((s) => canArchive(state, s.id)).map((s) => s.id),
+    ephemeralGroupIds: state.spaces.filter(isEphemeralSpace).map((s) => s.groupId),
   };
 }
 
@@ -82,7 +85,15 @@ export function applySpaceEdit({ id, patch }: SpaceEdit): void {
     });
   }
   if (isToolsFollow(patch.toolsFollow)) state.setToolsFollow(id, patch.toolsFollow);
-  if (typeof patch.groupId === 'string') state.moveToGroup(id, patch.groupId);
+  // A group being archived keeps its Spaces until it is done.
+  const groupId = patch.groupId;
+  if (
+    typeof groupId === 'string' &&
+    !isArchivingGroup(space.groupId) &&
+    !isArchivingGroup(groupId)
+  ) {
+    state.moveToGroup(id, groupId);
+  }
 }
 
 /** What the main window does for Settings' deletes, which close tabs. */

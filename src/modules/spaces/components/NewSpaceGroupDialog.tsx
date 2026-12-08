@@ -6,20 +6,22 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { SpacesIcon } from '@lut/lut-icons';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreate: (name: string) => void;
   description: string;
+  trigger?: ReactNode;
 };
 
 /** Asks the name of a new Space group and creates it. */
-export function NewSpaceGroupDialog({ open, onOpenChange, onCreate, description }: Props) {
+export function NewSpaceGroupDialog({ open, onOpenChange, onCreate, description, trigger }: Props) {
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -51,6 +53,7 @@ export function NewSpaceGroupDialog({ open, onOpenChange, onCreate, description 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
+      {trigger ? <DialogTrigger asChild>{trigger}</DialogTrigger> : null}
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex gap-1.75">
@@ -63,6 +66,7 @@ export function NewSpaceGroupDialog({ open, onOpenChange, onCreate, description 
           variant="subtle"
           ref={inputRef}
           aria-label="Group name"
+          aria-required="true"
           value={name}
           onChange={(e) => {
             setName(e.target.value);

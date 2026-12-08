@@ -149,6 +149,11 @@ export async function unarchiveSpace(id: string): Promise<boolean> {
 /** The groups being archived. */
 const archivingGroups = new Set<string>();
 
+/** Returns true while the group is being archived: no Space moves in or out, and it can't be unarchived. */
+export function isArchivingGroup(groupId: string): boolean {
+  return archivingGroups.has(groupId);
+}
+
 const GROUP_FAILED = 'Could not archive the Space group';
 
 /**
@@ -183,8 +188,10 @@ async function archiveGroupSaved(
   const still = () => canRemoveGroup(useSpaces.getState().groups, groupId);
   const states = new Map<string, SpaceState>();
   const unsaved = () =>
-    spacesIn(useSpaces.getState().spaces, groupId).filter((s) => !s.ephemeral && !states.has(s.id));
-  // A Space moved into the group during the writes is saved too.
+    spacesIn(useSpaces.getState().spaces, groupId).filter(
+      (s) => !s.ephemeral && JSON.stringify(states.get(s.id)) !== JSON.stringify(stateNow(s.id)),
+    );
+  // A Space whose tabs changed while the others were written is saved again.
   for (let next = unsaved(); next.length > 0; next = unsaved()) {
     for (const space of next) {
       const state = await saveSteady(space.id, still, GROUP_FAILED);
@@ -211,8 +218,12 @@ async function archiveGroupSaved(
   return true;
 }
 
-/** Unarchives a group and restores the Spaces archived with it. Returns false if it isn't archived. */
+/**
+ * Unarchives a group and restores the Spaces archived with it. Returns false if it isn't archived, or is still being
+ * archived.
+ */
 export async function unarchiveGroup(groupId: string): Promise<boolean> {
+  if (archivingGroups.has(groupId)) return false;
   if (!useSpaces.getState().groups.some((g) => g.id === groupId && g.archived)) return false;
   for (const id of useSpaces.getState().unarchiveGroup(groupId)) await unarchiveSpace(id);
   return true;

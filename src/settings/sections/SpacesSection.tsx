@@ -130,7 +130,7 @@ function SpaceForm({
   removable: boolean;
   /** Its group is archived. */
   shelved: boolean;
-  /** The live groups it can move to. */
+  /** The live groups it can move to, and its own group when that one is archived. */
   groups: SpaceGroup[];
 }) {
   const edit = (patch: Parameters<typeof editSpace>[1]) => void editSpace(space.id, patch);
@@ -162,7 +162,18 @@ const spacesCount = (n: number) => `${n} ${n === 1 ? 'Space' : 'Spaces'}`;
  * Renders a group's Archive or Unarchive, and Delete with a confirmation that counts its Spaces. Hides Archive and
  * Delete on the last live group.
  */
-function GroupActions({ group, spaces, removable }: { group: SpaceGroup; spaces: number; removable: boolean }) {
+function GroupActions({
+  group,
+  spaces,
+  ephemeral,
+  removable,
+}: {
+  group: SpaceGroup;
+  spaces: number;
+  /** It holds the ephemeral Space, whose tabs close with it. */
+  ephemeral: boolean;
+  removable: boolean;
+}) {
   return (
     <>
       {group.archived ? (
@@ -193,7 +204,9 @@ function GroupActions({ group, spaces, removable }: { group: SpaceGroup; spaces:
           description={
             spaces > 0
               ? 'Their tabs close, and their saved tabs and layouts are lost. This cannot be undone.'
-              : 'This cannot be undone.'
+              : ephemeral
+                ? "Its ephemeral Space's tabs close. This cannot be undone."
+                : 'This cannot be undone.'
           }
           onDelete={() => void requestDeleteGroup(group.id)}
         />
@@ -202,9 +215,22 @@ function GroupActions({ group, spaces, removable }: { group: SpaceGroup; spaces:
   );
 }
 
-function GroupForm({ group, spaces, removable }: { group: SpaceGroup; spaces: number; removable: boolean }) {
+function GroupForm({
+  group,
+  spaces,
+  ephemeral,
+  removable,
+}: {
+  group: SpaceGroup;
+  spaces: number;
+  ephemeral: boolean;
+  removable: boolean;
+}) {
   return (
-    <SettingsGroup title={group.name} actions={<GroupActions group={group} spaces={spaces} removable={removable} />}>
+    <SettingsGroup
+      title={group.name}
+      actions={<GroupActions group={group} spaces={spaces} ephemeral={ephemeral} removable={removable} />}
+    >
       <TextSetting
         title="Name"
         value={group.name}
@@ -221,15 +247,17 @@ function NewGroupButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="ghost" className="mt-2 w-full justify-start" onClick={() => setOpen(true)}>
-        <PlusIcon size="sm" />
-        New group
-      </Button>
       <NewSpaceGroupDialog
         open={open}
         onOpenChange={setOpen}
         onCreate={(name) => void requestCreateGroup(name)}
         description="A group holds its own Spaces."
+        trigger={
+          <Button variant="ghost" className="mt-2 w-full justify-start">
+            <PlusIcon size="sm" />
+            New group
+          </Button>
+        }
       />
     </>
   );
@@ -297,6 +325,9 @@ export function SpacesSection({ openTab, item }: SectionProps) {
           </Button>
           .
         </p>
+        <div className="w-48">
+          <NewGroupButton />
+        </div>
       </div>
     );
   }
@@ -387,6 +418,7 @@ export function SpacesSection({ openTab, item }: SectionProps) {
               key={chosenGroup.id}
               group={chosenGroup}
               spaces={inGroup(chosenGroup.id).length}
+              ephemeral={saved?.ephemeralGroupIds.includes(chosenGroup.id) ?? false}
               removable={live.length > 1}
             />
           ) : chosenSpace ? (
@@ -395,7 +427,7 @@ export function SpacesSection({ openTab, item }: SectionProps) {
               space={chosenSpace}
               removable={saved?.removable.includes(chosenSpace.id) ?? false}
               shelved={archivedGroups.has(chosenSpace.groupId)}
-              groups={live}
+              groups={groups.filter((g) => !g.archived || g.id === chosenSpace.groupId)}
             />
           ) : null}
         </div>

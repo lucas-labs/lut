@@ -292,10 +292,11 @@ export const useSpaces = create<State>((set, get) => {
       set({ spaces });
       try {
         await saveList(spaces);
-        // Read now: another Space chosen while the list was written is saved as active by setActive.
-        if (get().activeId === id) {
-          const groupId = spaces.find((s) => s.id === id)?.groupId;
-          const groups = get().groups.map((g) => (g.id === groupId ? { ...g, activeId: id } : g));
+        // Read now: the Space may have moved, or another been chosen in its group, while the list was written.
+        const now = get();
+        const groupId = now.spaces.find((s) => s.id === id)?.groupId;
+        if (groupId !== undefined && now.lastActive[groupId] === id) {
+          const groups = now.groups.map((g) => (g.id === groupId ? { ...g, activeId: id } : g));
           set({ groups });
           await saveGroups(groups);
         }

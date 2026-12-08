@@ -34,7 +34,12 @@ const unarchive = vi.hoisted(() => vi.fn(async () => true));
 const unarchiveGroup = vi.hoisted(() => vi.fn(async () => {}));
 const deleteSpace = vi.hoisted(() => vi.fn());
 const deleteGroup = vi.hoisted(() => vi.fn());
-vi.mock('./lib/archive', () => ({ unarchiveSpace: unarchive, unarchiveGroup }));
+const archiving = vi.hoisted(() => new Set<string>());
+vi.mock('./lib/archive', () => ({
+  unarchiveSpace: unarchive,
+  unarchiveGroup,
+  isArchivingGroup: (id: string) => archiving.has(id),
+}));
 vi.mock('./lib/store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lib/store')>()),
   saveSpacesList: vi.fn(async () => {}),
@@ -263,6 +268,17 @@ describe('Space groups in Settings', () => {
     await deliver(() => requestReorderGroups(['gr-new', 'work', 'default']));
     expect(groups().map(([id]) => id)).toEqual(['gr-new', 'work', 'old', 'default']);
     stop();
+  });
+
+  it('moves no Space into or out of a group while it is archived', () => {
+    archiving.add('work');
+    applySpaceEdit({ id: 'a', patch: { groupId: 'work' } });
+    applySpaceEdit({ id: 'w', patch: { groupId: 'default' } });
+    archiving.clear();
+    expect(useSpaces.getState().spaces.map((s) => [s.id, s.groupId])).toEqual([
+      ['a', 'default'],
+      ['w', 'work'],
+    ]);
   });
 
   it('moves a Space to another group, last', () => {
