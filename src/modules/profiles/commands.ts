@@ -95,14 +95,14 @@ export const MAX_ICON_BYTES = 1024 * 1024;
 export async function importProfileIcon(file: File): Promise<string> {
   const extension = file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase();
   const bytes = new Uint8Array(await file.arrayBuffer());
-  return invoke<string>('profile_icon_import', bytes, {
+  return invoke<string>('icon_import', bytes, {
     headers: { 'x-icon-extension': extension },
   });
 }
 
 /** The bytes of a copy `importProfileIcon` made. */
 export function readProfileIcon(name: string): Promise<ArrayBuffer> {
-  return invoke<ArrayBuffer>('profile_icon_read', { name });
+  return invoke<ArrayBuffer>('icon_read', { name });
 }
 
 /** A fresh id for a profile the user creates; native reserves `detected:`. */

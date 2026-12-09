@@ -3,8 +3,8 @@ use std::fmt::{Display, Formatter};
 
 use serde::Serialize;
 
-use super::icons::is_valid_icon;
 use super::model::{ProfileEnvironment, ProfileTab, TerminalProfile};
+use crate::modules::icons::is_valid_icon;
 
 /// One problem with one field of a profile, for the UI to mark next to that field.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -32,7 +32,7 @@ pub enum ProfileErrorCode {
     DuplicateId,
     /// Starts with `detected:`, which only detected profiles use.
     ReservedId,
-    /// Neither a built-in icon id nor the name of a copy lut keeps (`image:<name>`).
+    /// Neither a built-in icon id, an emoji (`emoji:<emoji>`) nor the name of a copy lut keeps (`image:<name>`).
     InvalidIcon,
 }
 
@@ -57,7 +57,9 @@ impl Display for ProfileError {
             ProfileErrorCode::InvalidEnvValue => "environment variable value is invalid",
             ProfileErrorCode::DuplicateId => "id is used by another profile",
             ProfileErrorCode::ReservedId => "id uses the prefix of detected profiles",
-            ProfileErrorCode::InvalidIcon => "icon is not a built-in icon or a stored image",
+            ProfileErrorCode::InvalidIcon => {
+                "icon is not a built-in icon, an emoji or a stored image"
+            }
         };
         write!(
             f,

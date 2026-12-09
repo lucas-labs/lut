@@ -300,7 +300,11 @@ pub fn run() {
             modules::window_presentation::macos::install(_app.handle());
             // Fatal on purpose: without a config dir no store (profiles, settings, themes) can work.
             let config_dir = _app.path().app_config_dir()?;
-            _app.manage(modules::profiles::store::ProfilesState::load(config_dir));
+            _app.manage(modules::profiles::store::ProfilesState::load(
+                config_dir.clone(),
+            ));
+            modules::icons::remove_unused_at_startup(_app.handle(), &config_dir);
+            _app.manage(modules::icons::IconsState { dir: config_dir });
             modules::profiles::commands::detect_in_background(_app.handle());
             if let Err(error) = control::start(_app.handle().clone(), control_for_setup.clone()) {
                 log::warn!("could not start lut control server: {error}");
@@ -356,8 +360,8 @@ pub fn run() {
             modules::profiles::commands::profiles_set_default,
             modules::profiles::commands::profiles_set_detected_override,
             modules::profiles::commands::profiles_detect,
-            modules::profiles::icons::profile_icon_import,
-            modules::profiles::icons::profile_icon_read,
+            modules::icons::icon_import,
+            modules::icons::icon_read,
             pty::pty_open,
             pty::pty_write,
             pty::pty_stream_open,

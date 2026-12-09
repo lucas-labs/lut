@@ -100,7 +100,7 @@ pub enum CursorStyle {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileTab {
-    /// A built-in icon id or an image path.
+    /// A built-in icon id, `emoji:` and an emoji, or `image:` and the name of a copy lut keeps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     /// Whether titles the shell sets (OSC 0/2) rename the tab.

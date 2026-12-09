@@ -11,10 +11,10 @@ use crate::modules::fs;
 use crate::modules::fs::recover::{copy_aside, move_aside, RecoveredFile};
 
 /// The store's file name; the plugin resolves it inside the app data dir.
-const SPACES_FILE: &str = "lut-spaces.json";
+pub const SPACES_FILE: &str = "lut-spaces.json";
 
 /// Start of the name an unusable store file is moved aside under.
-const BACKUP_PREFIX: &str = "lut-spaces.corrupt-";
+pub const BACKUP_PREFIX: &str = "lut-spaces.corrupt-";
 
 /// Checks the store file the way the plugin parses it. A missing or readable one gives nothing; one
 /// that is not a JSON object is moved aside; one that cannot be read is left in place.
