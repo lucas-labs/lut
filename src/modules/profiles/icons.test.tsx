@@ -97,6 +97,11 @@ describe('ProfileIcon', () => {
     expect(shown()).toBe(shows(ShellPwshIcon));
   });
 
+  it('shows a chosen emoji', async () => {
+    await render('emoji:🦊');
+    expect(host.textContent).toBe('🦊');
+  });
+
   it('shows an image icon from lut’s copy', async () => {
     const name = '0123456789abcdef0123456789abcdef.png';
     await render(`image:${name}`);

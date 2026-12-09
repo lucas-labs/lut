@@ -846,6 +846,6 @@ describe('a profile icon', () => {
     await choose('Python');
     await act(async () => buttonNamed(await openIcons(), 'Server').click());
     await settle();
-    expect(host.textContent).toContain('Choose one of the icons, or an image again.');
+    expect(host.textContent).toContain('Choose one of the icons, an emoji, or an image again.');
   });
 });

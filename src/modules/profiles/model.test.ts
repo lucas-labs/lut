@@ -63,6 +63,14 @@ describe('parseProfilesList', () => {
     });
   });
 
+  it('reads an emoji icon', () => {
+    const list = parseProfilesList({
+      profiles: [{ ...custom, tab: { icon: 'emoji:🦊', allowShellTitle: true } }],
+      defaultProfileId: null,
+    });
+    expect(list.profiles[0]?.tab.icon).toBe('emoji:🦊');
+  });
+
   it('reads an empty list without a default', () => {
     expect(parseProfilesList({ profiles: [], defaultProfileId: null })).toEqual({
       profiles: [],

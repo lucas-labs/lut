@@ -3,13 +3,13 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { IS_WINDOWS } from '@/modules/platform';
-import type { CloseBehavior, ProfileEntry, ProfileEnvironment } from '@/modules/profiles';
+import { type CloseBehavior, type ProfileEntry, type ProfileEnvironment, ProfileIcon } from '@/modules/profiles';
 import { CopyIcon, DeleteIcon } from '@lut/lut-icons';
+import { IconPicker } from '../../components/IconPicker';
 import { SettingRow } from '../../components/SettingRow';
 import { SettingsGroup } from '../../components/SettingsGroup';
 import { AppearanceGroup } from './AppearanceGroup';
 import { FieldError, ReadOnlySetting, TextSetting } from './fields';
-import { IconPicker } from './IconPicker';
 import { ArgsEditor, EnvEditor } from './ListEditors';
 import { useProfileChanges } from './useProfileChanges';
 
@@ -56,7 +56,12 @@ export function ProfileForm({ entry, isDefault, distros, onSetDefault, onDuplica
   return (
     <div className="flex min-w-0 flex-col">
       <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
-        <IconPicker entry={entry} onChoose={(icon) => void change((current) => ({ tab: { ...current.tab, icon } }))} />
+        <IconPicker
+          value={entry.tab.icon}
+          trigger={<ProfileIcon profile={entry} size="md" />}
+          kinds={['emojis', 'shells', 'general']}
+          onChoose={(icon) => void change((current) => ({ tab: { ...current.tab, icon } }))}
+        />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h2 className="truncate text-[15px] font-semibold">{entry.name}</h2>
           <code className="truncate font-mono text-[12px] text-muted-foreground">{commandLine(entry)}</code>
