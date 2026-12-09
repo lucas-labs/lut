@@ -105,13 +105,17 @@ pub struct NamingFile {
     pub backup_prefix: Option<&'static str>,
 }
 
-/// Reads the copies the files name, as text: a store that did not parse names them too. An error
-/// when a file that exists could not be read: its copies are unknown.
+/// Reads the copies the files name: from the JSON strings of a store, or from its text when it
+/// does not parse and for the backups, which may not either. An error when a file that exists
+/// could not be read: its copies are unknown.
 fn named_by(files: &[NamingFile]) -> io::Result<HashSet<String>> {
     let mut names = HashSet::new();
     for file in files {
         match std::fs::read(&file.path) {
-            Ok(bytes) => names.extend(image_names_in(&String::from_utf8_lossy(&bytes))),
+            Ok(bytes) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
+                Ok(value) => collect_image_names(&value, &mut names),
+                Err(_) => names.extend(image_names_in(&String::from_utf8_lossy(&bytes))),
+            },
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
         }
@@ -136,6 +140,31 @@ fn named_by(files: &[NamingFile]) -> io::Result<HashSet<String>> {
         }
     }
     Ok(names)
+}
+
+/// Adds the copies named by every string in `value`, however the file escaped them.
+fn collect_image_names(value: &serde_json::Value, names: &mut HashSet<String>) {
+    match value {
+        serde_json::Value::String(text) => {
+            if let Some(name) = text
+                .strip_prefix(IMAGE_PREFIX)
+                .filter(|name| is_image_name(name))
+            {
+                names.insert(name.to_owned());
+            }
+        }
+        serde_json::Value::Array(items) => {
+            items
+                .iter()
+                .for_each(|item| collect_image_names(item, names));
+        }
+        serde_json::Value::Object(fields) => {
+            fields
+                .values()
+                .for_each(|field| collect_image_names(field, names));
+        }
+        _ => {}
+    }
 }
 
 fn image_names_in(text: &str) -> Vec<String> {
@@ -371,6 +400,19 @@ mod tests {
         expected.sort();
         assert_eq!(files(dir.path()), expected);
         assert!(!files(dir.path()).contains(&unused));
+    }
+
+    #[test]
+    fn a_copy_named_with_json_escapes_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let kept = import(dir.path(), b"a", "png").unwrap();
+        std::fs::write(
+            dir.path().join("profiles.json"),
+            format!(r#"{{"profiles":[{{"tab":{{"icon":"image\u003a{kept}"}}}}]}}"#),
+        )
+        .unwrap();
+        remove_unused(dir.path(), &[naming(dir.path(), "profiles.json", None)]);
+        assert_eq!(files(dir.path()), [kept]);
     }
 
     #[test]
