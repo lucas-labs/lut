@@ -44,3 +44,4 @@ Only the status line of an accepted ADR may change later (when it is superseded)
 | [ADR-009](0009-space-root-and-host-paths.md)  | A Space's root, host paths and where tools run | Accepted |
 | [ADR-010](0010-bundled-conpty.md)             | lut ships its own ConPTY on Windows            | Accepted |
 | [ADR-011](0011-space-groups-in-lut-spaces.md) | Space groups in `lut-spaces.json`              | Proposed |
+| [ADR-012](0012-shared-icons.md)               | Icons shared by profiles, Spaces and groups    | Proposed |
