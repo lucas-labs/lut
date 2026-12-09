@@ -90,6 +90,13 @@ describe('IconPicker', () => {
     expect(popover().querySelector('[role="alert"]')?.textContent).toBe('Type a single emoji.');
   });
 
+  it('puts the caret in the emoji field as + opens it', async () => {
+    await render(['emojis']);
+    await open();
+    await act(async () => buttonNamed('Another emoji').click());
+    expect(document.activeElement).toBe(emojiField());
+  });
+
   it('shows an emoji typed earlier on the + button, pressed', async () => {
     await render(['emojis'], 'emoji:🦊');
     await open();

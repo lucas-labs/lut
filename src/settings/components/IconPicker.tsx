@@ -13,7 +13,7 @@ import {
   singleEmoji,
 } from '@/modules/icons';
 import { ArrowTurnBackIcon, ImageIcon, PlusIcon } from '@lut/lut-icons';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico'];
 
@@ -42,6 +42,8 @@ export function IconPicker({ value, trigger, kinds, onChoose }: Props) {
   /** The emoji being typed after **+**; `null` while the field is closed. */
   const [typed, setTyped] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  /** Puts the caret in the emoji field as **+** opens it. */
+  const focusOnOpen = useCallback((input: HTMLInputElement | null) => input?.focus(), []);
   /**
    * Counts the choices made: an image copied after another choice was made is not saved, nor one copied after the
    * picker left (another item was chosen), which a choice in the picker shown again would not count.
@@ -187,7 +189,7 @@ export function IconPicker({ value, trigger, kinds, onChoose }: Props) {
         )}
         {typed === null ? null : (
           <Input
-            autoFocus
+            ref={focusOnOpen}
             value={typed}
             onChange={(e) => {
               setError(null);
