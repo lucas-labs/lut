@@ -21,12 +21,15 @@ describe('singleEmoji', () => {
 });
 
 describe('isIconValue', () => {
-  it.each(['rocket', 'shell-pwsh', 'emoji:🚀', 'emoji:👨‍💻', 'image:0123456789abcdef0123456789abcdef.png'])(
-    'keeps %j',
-    (value) => {
-      expect(isIconValue(value)).toBe(true);
-    },
-  );
+  it.each([
+    'rocket',
+    'shell-pwsh',
+    'emoji:🚀',
+    'emoji:👨‍💻',
+    'image:0123456789abcdef0123456789abcdef.png',
+  ])('keeps %j', (value) => {
+    expect(isIconValue(value)).toBe(true);
+  });
 
   it.each([
     '',
