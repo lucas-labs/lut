@@ -29,7 +29,7 @@ vi.mock('@/modules/spaces', async () => ({
       ephemeralGroupIds: spaces.ephemeralGroupIds,
     },
   requestCreateGroup: vi.fn(async (name: string) => void spaces.sent.push(['create', name])),
-  requestRenameGroup: vi.fn(async (id: string, name: string) => void spaces.sent.push(['rename', id, name])),
+  editGroup: vi.fn(async (id: string, patch: unknown) => void spaces.sent.push(['edit', id, patch])),
   requestReorderGroups: vi.fn(async (ids: string[]) => void spaces.sent.push(['reorder', ids])),
   requestArchiveGroup: vi.fn(async (id: string) => void spaces.sent.push(['archive', id])),
   requestUnarchiveGroup: vi.fn(async (id: string) => void spaces.sent.push(['unarchive', id])),
@@ -300,7 +300,27 @@ describe('Space groups in Settings › Spaces', () => {
     expect(listed().every((e) => !e.current)).toBe(true);
     await enter('Name', 'Job');
     await enter('Name', '  ');
-    expect(spaces.sent).toEqual([['rename', 'work', 'Job']]);
+    expect(spaces.sent).toEqual([['edit', 'work', { name: 'Job' }]]);
+  });
+
+  it("sends a group's icon picked, and null to go back to lut's logo", async () => {
+    spaces.groups[1] = { id: 'work', name: 'Work', icon: 'rocket' };
+    await render();
+    await act(async () => heading('Work').click());
+    const picker = async () => {
+      await act(async () => (rowOf('Icon').querySelector('button[aria-label="Change icon"]') as HTMLElement).click());
+      return document.querySelector('[data-slot="popover-content"]') as HTMLElement;
+    };
+    const named = (popover: HTMLElement, name: string) =>
+      [...popover.querySelectorAll('button')].find(
+        (b) => b.getAttribute('aria-label') === name || b.textContent === name,
+      );
+    await act(async () => named(await picker(), 'Rocket emoji')?.click());
+    await act(async () => named(await picker(), 'Reset to default')?.click());
+    expect(spaces.sent).toEqual([
+      ['edit', 'work', { icon: 'emoji:🚀' }],
+      ['edit', 'work', { icon: null }],
+    ]);
   });
 
   it('creates a group with New group, asking for a name', async () => {

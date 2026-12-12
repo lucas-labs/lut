@@ -33,6 +33,7 @@ const archivingGroups = vi.hoisted(() => new Set<string>());
 vi.mock('@/modules/spaces', async () => ({
   ...(await import('@/modules/spaces/lib/useSpaces')),
   ...(await import('@/modules/spaces/lib/ephemeral')),
+  ...(await import('@/modules/spaces/lib/groups')),
   useSpacesBoot: () => {},
   bridgeSpaceEvents: () => () => {},
   useSpacePersistence: () => {},

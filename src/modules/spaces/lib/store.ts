@@ -37,6 +37,8 @@ export type SpaceMeta = {
 export type SpaceGroup = {
   id: string;
   name: string;
+  /** A built-in icon id, `emoji:<emoji>` or `image:<name>`; the compact sidebar shows it in place of lut's logo. */
+  icon?: string;
   /** Set on an archived group: hidden with its Spaces, their sessions closed, their saved states kept. */
   archived?: true;
   /** The group's last active saved Space; activating the group makes it active again. */

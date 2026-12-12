@@ -33,6 +33,7 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
   const activeSpaceId = useSpaces((s) => s.activeId);
   const activeSpaceName = useSpaces((s) => s.spaces.find((space) => space.id === s.activeId)?.name);
   const activeSpaceIcon = useSpaces((s) => s.spaces.find((space) => space.id === s.activeId)?.icon);
+  const activeGroup = useSpaces((s) => s.groups.find((group) => group.id === activeGroupOf(s)));
   const activeSpaceRoot = useSpaces(
     (s) => s.spaces.find((space) => space.id === s.activeId)?.root ?? null,
   );
@@ -200,6 +201,7 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     activeSpaceName,
     activeSpaceIcon,
     activeSpaceRoot,
+    activeGroup,
     setSpaceRoot,
     spacesHydrated,
     switchSpace,

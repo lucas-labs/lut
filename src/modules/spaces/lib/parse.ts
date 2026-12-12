@@ -140,9 +140,12 @@ function group(value: unknown, path: string): SpaceGroup {
   const raw = dict(value, path);
   const archived = optional(raw.archived, `${path}.archived`, flag) === true;
   const activeId = optional(raw.activeId, `${path}.activeId`, text);
+  // An icon lut cannot read is dropped: the group shows none.
+  const icon = isIconValue(raw.icon) ? raw.icon : undefined;
   return {
     id: text(raw.id, `${path}.id`),
     name: text(raw.name, `${path}.name`),
+    ...(icon !== undefined && { icon }),
     ...(archived && { archived: true as const }),
     ...(activeId !== undefined && { activeId }),
   };

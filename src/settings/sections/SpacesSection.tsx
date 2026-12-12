@@ -13,8 +13,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { type DropEdge, placeBeside, usePointerDrag } from '@/lib/usePointerDrag';
 import { cn } from '@/lib/utils';
+import { ChosenIcon } from '@/modules/icons';
 import { IS_WINDOWS } from '@/modules/platform';
 import {
+  editGroup,
   editSpace,
   NewSpaceGroupDialog,
   requestArchive,
@@ -22,7 +24,6 @@ import {
   requestCreateGroup,
   requestDelete,
   requestDeleteGroup,
-  requestRenameGroup,
   requestReorderGroups,
   requestUnarchive,
   requestUnarchiveGroup,
@@ -248,8 +249,15 @@ function GroupForm({
         title="Name"
         value={group.name}
         onCommit={(name) => {
-          if (name.trim()) void requestRenameGroup(group.id, name);
+          if (name.trim()) void editGroup(group.id, { name });
         }}
+      />
+      <IconSetting
+        description="What stands for the group at the top of the compact sidebar; lut's logo by default."
+        value={group.icon}
+        trigger={<ChosenIcon icon={group.icon} size="md" fallback={<SpacesIcon size="md" />} />}
+        kinds={ICON_KINDS}
+        onChoose={(icon) => void editGroup(group.id, { icon: icon ?? null })}
       />
     </SettingsGroup>
   );

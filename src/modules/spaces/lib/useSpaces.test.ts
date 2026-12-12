@@ -207,6 +207,15 @@ describe('Space groups in the Spaces store', () => {
     expect(store.saveGroups).toHaveBeenLastCalledWith(useSpaces.getState().groups);
   });
 
+  it("sets a group's icon and removes it, saving the groups", () => {
+    useSpaces.getState().setGroupIcon('work', 'emoji:🚀');
+    expect(useSpaces.getState().groups[1]).toMatchObject({ id: 'work', icon: 'emoji:🚀' });
+    expect(store.saveGroups).toHaveBeenLastCalledWith(useSpaces.getState().groups);
+    useSpaces.getState().setGroupIcon('work', undefined);
+    expect(useSpaces.getState().groups[1].icon).toBeUndefined();
+    expect(useSpaces.getState().groups[0]).not.toHaveProperty('icon');
+  });
+
   it('renames a group and reorders the live ones within their places', () => {
     useSpaces.getState().renameGroup('work', 'Job');
     expect(useSpaces.getState().groups[1].name).toBe('Job');

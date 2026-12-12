@@ -210,6 +210,7 @@ export default function App() {
                       )
                     : null
                 }
+                group={workspace.activeGroup}
                 views={(layout) => (
                   // Files and Git open the sidebar's own views, beside the rail.
                   <CompactViewButtons

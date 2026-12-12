@@ -176,6 +176,26 @@ describe('parseSpacesStore', () => {
     expect(saved.spaces.map((s) => s.groupId)).toEqual(['default', 'work']);
   });
 
+  it("keeps a group's icon of each kind, and drops one lut cannot read without refusing the file", () => {
+    const icons = ['rocket', 'emoji:🦊', 'image:0123456789abcdef0123456789abcdef.png'];
+    const parsed = parseSpacesStore([
+      ['spaces', [space('a')]],
+      [
+        'groups',
+        [
+          { id: 'default', name: 'Default' },
+          ...icons.map((icon, i) => ({ id: `g${i}`, name: `G${i}`, icon })),
+          { id: 'x', name: 'X', icon: 'emoji:fox' },
+          { id: 'y', name: 'Y', icon: 3 },
+        ],
+      ],
+    ]);
+    expect(parsed.groups.slice(1, 4).map((g) => g.icon)).toEqual(icons);
+    expect(parsed.groups[0]).not.toHaveProperty('icon');
+    expect(parsed.groups[4]).not.toHaveProperty('icon');
+    expect(parsed.groups[5]).not.toHaveProperty('icon');
+  });
+
   it('moves a Space of an unknown group to Default, adding it when missing', () => {
     const parsed = parseSpacesStore([
       ['spaces', [space('w', { groupId: 'work' }), space('x', { groupId: 'gone' })]],

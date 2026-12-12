@@ -70,6 +70,8 @@ type State = {
   /** Adds a group, last, and saves the groups. */
   createGroup: (name: string) => SpaceGroup;
   renameGroup: (id: string, name: string) => void;
+  /** Sets a group's icon and saves the groups; `undefined` removes it. */
+  setGroupIcon: (id: string, icon: string | undefined) => void;
   /** Reorders the live groups within the places they hold among all groups. */
   reorderGroups: (orderedIds: string[]) => void;
   /** Moves a Space, archived or not, last into another live group; the active Space takes the active group along. */
@@ -318,6 +320,9 @@ export const useSpaces = create<State>((set, get) => {
 
     renameGroup: (id, name) =>
       setGroups(get().groups.map((g) => (g.id === id ? { ...g, name } : g))),
+
+    setGroupIcon: (id, icon) =>
+      setGroups(get().groups.map((g) => (g.id === id ? { ...g, icon } : g))),
 
     reorderGroups: (orderedIds) => {
       const prev = get().groups;

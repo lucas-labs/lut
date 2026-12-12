@@ -4,11 +4,11 @@ import { useSpaces } from './lib/useSpaces';
 import {
   applySpaceEdit,
   bridgeSpaceEvents,
+  editGroup,
   listenArchiveRequests,
   listenGroupArchiveRequests,
   requestCreateGroup,
   requestDeleteGroup,
-  requestRenameGroup,
   requestReorderGroups,
   requestUnarchiveGroup,
   type SavedSpaces,
@@ -258,7 +258,7 @@ describe('Space groups in Settings', () => {
     events.handlers.get('lut:spaces-request')?.({ payload: undefined });
     expect(lastList()).toMatchObject({ activeGroupId: 'default', removable: ['w'] });
     expect(lastList().groups.map((g) => g.id)).toEqual(['default', 'work', 'old']);
-    await deliver(() => requestRenameGroup('work', ' Job '));
+    await deliver(() => editGroup('work', { name: ' Job ' }));
     expect(lastList().groups[1].name).toBe('Job');
     stop();
   });
@@ -267,7 +267,7 @@ describe('Space groups in Settings', () => {
     const stop = await bridge();
     await deliver(() => requestCreateGroup('  Side '));
     await deliver(() => requestCreateGroup('   '));
-    await deliver(() => requestRenameGroup('work', ''));
+    await deliver(() => editGroup('work', { name: '' }));
     expect(groups()).toEqual([
       ['default', 'Default'],
       ['work', 'Work'],
@@ -276,6 +276,19 @@ describe('Space groups in Settings', () => {
     ]);
     await deliver(() => requestReorderGroups(['gr-new', 'work', 'default']));
     expect(groups().map(([id]) => id)).toEqual(['gr-new', 'work', 'old', 'default']);
+    stop();
+  });
+
+  it("sets a group's icon, removes it with null, and ignores one lut cannot read", async () => {
+    const stop = await bridge();
+    const icon = () => useSpaces.getState().groups.find((g) => g.id === 'work')?.icon;
+    await deliver(() => editGroup('work', { icon: 'emoji:🚀' }));
+    expect(icon()).toBe('emoji:🚀');
+    await deliver(() => editGroup('work', { icon: 'emoji:fox' }));
+    expect(icon()).toBe('emoji:🚀');
+    await deliver(() => editGroup('work', { icon: null }));
+    expect(icon()).toBeUndefined();
+    expect(groups()[1]).toEqual(['work', 'Work']);
     stop();
   });
 

@@ -19,7 +19,7 @@ const UNARCHIVE_EVENT = 'lut:space-unarchive';
 const ARCHIVE_EVENT = 'lut:space-archive';
 const DELETE_EVENT = 'lut:space-delete';
 const GROUP_CREATE_EVENT = 'lut:space-group-create';
-const GROUP_RENAME_EVENT = 'lut:space-group-rename';
+const GROUP_EDIT_EVENT = 'lut:space-group-edit';
 const GROUP_REORDER_EVENT = 'lut:space-group-reorder';
 const GROUP_ARCHIVE_EVENT = 'lut:space-group-archive';
 const GROUP_UNARCHIVE_EVENT = 'lut:space-group-unarchive';
@@ -101,6 +101,26 @@ export function applySpaceEdit({ id, patch }: SpaceEdit): void {
   }
 }
 
+/** What Settings › Spaces edits on a group; a field left out is kept. */
+export type GroupPatch = {
+  name?: string;
+  /** A built-in icon id, `emoji:<emoji>` or `image:<name>`; null shows lut's logo again. */
+  icon?: string | null;
+};
+
+type GroupEdit = { id: string; patch: GroupPatch };
+
+/** Applies a group edit: a blank name is ignored, as is an icon lut cannot read. */
+function applyGroupEdit(edit: GroupEdit | undefined): void {
+  const id = edit?.id;
+  if (typeof id !== 'string' || !edit?.patch) return;
+  const state = useSpaces.getState();
+  const name = groupName(edit.patch.name);
+  if (name) state.renameGroup(id, name);
+  if (edit.patch.icon === null) state.setGroupIcon(id, undefined);
+  else if (isIconValue(edit.patch.icon)) state.setGroupIcon(id, edit.patch.icon);
+}
+
 /** What the main window does for Settings' deletes, which close tabs. */
 type BridgeActions = {
   deleteSpace: (id: string) => void;
@@ -131,11 +151,7 @@ export function bridgeSpaceEvents({ deleteSpace, deleteGroup }: BridgeActions): 
       const name = groupName(event.payload);
       if (name) useSpaces.getState().createGroup(name);
     }),
-    listen<GroupRename>(GROUP_RENAME_EVENT, (event) => {
-      const name = groupName(event.payload?.name);
-      if (name && typeof event.payload.id === 'string')
-        useSpaces.getState().renameGroup(event.payload.id, name);
-    }),
+    listen<GroupEdit>(GROUP_EDIT_EVENT, (event) => applyGroupEdit(event.payload)),
     listen<string[]>(GROUP_REORDER_EVENT, (event) => {
       if (Array.isArray(event.payload))
         useSpaces.getState().reorderGroups(event.payload.filter((id) => typeof id === 'string'));
@@ -196,16 +212,14 @@ export function listenGroupArchiveRequests(archive: (id: string) => void): () =>
   return () => void pending.then((off) => off());
 }
 
-type GroupRename = { id: string; name: string };
-
 /** Asks the main window to add a group, last. */
 export function requestCreateGroup(name: string): Promise<void> {
   return emit(GROUP_CREATE_EVENT, name);
 }
 
-/** Asks the main window to rename a group. */
-export function requestRenameGroup(id: string, name: string): Promise<void> {
-  return emit(GROUP_RENAME_EVENT, { id, name } satisfies GroupRename);
+/** Asks the main window to change a group. */
+export function editGroup(id: string, patch: GroupPatch): Promise<void> {
+  return emit(GROUP_EDIT_EVENT, { id, patch } satisfies GroupEdit);
 }
 
 /** Asks the main window to put the live groups in this order. */
