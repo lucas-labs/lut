@@ -39,6 +39,7 @@ import { saveEphemeralSpace } from './lib/saveSpace';
 import { accentFor } from './lib/spaceColor';
 import type { SpaceGroup, SpaceMeta } from './lib/store';
 import { useGroupSpaces, useSpaces } from './lib/useSpaces';
+import { SpaceIcon } from './SpaceIcon';
 
 /** Returns the Spaces header's title: the active group's name, or "Spaces" for the Default group. */
 function headerTitle(state: { spaces: SpaceMeta[]; groups: SpaceGroup[]; activeId: string | null }): string {
@@ -72,12 +73,6 @@ type Props = {
 export type SpaceStatusLook = 'dot' | 'label';
 
 const HIDDEN_SCROLLBAR = '[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
-
-/** A space's mark on the compact sidebar: the first character of its name, upper-cased; an emoji stays whole. */
-export function spaceInitial(name: string): string {
-  const first = Array.from(name.trim())[0];
-  return first ? first.toUpperCase() : '?';
-}
 
 /** Why the ephemeral Space carries its mark. */
 const EPHEMERAL_SPACE_HINT = "This Space isn't saved: it starts fresh each time lut opens.";
@@ -476,7 +471,9 @@ function SpaceRow({
     >
       {compact ? (
         <>
-          <span className="font-semibold">{spaceInitial(space.name)}</span>
+          <span className="flex items-center font-semibold">
+            <SpaceIcon space={space} />
+          </span>
           {Status && <Status tabs={tabs} as="dot" />}
         </>
       ) : editing ? (

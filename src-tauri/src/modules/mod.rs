@@ -11,6 +11,7 @@ pub mod fonts;
 pub mod fs;
 pub mod git;
 pub mod host_paths;
+pub mod icons;
 pub mod lsp;
 pub mod proc;
 pub mod profiles;

@@ -16,6 +16,7 @@ export { useSpacesBoot } from './lib/useSpacesBoot';
 export { useToolsContext } from './lib/useToolsContext';
 export {
   bridgeSpaceEvents,
+  editGroup,
   editSpace,
   listenArchiveRequests,
   listenGroupArchiveRequests,
@@ -24,10 +25,10 @@ export {
   requestCreateGroup,
   requestDelete,
   requestDeleteGroup,
-  requestRenameGroup,
   requestReorderGroups,
   requestUnarchive,
   requestUnarchiveGroup,
   useSavedSpaces,
 } from './spaceEvents';
-export { spaceInitial, type SpaceStatusLook, SpacesView } from './SpacesView';
+export { SpaceIcon } from './SpaceIcon';
+export { type SpaceStatusLook, SpacesView } from './SpacesView';

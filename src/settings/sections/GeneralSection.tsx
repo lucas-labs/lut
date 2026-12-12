@@ -17,10 +17,12 @@ import {
   setSidebarMode,
   setZoomLevel,
 } from '@/modules/settings/store';
+import { SpaceIcon } from '@/modules/spaces';
 import { useTheme } from '@/modules/theme';
 import type { Theme, ThemeMode } from '@/modules/theme/types';
 import { useState } from 'react';
 import { ColorSetting } from '../components/ColorSetting';
+import { IconSetting } from '../components/IconSetting';
 import { RangeControl } from '../components/RangeControl';
 import { SectionHeader } from '../components/SectionHeader';
 import { SettingExpander, SettingRow } from '../components/SettingRow';
@@ -284,6 +286,15 @@ export function GeneralSection({ openTab }: SectionProps) {
             description="The ephemeral Space's name."
             value={ephemeralSpace.name}
             onCommit={(name) => updateEphemeralSpace({ name })}
+          />
+          <IconSetting
+            description="What stands for the ephemeral Space in the compact sidebar; its initial by default."
+            value={ephemeralSpace.icon ?? undefined}
+            trigger={
+              <SpaceIcon space={{ name: ephemeralSpace.name, icon: ephemeralSpace.icon ?? undefined }} size="md" />
+            }
+            kinds={['emojis', 'shells', 'general']}
+            onChoose={(icon) => updateEphemeralSpace({ icon: icon ?? null })}
           />
           <ColorSetting
             description="The ephemeral Space's color."

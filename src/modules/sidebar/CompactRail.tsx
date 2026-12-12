@@ -1,5 +1,6 @@
 import { AppLogo } from '@/components/AppLogo';
 import { cn } from '@/lib/utils';
+import { ChosenIcon } from '@/modules/icons';
 import { IS_MAC, useDragRegion } from '@/modules/platform';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { RAIL_MIN_WIDTH, type RailFit, railFit } from './sidebarWidth';
@@ -11,10 +12,12 @@ type Props = {
   tabs: ((names: boolean) => ReactNode) | null;
   /** The buttons that open the sidebar's views beside the rail, at its bottom, laid out as `layout` says. */
   views: (layout: RailFit['views']) => ReactNode;
+  /** The active Space group: its icon, when it has one, leads the narrow rail in place of lut's mark. */
+  group?: { name: string; icon?: string };
 };
 
 /** Renders the compact sidebar: Spaces, tabs and the Files and Git buttons; widened, as the sidebar's rows. */
-export function CompactRail({ spaces, tabs, views }: Props) {
+export function CompactRail({ spaces, tabs, views, group }: Props) {
   // The rail's background drags the window; its buttons stay buttons.
   const drag = useDragRegion();
   const { ref, fit } = useRailFit();
@@ -30,15 +33,16 @@ export function CompactRail({ spaces, tabs, views }: Props) {
       {/* macOS's traffic lights sit over the rail's top: the rail starts below them, 40px down, and their
           row drags the window. */}
       {IS_MAC ? <span data-tauri-drag-region data-slot="rail-traffic-lights" className="h-7 w-full shrink-0" /> : null}
-      {/* lut's compact mark leads the narrow rail, as the wordmark leads the title bar; widened, the Spaces' header
-          leads it. */}
+      {/* The active group's icon, or lut's compact mark as the wordmark leads the title bar, leads the narrow rail;
+          widened, the Spaces' header leads it. */}
       {fit.names ? null : (
         <span
           data-slot="rail-logo"
           data-tauri-drag-region={drag}
           className="mb-1 flex h-6 shrink-0 items-center text-muted-foreground"
         >
-          <AppLogo compact size="sm" />
+          <ChosenIcon icon={group?.icon} size="sm" fallback={<AppLogo compact size="sm" />} />
+          {group?.icon ? <span className="sr-only">{group.name}</span> : null}
         </span>
       )}
       <div

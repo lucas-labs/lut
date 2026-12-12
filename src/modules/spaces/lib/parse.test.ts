@@ -114,6 +114,23 @@ describe('parseSpacesStore', () => {
     expect(parsed.spaces[1]).not.toHaveProperty('color');
   });
 
+  it("keeps a Space's icon of each kind, and drops one lut cannot read without refusing the file", () => {
+    const icons = ['rocket', 'emoji:🦊', 'image:0123456789abcdef0123456789abcdef.png'];
+    const parsed = parseSpacesStore([
+      [
+        'spaces',
+        [
+          ...icons.map((icon, i) => space(`s${i}`, { icon })),
+          space('x', { icon: 'emoji:fox' }),
+          space('y', { icon: 3 }),
+        ],
+      ],
+    ]);
+    expect(parsed.spaces.slice(0, 3).map((s) => s.icon)).toEqual(icons);
+    expect(parsed.spaces[3]).not.toHaveProperty('icon');
+    expect(parsed.spaces[4]).not.toHaveProperty('icon');
+  });
+
   it('reads where tools look, the pane when a Space does not say', () => {
     const { toolsFollow: _, ...unsaid } = space('a');
     const parsed = parseSpacesStore([['spaces', [unsaid, space('b', { toolsFollow: 'space' })]]]);
@@ -157,6 +174,26 @@ describe('parseSpacesStore', () => {
     expect(saved.groups).toEqual(groups);
     expect(saved.activeGroupId).toBe('work');
     expect(saved.spaces.map((s) => s.groupId)).toEqual(['default', 'work']);
+  });
+
+  it("keeps a group's icon of each kind, and drops one lut cannot read without refusing the file", () => {
+    const icons = ['rocket', 'emoji:🦊', 'image:0123456789abcdef0123456789abcdef.png'];
+    const parsed = parseSpacesStore([
+      ['spaces', [space('a')]],
+      [
+        'groups',
+        [
+          { id: 'default', name: 'Default' },
+          ...icons.map((icon, i) => ({ id: `g${i}`, name: `G${i}`, icon })),
+          { id: 'x', name: 'X', icon: 'emoji:fox' },
+          { id: 'y', name: 'Y', icon: 3 },
+        ],
+      ],
+    ]);
+    expect(parsed.groups.slice(1, 4).map((g) => g.icon)).toEqual(icons);
+    expect(parsed.groups[0]).not.toHaveProperty('icon');
+    expect(parsed.groups[4]).not.toHaveProperty('icon');
+    expect(parsed.groups[5]).not.toHaveProperty('icon');
   });
 
   it('moves a Space of an unknown group to Default, adding it when missing', () => {

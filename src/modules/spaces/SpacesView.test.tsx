@@ -5,7 +5,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSpaces } from './lib/useSpaces';
-import { spaceInitial, SpacesView } from './SpacesView';
+import { spaceInitial } from './SpaceIcon';
+import { SpacesView } from './SpacesView';
 
 type SpacesViewProps = Parameters<typeof SpacesView>[0];
 
@@ -346,6 +347,17 @@ describe('SpacesView on the compact sidebar', () => {
       row('b')?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1 }));
     });
     expect(useSpaces.getState().activeId).toBe('b');
+  });
+
+  it('shows a Space by its chosen icon, and by its initial again without one', async () => {
+    useSpaces.getState().setIcon('a', 'emoji:🦊');
+    useSpaces.getState().setIcon('b', 'rocket');
+    await render(tabsInB(), true);
+    expect(row('a')?.textContent).toBe('🦊');
+    expect(row('b')?.querySelector('svg')).not.toBeNull();
+    expect(row('b')?.textContent).toBe('');
+    await act(async () => useSpaces.getState().setIcon('a', undefined));
+    expect(row('a')?.textContent).toBe('A');
   });
 
   it("shows the Spaces as the sidebar's rows on a widened rail, without their tabs", async () => {

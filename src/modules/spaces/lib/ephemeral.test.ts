@@ -11,6 +11,7 @@ const prefs = {
   startIn: 'ephemeral' as const,
   name: 'Scratch',
   color: null,
+  icon: null,
   root: '',
   toolsFollow: 'space' as const,
 };
@@ -23,7 +24,7 @@ describe('the ephemeral Space', () => {
     expect(ephemeralRoot(null, '')).toBeNull();
   });
 
-  it('is built from its settings, with the colour only when one is set', () => {
+  it('is built from its settings, with the colour and the icon only when one is set', () => {
     const meta = ephemeralSpaceMeta(prefs, 'C:/work', 'default', 5);
     expect(meta).toEqual({
       id: expect.stringMatching(/^sp-/),
@@ -36,6 +37,9 @@ describe('the ephemeral Space', () => {
       updatedAt: 5,
     });
     expect(ephemeralSpaceMeta({ ...prefs, color: 'blue' }, null, 'default').color).toBe('blue');
+    expect(ephemeralSpaceMeta({ ...prefs, icon: 'emoji:🦊' }, null, 'default').icon).toBe(
+      'emoji:🦊',
+    );
   });
 
   it('gets a new id each time, so a saved one never clashes with the next', () => {

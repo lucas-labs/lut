@@ -17,7 +17,7 @@ import type { ProfileEnvironment, TerminalProfile } from './model';
 const native = vi.hoisted(() => ({ read: vi.fn(async (_name: string): Promise<ArrayBuffer> => new ArrayBuffer(4)) }));
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: (command: string, args: { name: string }) =>
-    command === 'profile_icon_read' ? native.read(args.name) : Promise.reject(new Error(command)),
+    command === 'icon_read' ? native.read(args.name) : Promise.reject(new Error(command)),
 }));
 
 const { defaultIconId, ProfileIcon } = await import('./icons');
@@ -95,6 +95,11 @@ describe('ProfileIcon', () => {
     expect(shown()).toBe(shows(ShellPwshIcon));
     await render('no-such-icon');
     expect(shown()).toBe(shows(ShellPwshIcon));
+  });
+
+  it('shows a chosen emoji', async () => {
+    await render('emoji:🦊');
+    expect(host.textContent).toBe('🦊');
   });
 
   it('shows an image icon from lut’s copy', async () => {

@@ -48,8 +48,8 @@ vi.mock('@tauri-apps/api/core', () => ({
     args: { profile?: unknown; id?: string; changes?: unknown },
     options?: { headers: Record<string, string> },
   ) => {
-    if (command === 'profile_icon_import') return native.importIcon(args, options?.headers['x-icon-extension'] ?? '');
-    if (command === 'profile_icon_read') return Promise.reject(new Error('no copies in tests'));
+    if (command === 'icon_import') return native.importIcon(args, options?.headers['x-icon-extension'] ?? '');
+    if (command === 'icon_read') return Promise.reject(new Error('no copies in tests'));
     if (command === 'profiles_save') return native.save(args.profile);
     if (command === 'profiles_delete') return native.remove(args.id ?? '');
     if (command === 'profiles_set_detected_override') return native.override(args.id ?? '', args.changes);
@@ -846,6 +846,6 @@ describe('a profile icon', () => {
     await choose('Python');
     await act(async () => buttonNamed(await openIcons(), 'Server').click());
     await settle();
-    expect(host.textContent).toContain('Choose one of the icons, or an image again.');
+    expect(host.textContent).toContain('Choose one of the icons, an emoji, or an image again.');
   });
 });

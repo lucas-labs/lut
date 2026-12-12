@@ -114,11 +114,6 @@ impl ProfilesState {
                 recovered.backup_path
             );
         }
-        // A file that could not be read names no icon: its copies stay until it is fixed. One moved aside keeps
-        // naming its copies from the backup.
-        if outcome.recovered.is_none() {
-            super::icons::remove_unused(&dir, &outcome.file);
-        }
         let writes_blocked = outcome
             .recovered
             .as_ref()

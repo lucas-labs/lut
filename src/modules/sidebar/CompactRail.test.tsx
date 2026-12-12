@@ -20,10 +20,11 @@ let root: Root;
 /** What each group was last asked to draw: by name or not, and how the views lay out. */
 const asked = { spaces: null as boolean | null, tabs: null as boolean | null, views: null as string | null };
 
-function renderRail(withTabs: boolean) {
+function renderRail(withTabs: boolean, group?: { name: string; icon?: string }) {
   act(() =>
     root.render(
       createElement(CompactRail, {
+        group,
         spaces: (names) => {
           asked.spaces = names;
           return createElement('div', { 'data-testid': 'spaces' });
@@ -90,6 +91,20 @@ describe('CompactRail', () => {
     expect(slot('rail-views')?.querySelector('[data-testid="views"]')).not.toBeNull();
     // The groups take the room left, so the view buttons sit at the bottom.
     expect(slot('rail-groups')?.classList.contains('flex-1')).toBe(true);
+  });
+
+  it("leads with the active group's icon in place of the logo, named for screen readers", () => {
+    renderRail(true, { name: 'Work' });
+    expect(slot('rail-logo')?.textContent).toBe('lut');
+    renderRail(true, { name: 'Work', icon: 'emoji:🚀' });
+    expect(slot('rail-logo')?.textContent).toBe('🚀Work');
+    expect(slot('rail-logo')?.querySelector('.sr-only')?.textContent).toBe('Work');
+    renderRail(true, { name: 'Work', icon: 'rocket' });
+    expect(slot('rail-logo')?.querySelector('svg')).not.toBeNull();
+    expect(slot('rail-logo')?.textContent).toBe('Work');
+    // The slot keeps its place and height, so the rail doesn't move.
+    expect(slot('rail-logo')?.nextElementSibling).toBe(slot('rail-groups'));
+    expect(slot('rail-logo')?.classList.contains('h-6')).toBe(true);
   });
 
   it('gives each group at most half the rail with tabs, and the spaces all of it without', () => {

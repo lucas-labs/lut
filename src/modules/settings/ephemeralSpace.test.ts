@@ -10,12 +10,13 @@ vi.mock('@tauri-apps/api/event', () => ({
 const { coerceEphemeralSpace, DEFAULT_PREFERENCES } = await import('./store');
 
 describe('the ephemeral Space preference', () => {
-  it('is on by default, starts in it, named "Ephemeral", with no colour and no root, its tools following the pane', () => {
+  it('is on by default, starts in it, named "Ephemeral", with no colour, icon or root, its tools following the pane', () => {
     expect(DEFAULT_PREFERENCES.ephemeralSpace).toEqual({
       enabled: true,
       startIn: 'ephemeral',
       name: 'Ephemeral',
       color: null,
+      icon: null,
       root: '',
       toolsFollow: 'pane',
     });
@@ -34,6 +35,7 @@ describe('the ephemeral Space preference', () => {
         startIn: 'lastSpace',
         name: '  Scratch ',
         color: 'cyan',
+        icon: 'emoji:🦊',
         root: ' C:/work ',
         toolsFollow: 'space',
       }),
@@ -42,6 +44,7 @@ describe('the ephemeral Space preference', () => {
       startIn: 'lastSpace',
       name: 'Scratch',
       color: 'cyan',
+      icon: 'emoji:🦊',
       root: 'C:/work',
       toolsFollow: 'space',
     });
@@ -51,6 +54,7 @@ describe('the ephemeral Space preference', () => {
         startIn: 'firstSpace',
         name: '   ',
         color: -1,
+        icon: 'emoji:rocket',
         root: 7,
         toolsFollow: 'tab',
       }),

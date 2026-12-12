@@ -23,6 +23,8 @@ export type SpaceMeta = {
   toolsFollow: ToolsFollow;
   /** Its colour, as a tab's: a theme colour's name or a `#rrggbb` hex. Undefined is none. */
   color?: string;
+  /** What stands for it: a built-in icon id, `emoji:<emoji>` or `image:<name>`. Undefined is its initial. */
+  icon?: string;
   createdAt: number;
   updatedAt: number;
   /** Set on the ephemeral Space, which is never saved; holds the name it started with. Save drops it. */
@@ -35,6 +37,8 @@ export type SpaceMeta = {
 export type SpaceGroup = {
   id: string;
   name: string;
+  /** A built-in icon id, `emoji:<emoji>` or `image:<name>`; the compact sidebar shows it in place of lut's logo. */
+  icon?: string;
   /** Set on an archived group: hidden with its Spaces, their sessions closed, their saved states kept. */
   archived?: true;
   /** The group's last active saved Space; activating the group makes it active again. */

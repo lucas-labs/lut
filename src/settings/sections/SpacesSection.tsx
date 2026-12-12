@@ -13,8 +13,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { type DropEdge, placeBeside, usePointerDrag } from '@/lib/usePointerDrag';
 import { cn } from '@/lib/utils';
+import { ChosenIcon } from '@/modules/icons';
 import { IS_WINDOWS } from '@/modules/platform';
 import {
+  editGroup,
   editSpace,
   NewSpaceGroupDialog,
   requestArchive,
@@ -22,10 +24,10 @@ import {
   requestCreateGroup,
   requestDelete,
   requestDeleteGroup,
-  requestRenameGroup,
   requestReorderGroups,
   requestUnarchive,
   requestUnarchiveGroup,
+  SpaceIcon,
   useSavedSpaces,
 } from '@/modules/spaces';
 import { spaceTint } from '@/modules/spaces/lib/spaceColor';
@@ -33,11 +35,16 @@ import type { SpaceGroup, SpaceMeta } from '@/modules/spaces/lib/store';
 import { ArchiveIcon, DeleteIcon, PlusIcon, SpacesIcon, UnarchiveIcon } from '@lut/lut-icons';
 import { Fragment, type ReactNode, useState } from 'react';
 import { ColorSetting } from '../components/ColorSetting';
+import type { IconKind } from '../components/IconPicker';
+import { IconSetting } from '../components/IconSetting';
 import { SectionHeader } from '../components/SectionHeader';
 import { SettingsGroup } from '../components/SettingsGroup';
 import type { SectionProps } from '../sectionProps';
 import { TextSetting } from './profiles/fields';
 import { GroupSetting, RootSetting, ToolsFollowSetting } from './spaceSettings';
+
+/** The icon sections a Space or a group chooses from. */
+const ICON_KINDS: readonly IconKind[] = ['emojis', 'shells', 'general'];
 
 /** Renders a delete button and the confirmation it opens. */
 function DeleteButton({
@@ -143,6 +150,13 @@ function SpaceForm({
           if (name.trim()) edit({ name });
         }}
       />
+      <IconSetting
+        description="What stands for the Space in the compact sidebar; its initial by default."
+        value={space.icon}
+        trigger={<SpaceIcon space={space} size="md" />}
+        kinds={ICON_KINDS}
+        onChoose={(icon) => edit({ icon: icon ?? null })}
+      />
       <GroupSetting value={space.groupId} groups={groups} onChange={(groupId) => edit({ groupId })} />
       <ColorSetting
         description="The Space's color, as a tab's."
@@ -235,8 +249,15 @@ function GroupForm({
         title="Name"
         value={group.name}
         onCommit={(name) => {
-          if (name.trim()) void requestRenameGroup(group.id, name);
+          if (name.trim()) void editGroup(group.id, { name });
         }}
+      />
+      <IconSetting
+        description="What stands for the group at the top of the compact sidebar; lut's logo by default."
+        value={group.icon}
+        trigger={<ChosenIcon icon={group.icon} size="md" fallback={<SpacesIcon size="md" />} />}
+        kinds={ICON_KINDS}
+        onChoose={(icon) => void editGroup(group.id, { icon: icon ?? null })}
       />
     </SettingsGroup>
   );
