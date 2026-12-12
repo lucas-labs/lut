@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { singleEmoji } from './emoji';
+import { looseEmojiReader, singleEmoji } from './emoji';
 import { isIconValue } from './value';
 
 describe('singleEmoji', () => {
@@ -9,6 +9,7 @@ describe('singleEmoji', () => {
     ['🇦🇷', '🇦🇷'],
     ['1️⃣', '1️⃣'],
     ['👍🏽', '👍🏽'],
+    ['👩🏽‍❤️‍💋‍👨🏿', '👩🏽‍❤️‍💋‍👨🏿'],
     ['🛠', '🛠️'],
     [' ☁️ ', '☁️'],
   ])('reads %j as %j', (text, emoji) => {
@@ -17,6 +18,16 @@ describe('singleEmoji', () => {
 
   it.each(['', ' ', 'a', '1', 'ab', '🚀🚀', '🚀 a', '#'])('reads %j as no emoji', (text) => {
     expect(singleEmoji(text)).toBeNull();
+  });
+});
+
+describe('reading an emoji without the v flag', () => {
+  it.each(['🚀', '👨‍💻', '🇦🇷', '1️⃣', '👍🏽', '👩🏽‍❤️‍💋‍👨🏿'])('reads %j as itself', (text) => {
+    expect(looseEmojiReader(text)).toBe(text);
+  });
+
+  it.each(['', 'a', '1', 'ab', '🚀🚀', '🚀 a', '#'])('reads %j as no emoji', (text) => {
+    expect(looseEmojiReader(text)).toBeNull();
   });
 });
 
