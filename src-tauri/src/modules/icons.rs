@@ -23,8 +23,9 @@ pub const EMOJI_PREFIX: &str = "emoji:";
 
 pub const MAX_ICON_BYTES: usize = 1024 * 1024;
 
-/// Longest emoji kept, in bytes: room for a family or a flag sequence, never a sentence.
-const MAX_EMOJI_BYTES: usize = 32;
+/// Longest emoji kept, in bytes: room for the longest sequences, such as a couple with two skin
+/// tones (35 bytes), never a sentence.
+const MAX_EMOJI_BYTES: usize = 64;
 
 const EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "ico"];
 
@@ -105,17 +106,22 @@ pub struct NamingFile {
     pub backup_prefix: Option<&'static str>,
 }
 
-/// Reads the copies the files name: from the JSON strings of a store, or from its text when it
-/// does not parse and for the backups, which may not either. An error when a file that exists
-/// could not be read: its copies are unknown.
+/// Adds the copies a store file names: from its JSON strings, or from its text when it does not
+/// parse, as a file moved aside may not.
+fn collect_names_in_file(bytes: &[u8], names: &mut HashSet<String>) {
+    match serde_json::from_slice::<serde_json::Value>(bytes) {
+        Ok(value) => collect_image_names(&value, names),
+        Err(_) => names.extend(image_names_in(&String::from_utf8_lossy(bytes))),
+    }
+}
+
+/// Reads the copies the files and their backups name. An error when a file that exists could not
+/// be read: its copies are unknown.
 fn named_by(files: &[NamingFile]) -> io::Result<HashSet<String>> {
     let mut names = HashSet::new();
     for file in files {
         match std::fs::read(&file.path) {
-            Ok(bytes) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
-                Ok(value) => collect_image_names(&value, &mut names),
-                Err(_) => names.extend(image_names_in(&String::from_utf8_lossy(&bytes))),
-            },
+            Ok(bytes) => collect_names_in_file(&bytes, &mut names),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
         }
@@ -134,8 +140,7 @@ fn named_by(files: &[NamingFile]) -> io::Result<HashSet<String>> {
                 .to_str()
                 .is_some_and(|name| name.starts_with(prefix));
             if is_backup {
-                let bytes = std::fs::read(entry.path())?;
-                names.extend(image_names_in(&String::from_utf8_lossy(&bytes)));
+                collect_names_in_file(&std::fs::read(entry.path())?, &mut names);
             }
         }
     }
@@ -301,6 +306,7 @@ mod tests {
             "emoji:👨‍💻",
             "emoji:🇦🇷",
             "emoji:1️⃣",
+            "emoji:👩🏽‍❤️‍💋‍👨🏿",
             &format!("image:{NAME}"),
         ] {
             assert!(is_valid_icon(icon), "{icon}");
@@ -324,7 +330,7 @@ mod tests {
             "emoji:rocket",
             "emoji:🚀 🚀",
             "emoji:🚀\n",
-            &format!("emoji:{}", "🚀".repeat(9)),
+            &format!("emoji:{}", "🚀".repeat(17)),
         ] {
             assert!(!is_valid_icon(icon), "{icon}");
         }
@@ -412,6 +418,26 @@ mod tests {
         )
         .unwrap();
         remove_unused(dir.path(), &[naming(dir.path(), "profiles.json", None)]);
+        assert_eq!(files(dir.path()), [kept]);
+    }
+
+    #[test]
+    fn a_copy_a_parsing_backup_names_with_json_escapes_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let kept = import(dir.path(), b"a", "png").unwrap();
+        std::fs::write(
+            dir.path().join("profiles.corrupt-1.json"),
+            format!(r#"{{"profiles":[{{"tab":{{"icon":"image\u003a{kept}"}}}}]}}"#),
+        )
+        .unwrap();
+        remove_unused(
+            dir.path(),
+            &[naming(
+                dir.path(),
+                "profiles.json",
+                Some("profiles.corrupt-"),
+            )],
+        );
         assert_eq!(files(dir.path()), [kept]);
     }
 
