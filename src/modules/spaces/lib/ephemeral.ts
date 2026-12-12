@@ -32,6 +32,7 @@ export function ephemeralSpaceMeta(
     root,
     toolsFollow: prefs.toolsFollow,
     ...(prefs.color !== null && { color: prefs.color }),
+    ...(prefs.icon !== null && { icon: prefs.icon }),
     createdAt: now,
     updatedAt: now,
   };

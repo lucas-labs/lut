@@ -19,6 +19,7 @@ const spaces = vi.hoisted(() => ({
 }));
 vi.mock('@/modules/spaces', async () => ({
   NewSpaceGroupDialog: (await import('@/modules/spaces/components/NewSpaceGroupDialog')).NewSpaceGroupDialog,
+  SpaceIcon: (await import('@/modules/spaces/SpaceIcon')).SpaceIcon,
   useSavedSpaces: () =>
     spaces.list && {
       spaces: spaces.list,
@@ -158,6 +159,20 @@ describe('Settings › Spaces', () => {
     await act(async () => browse?.click());
     await act(async () => {});
     expect(spaces.edits).toEqual([['a', { root: '//wsl.localhost/Ubuntu/home/u' }]]);
+  });
+
+  it('sends the icon picked, and null to go back to the initial', async () => {
+    await render('b');
+    const picker = async () => {
+      await act(async () => (rowOf('Icon').querySelector('button[aria-label="Change icon"]') as HTMLElement).click());
+      return document.querySelector('[data-slot="popover-content"]') as HTMLElement;
+    };
+    const named = (popover: HTMLElement, name: string) =>
+      [...popover.querySelectorAll('button')].find(
+        (b) => b.getAttribute('aria-label') === name || b.textContent === name,
+      );
+    await act(async () => named(await picker(), 'Rocket emoji')?.click());
+    expect(spaces.edits).toEqual([['b', { icon: 'emoji:🚀' }]]);
   });
 
   it("sends the colour, as a tab's, and Tools follow picked", async () => {

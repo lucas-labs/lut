@@ -51,6 +51,7 @@ type State = {
   add: (space: SpaceMeta) => void;
   rename: (id: string, name: string) => void;
   setColor: (id: string, color: string | undefined) => void;
+  setIcon: (id: string, icon: string | undefined) => void;
   setRoot: (id: string, root: string | null) => void;
   setToolsFollow: (id: string, toolsFollow: ToolsFollow) => void;
   /** Reorders a group's Spaces within the places they hold in the list. */
@@ -208,6 +209,7 @@ export const useSpaces = create<State>((set, get) => {
 
     rename: (id, name) => update(id, { name }),
     setColor: (id, color) => update(id, { color }),
+    setIcon: (id, icon) => update(id, { icon }),
     setRoot: (id, root) => update(id, { root }),
     setToolsFollow: (id, toolsFollow) => update(id, { toolsFollow }),
 

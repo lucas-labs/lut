@@ -30,4 +30,5 @@ export {
   requestUnarchiveGroup,
   useSavedSpaces,
 } from './spaceEvents';
-export { spaceInitial, type SpaceStatusLook, SpacesView } from './SpacesView';
+export { SpaceIcon } from './SpaceIcon';
+export { type SpaceStatusLook, SpacesView } from './SpacesView';

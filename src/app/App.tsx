@@ -9,7 +9,7 @@ import { useProfilesLoadNotice, useShellTitlePolicy } from '@/modules/profiles';
 import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import { usePreferencesStore } from '@/modules/settings/preferences';
 import { CompactRail, CompactViewButtons, sidebarMinWidth } from '@/modules/sidebar';
-import { spaceInitial, SpacesView, useGroupSpaces, useToolsContext } from '@/modules/spaces';
+import { SpaceIcon, SpacesView, useGroupSpaces, useToolsContext } from '@/modules/spaces';
 import { type NewTabMenuActions, TabNavigator, useTabs, useWindowTitle } from '@/modules/tabs';
 import { canAddPane, findLeafCwd } from '@/modules/terminal';
 import { ThemeProvider, useThemeFileEditing } from '@/modules/theme';
@@ -252,7 +252,11 @@ export default function App() {
                   <TabNavigator
                     orientation="vertical"
                     heading={workspace.activeSpaceName}
-                    headingMark={workspace.activeSpaceName ? spaceInitial(workspace.activeSpaceName) : undefined}
+                    headingMark={
+                      workspace.activeSpaceName ? (
+                        <SpaceIcon space={{ name: workspace.activeSpaceName, icon: workspace.activeSpaceIcon }} />
+                      ) : undefined
+                    }
                     items={navigatorItems}
                     actions={commands.tabActions}
                     newTabMenu={newTabMenu}

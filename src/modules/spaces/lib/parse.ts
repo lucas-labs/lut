@@ -1,4 +1,5 @@
 import { ShapeError, shapeReaders } from '@/lib/shape';
+import { isIconValue } from '@/modules/icons';
 import { MAX_PANES_PER_TAB, type SplitDir } from '@/modules/terminal/lib/panes';
 import { DEFAULT_GROUP_ID, defaultGroup } from './groups';
 import type { SerializedNode, SerializedTab } from './serialize';
@@ -117,6 +118,8 @@ function space(value: unknown, path: string): SpaceMeta {
   const raw = dict(value, path);
   // A colour is kept as a tab's is; one of another kind (an old palette index) is dropped, not refused.
   const color = typeof raw.color === 'string' ? raw.color : undefined;
+  // An icon lut cannot read is dropped too: the Space shows its initial.
+  const icon = isIconValue(raw.icon) ? raw.icon : undefined;
   const archived = optional(raw.archived, `${path}.archived`, flag) === true;
   return {
     id: text(raw.id, `${path}.id`),
@@ -126,6 +129,7 @@ function space(value: unknown, path: string): SpaceMeta {
     toolsFollow:
       optional(raw.toolsFollow, `${path}.toolsFollow`, toolsFollow) ?? TOOLS_FOLLOW_DEFAULT,
     ...(color !== undefined && { color }),
+    ...(icon !== undefined && { icon }),
     createdAt: count(raw.createdAt, `${path}.createdAt`),
     updatedAt: count(raw.updatedAt, `${path}.updatedAt`),
     ...(archived && { archived: true as const }),

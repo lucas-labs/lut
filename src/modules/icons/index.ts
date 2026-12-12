@@ -8,3 +8,4 @@ export {
 export { ChosenIcon } from './ChosenIcon';
 export { importIcon, MAX_ICON_BYTES } from './commands';
 export { singleEmoji } from './emoji';
+export { isIconValue } from './value';

@@ -1,3 +1,4 @@
+import { isIconValue } from '@/modules/icons';
 import { normalizeHostPath, workspaceNative } from '@/modules/workspace';
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { useEffect, useState } from 'react';
@@ -41,6 +42,8 @@ export type SpacePatch = {
   name?: string;
   /** A theme colour's name or a `#rrggbb` hex, as a tab's; null is none. */
   color?: string | null;
+  /** A built-in icon id, `emoji:<emoji>` or `image:<name>`; null goes back to its initial. */
+  icon?: string | null;
   /** Null leaves new tabs in the profile's starting directory. */
   root?: string | null;
   toolsFollow?: ToolsFollow;
@@ -74,6 +77,8 @@ export function applySpaceEdit({ id, patch }: SpaceEdit): void {
   // A colour is kept as a tab's: a theme colour's name or a hex; null removes it.
   if (patch.color === null) state.setColor(id, undefined);
   else if (typeof patch.color === 'string' && patch.color) state.setColor(id, patch.color);
+  if (patch.icon === null) state.setIcon(id, undefined);
+  else if (isIconValue(patch.icon)) state.setIcon(id, patch.icon);
   if (patch.root === null || (typeof patch.root === 'string' && !patch.root.trim())) {
     state.setRoot(id, null);
   } else if (typeof patch.root === 'string') {

@@ -5,6 +5,7 @@ import {
   DEFAULT_AGENT_LAUNCH_COMMANDS,
   normalizeAgentLaunchCommands,
 } from '@/modules/agents/lib/launcher';
+import { isIconValue } from '@/modules/icons';
 import type { KeyBinding, ShortcutId } from '@/modules/shortcuts/shortcuts';
 import {
   isToolsFollow,
@@ -215,6 +216,8 @@ export type EphemeralSpacePrefs = {
   name: string;
   /** Its colour, as a tab's: a theme colour's name or a `#rrggbb` hex; null is none. */
   color: string | null;
+  /** What stands for it: a built-in icon id, `emoji:<emoji>` or `image:<name>`; null is its initial. */
+  icon: string | null;
   /** Its root when lut was not opened with a folder; empty leaves new tabs in the profile's starting directory. */
   root: string;
   toolsFollow: ToolsFollow;
@@ -313,6 +316,7 @@ const EPHEMERAL_SPACE_DEFAULT: EphemeralSpacePrefs = {
   startIn: 'ephemeral',
   name: 'Ephemeral',
   color: null,
+  icon: null,
   root: '',
   toolsFollow: TOOLS_FOLLOW_DEFAULT,
 };
@@ -750,6 +754,7 @@ export function coerceEphemeralSpace(value: unknown): EphemeralSpacePrefs {
         : EPHEMERAL_SPACE_DEFAULT.startIn,
     name: name || EPHEMERAL_SPACE_DEFAULT.name,
     color: typeof color === 'string' && color ? color : null,
+    icon: isIconValue(raw.icon) ? raw.icon : null,
     root: typeof raw.root === 'string' ? raw.root.trim() : '',
     toolsFollow: isToolsFollow(raw.toolsFollow) ? raw.toolsFollow : TOOLS_FOLLOW_DEFAULT,
   };

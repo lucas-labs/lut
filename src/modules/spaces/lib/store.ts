@@ -23,6 +23,8 @@ export type SpaceMeta = {
   toolsFollow: ToolsFollow;
   /** Its colour, as a tab's: a theme colour's name or a `#rrggbb` hex. Undefined is none. */
   color?: string;
+  /** What stands for it: a built-in icon id, `emoji:<emoji>` or `image:<name>`. Undefined is its initial. */
+  icon?: string;
   createdAt: number;
   updatedAt: number;
   /** Set on the ephemeral Space, which is never saved; holds the name it started with. Save drops it. */

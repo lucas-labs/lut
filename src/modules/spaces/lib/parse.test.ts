@@ -114,6 +114,23 @@ describe('parseSpacesStore', () => {
     expect(parsed.spaces[1]).not.toHaveProperty('color');
   });
 
+  it("keeps a Space's icon of each kind, and drops one lut cannot read without refusing the file", () => {
+    const icons = ['rocket', 'emoji:🦊', 'image:0123456789abcdef0123456789abcdef.png'];
+    const parsed = parseSpacesStore([
+      [
+        'spaces',
+        [
+          ...icons.map((icon, i) => space(`s${i}`, { icon })),
+          space('x', { icon: 'emoji:fox' }),
+          space('y', { icon: 3 }),
+        ],
+      ],
+    ]);
+    expect(parsed.spaces.slice(0, 3).map((s) => s.icon)).toEqual(icons);
+    expect(parsed.spaces[3]).not.toHaveProperty('icon');
+    expect(parsed.spaces[4]).not.toHaveProperty('icon');
+  });
+
   it('reads where tools look, the pane when a Space does not say', () => {
     const { toolsFollow: _, ...unsaid } = space('a');
     const parsed = parseSpacesStore([['spaces', [unsaid, space('b', { toolsFollow: 'space' })]]]);

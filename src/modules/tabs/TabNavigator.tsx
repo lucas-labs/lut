@@ -25,7 +25,7 @@ import { useDragRegion } from '@/modules/platform';
 import { ShortcutKeys, useShortcutLabel } from '@/modules/shortcuts';
 import { ColorMenu, colorTint } from '@/modules/theme';
 import { CancelCircleIcon, ChevronIcon, PencilIcon, PlusIcon, XIcon } from '@lut/lut-icons';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { TAB_AREA_MIN_WIDTH, TAB_GAP, tabMinWidth, useVisibleTabs } from './lib/useVisibleTabs';
 import { NewTabMenu, type NewTabMenuActions } from './NewTabMenu';
 
@@ -43,8 +43,8 @@ type Props = {
   orientation: TabNavigatorLayout;
   /** The column's heading: the active space's name. */
   heading?: string;
-  /** The heading on a column too narrow for it (`ICON_ONLY_WIDTH`): the space's initial. */
-  headingMark?: string;
+  /** The heading on a column too narrow for it (`ICON_ONLY_WIDTH`): the space's icon or initial. */
+  headingMark?: ReactNode;
   /** Narrow window: shorter titles in the strip. */
   narrow?: boolean;
   /** The strip's `data-tauri-drag-region` value: "false" while the window is full screen. */

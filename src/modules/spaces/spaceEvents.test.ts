@@ -94,6 +94,15 @@ describe('editing a Space from Settings', () => {
     expect(find('a')?.color).toBe('cyan');
   });
 
+  it('sets its icon, keeps one lut cannot read, and goes back to the initial', () => {
+    applySpaceEdit({ id: 'a', patch: { icon: 'emoji:🦊' } });
+    expect(find('a')?.icon).toBe('emoji:🦊');
+    applySpaceEdit({ id: 'a', patch: { icon: 'emoji:fox' } });
+    expect(find('a')?.icon).toBe('emoji:🦊');
+    applySpaceEdit({ id: 'a', patch: { icon: null } });
+    expect(find('a')?.icon).toBeUndefined();
+  });
+
   it('keeps what is not valid: a blank name, a colour that is not text or Tools follow', () => {
     applySpaceEdit({
       id: 'a',

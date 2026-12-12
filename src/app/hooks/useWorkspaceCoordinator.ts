@@ -32,6 +32,7 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
   const activeTabId = useNavigationStore((s) => s.activeId);
   const activeSpaceId = useSpaces((s) => s.activeId);
   const activeSpaceName = useSpaces((s) => s.spaces.find((space) => space.id === s.activeId)?.name);
+  const activeSpaceIcon = useSpaces((s) => s.spaces.find((space) => space.id === s.activeId)?.icon);
   const activeSpaceRoot = useSpaces(
     (s) => s.spaces.find((space) => space.id === s.activeId)?.root ?? null,
   );
@@ -197,6 +198,7 @@ export function useWorkspaceCoordinator({ activeCwd }: WorkspaceCoordinatorArgs)
     launchCwdResolved,
     activeSpaceId,
     activeSpaceName,
+    activeSpaceIcon,
     activeSpaceRoot,
     setSpaceRoot,
     spacesHydrated,
