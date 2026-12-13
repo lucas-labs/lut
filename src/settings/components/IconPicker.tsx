@@ -170,23 +170,32 @@ export function IconPicker({ value, trigger, kinds, onChoose }: Props) {
           {trigger}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-73 gap-2 p-2">
+      {/* It fits the window, 8 px in from its edges: the search stays on top and the image actions at the bottom,
+          and the icons scroll between them. */}
+      <PopoverContent
+        align="start"
+        collisionPadding={8}
+        className="max-h-(--radix-popover-content-available-height) w-73 gap-2 p-2"
+      >
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search icons"
           aria-label="Search icons"
         />
-        {sections.length === 0 ? (
-          <p className="px-0.5 py-1 text-[12px] text-muted-foreground">No icons match.</p>
-        ) : (
-          sections.map(({ kind, items }) => (
-            <div key={kind} className="flex flex-col gap-1.5">
-              <h3 className="px-0.5 text-[11px] leading-3.5 text-muted-foreground">{TITLES[kind]}</h3>
-              <div className="grid grid-cols-8 gap-1">{items}</div>
-            </div>
-          ))
-        )}
+        {/* The focus ring of an icon at the edge stays inside the scroll. */}
+        <div data-slot="icon-picker-icons" className="-m-1 flex min-h-0 flex-col gap-2 overflow-y-auto p-1">
+          {sections.length === 0 ? (
+            <p className="px-0.5 py-1 text-[12px] text-muted-foreground">No icons match.</p>
+          ) : (
+            sections.map(({ kind, items }) => (
+              <div key={kind} className="flex flex-col gap-1.5">
+                <h3 className="px-0.5 text-[11px] leading-3.5 text-muted-foreground">{TITLES[kind]}</h3>
+                <div className="grid grid-cols-8 gap-1">{items}</div>
+              </div>
+            ))
+          )}
+        </div>
         {typed === null ? null : (
           <Input
             ref={focusOnOpen}

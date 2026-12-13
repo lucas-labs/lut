@@ -59,6 +59,20 @@ describe('IconPicker', () => {
     expect(() => buttonNamed('PowerShell')).toThrow();
   });
 
+  it('fits the window and scrolls the icons, keeping the search and the image actions in view', async () => {
+    await render(['emojis', 'shells', 'general']);
+    await open();
+    expect(popover().classList.contains('max-h-(--radix-popover-content-available-height)')).toBe(true);
+    const icons = popover().querySelector('[data-slot="icon-picker-icons"]') as HTMLElement;
+    expect(icons.classList.contains('overflow-y-auto')).toBe(true);
+    expect(icons.classList.contains('min-h-0')).toBe(true);
+    expect(icons.contains(buttonNamed('Rocket emoji'))).toBe(true);
+    expect(icons.contains(buttonNamed('PowerShell'))).toBe(true);
+    expect(icons.contains(popover().querySelector('input[aria-label="Search icons"]'))).toBe(false);
+    const chooseImage = [...popover().querySelectorAll('button')].find((b) => b.textContent === 'Choose image…');
+    expect(chooseImage && icons.contains(chooseImage)).toBe(false);
+  });
+
   it('saves a listed emoji and marks it', async () => {
     await render(['emojis']);
     await open();
