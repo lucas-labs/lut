@@ -73,6 +73,15 @@ describe('IconPicker', () => {
     expect(chooseImage && icons.contains(chooseImage)).toBe(false);
   });
 
+  it('shows an error after the icons, in their scroll, so a long one never hides them', async () => {
+    await render(['emojis']);
+    await open();
+    await typeEmoji('ab');
+    const alert = popover().querySelector('[role="alert"]') as HTMLElement;
+    const icons = popover().querySelector('[data-slot="icon-picker-icons"]') as HTMLElement;
+    expect(icons.lastElementChild).toBe(alert);
+  });
+
   it('saves a listed emoji and marks it', async () => {
     await render(['emojis']);
     await open();

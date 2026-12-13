@@ -171,7 +171,7 @@ export function IconPicker({ value, trigger, kinds, onChoose }: Props) {
         </Button>
       </PopoverTrigger>
       {/* It fits the window, 8 px in from its edges: the search stays on top and the image actions at the bottom,
-          and the icons scroll between them. */}
+          and the icons scroll between them, with an error after them so a long one never hides them. */}
       <PopoverContent
         align="start"
         collisionPadding={8}
@@ -195,6 +195,11 @@ export function IconPicker({ value, trigger, kinds, onChoose }: Props) {
               </div>
             ))
           )}
+          {error ? (
+            <p role="alert" className="px-0.5 text-[12px] leading-4 text-destructive">
+              {error}
+            </p>
+          ) : null}
         </div>
         {typed === null ? null : (
           <Input
@@ -239,11 +244,6 @@ export function IconPicker({ value, trigger, kinds, onChoose }: Props) {
           <ArrowTurnBackIcon size="sm" />
           Reset to default
         </Button>
-        {error ? (
-          <p role="alert" className="px-0.5 text-[12px] leading-4 text-destructive">
-            {error}
-          </p>
-        ) : null}
       </PopoverContent>
     </Popover>
   );
