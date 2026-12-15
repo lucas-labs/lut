@@ -333,6 +333,9 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     this.assertLive();
     if (widthPx <= 0 || heightPx <= 0) return;
     this.terminal.setPixelSize(widthPx, heightPx);
+    // A program that asked for in-band size reports (Neovim) learns the new size from the
+    // reply this queued, not from the PTY resize.
+    this.drainReplies();
   }
 
   setSearchQuery(query: string): GhosttySearchStatus {

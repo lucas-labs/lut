@@ -325,6 +325,8 @@ const StreamHandler = struct {
     apc_debug: std.ArrayListUnmanaged(u8) = .empty,
     apc_debug_truncated: bool = false,
     apc_error_logs_remaining: u8 = max_apc_error_logs,
+    /// The size last sent to a program that asked for in-band size reports (mode 2048).
+    reported_size: ?ghostty.size_report.Size = null,
 
     pub fn init(
         alloc: Allocator,
@@ -348,6 +350,7 @@ const StreamHandler = struct {
             .apc_debug = .empty,
             .apc_debug_truncated = false,
             .apc_error_logs_remaining = max_apc_error_logs,
+            .reported_size = null,
         };
     }
 
@@ -717,14 +720,7 @@ const StreamHandler = struct {
             return;
         }
 
-        const cols: u32 = @intCast(self.term.cols);
-        const rows: u32 = @intCast(self.term.rows);
-        const size: ghostty.size_report.Size = .{
-            .rows = self.term.rows,
-            .columns = self.term.cols,
-            .cell_width = if (cols == 0) 1 else @max(1, self.term.width_px / cols),
-            .cell_height = if (rows == 0) 1 else @max(1, self.term.height_px / rows),
-        };
+        const size = currentSize(self.term);
         var buf: [128]u8 = undefined;
         var writer: std.Io.Writer = .fixed(&buf);
         switch (style) {
@@ -735,6 +731,25 @@ const StreamHandler = struct {
             .csi_21_t => unreachable,
         }
         try self.appendOutput(writer.buffered());
+    }
+
+    /// Sends the grid size to a program that turned on in-band size reports (mode 2048). Such a
+    /// program (Neovim) stops listening to SIGWINCH and the console's resize events, so it must
+    /// hear about every new size here. `force` sends it again even when it did not change, as
+    /// Ghostty does each time the mode is set.
+    fn reportInBandSize(self: *StreamHandler, force: bool) !void {
+        if (!self.term.modes.get(.in_band_size_reports)) return;
+        const size = currentSize(self.term);
+        if (!force) {
+            if (self.reported_size) |last| {
+                if (std.meta.eql(last, size)) return;
+            }
+        }
+        var buf: [128]u8 = undefined;
+        var writer: std.Io.Writer = .fixed(&buf);
+        try ghostty.size_report.encode(&writer, .mode_2048, size);
+        try self.appendOutput(writer.buffered());
+        self.reported_size = size;
     }
 
     fn reportXtversion(self: *StreamHandler) !void {
@@ -854,11 +869,17 @@ const StreamHandler = struct {
                 if (self.term.modes.get(.synchronized_output))
                     try self.emitEvent(.synchronized_output_reset, &.{});
             },
+            .set_mode => {
+                self.readonly.vt(action, value);
+                if (value.mode == .in_band_size_reports) try self.reportInBandSize(true);
+            },
             .reset_mode, .restore_mode => {
                 const was_synchronized = self.term.modes.get(.synchronized_output);
                 self.readonly.vt(action, value);
                 if (value.mode == .synchronized_output and was_synchronized and !self.term.modes.get(.synchronized_output))
                     try self.emitEvent(.synchronized_output_reset, &.{});
+                if (action == .restore_mode and value.mode == .in_band_size_reports)
+                    try self.reportInBandSize(true);
             },
             .request_mode => try self.requestMode(value.mode),
             .request_mode_unknown => try self.requestModeUnknown(value.mode, value.ansi),
@@ -969,6 +990,18 @@ const StreamHandler = struct {
 };
 
 const TerminalStream = ghostty.Stream(StreamHandler);
+
+/// Returns the grid size in cells and the cell size in pixels, from the pixel size the host set.
+fn currentSize(term: *const ghostty.Terminal) ghostty.size_report.Size {
+    const cols: u32 = @intCast(term.cols);
+    const rows: u32 = @intCast(term.rows);
+    return .{
+        .rows = term.rows,
+        .columns = term.cols,
+        .cell_width = if (cols == 0) 1 else @max(1, term.width_px / cols),
+        .cell_height = if (rows == 0) 1 else @max(1, term.height_px / rows),
+    };
+}
 
 const SemanticMarkers = struct {
     // GhosttyBlocks retains 1,000 commands, each with C, D and A pins.
@@ -2332,6 +2365,8 @@ pub export fn restty_reset_palette(handle: ?*Restty) u32 {
     return @intFromEnum(ErrorCode.ok);
 }
 
+/// Resizes the grid. The host sets the grid's pixel size right after (`restty_set_pixel_size`),
+/// which reports the new size to a program that asked for in-band size reports.
 pub export fn restty_resize(handle: ?*Restty, cols: u16, rows: u16) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     if (cols == 0 or rows == 0) return @intFromEnum(ErrorCode.invalid_arg);
@@ -2378,11 +2413,16 @@ pub export fn restty_scrollback_page_bytes(handle: ?*Restty) u32 {
     return @intCast(@min(screen.pages.page_size, std.math.maxInt(u32)));
 }
 
+/// Sets the grid's size in pixels and sends the size to a program that asked for in-band size
+/// reports, when it changed.
 pub export fn restty_set_pixel_size(handle: ?*Restty, width_px: u32, height_px: u32) u32 {
     const h = handle orelse return @intFromEnum(ErrorCode.invalid_handle);
     if (width_px == 0 or height_px == 0) return @intFromEnum(ErrorCode.invalid_arg);
     h.term.width_px = width_px;
     h.term.height_px = height_px;
+    // Grid and pixels are both current now: a program that asked for in-band size reports
+    // (mode 2048) hears the size once, and not again until it changes.
+    h.stream.handler.reportInBandSize(false) catch return @intFromEnum(ErrorCode.internal);
     return @intFromEnum(ErrorCode.ok);
 }
 

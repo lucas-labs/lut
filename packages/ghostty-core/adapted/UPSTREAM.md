@@ -14,10 +14,10 @@ per-terminal frame loop, or per-pane GPU lifecycle.
 - Restty commit: `7700b14a7643ba9240818209ef1e0aa90d83ad77`
 - Zig: `0.16.0`
 - Optimization: `ReleaseFast`, WebAssembly SIMD and scalar variants
-- SIMD artifact size: `756622` bytes
-- Scalar artifact size: `754609` bytes
-- SIMD SHA-256: `7c0fa9a74899a9ceb704981575eae56b6be984ab0e578a4f15b188b8961a7a3d`
-- Scalar SHA-256: `355a57edaa57ae989ed4768252ff4b72eb0933296141a9fe06b2a5d9f64fb8b2`
+- SIMD artifact size: `757469` bytes
+- Scalar artifact size: `755450` bytes
+- SIMD SHA-256: `b1c7b0df7278adcf791bf4694be50794f36e975c32e359fe896b11595a01a5eb`
+- Scalar SHA-256: `76221bc169e8492fca681487fa5eb6e89ef55b8172b582df520088bd1b841773`
 
 lut-specific changes include:
 
@@ -140,6 +140,20 @@ memory; instances past the eighth use explicit bounds checks and parse about
 1.8x slower in a pure-parse microbenchmark (14.7 ms to 27 ms per 200,000 lines).
 Calls from JavaScript into many different instances are polymorphic, which adds
 about 0.4 microseconds to a write plus render-state update.
+
+## December in-band size report fix
+
+Neovim 0.11 turns on in-band size reports (mode 2048) when the terminal says it supports them, and
+from then on ignores SIGWINCH and the console's resize events. The bridge answered the mode query
+but never sent the report: `restty_resize` resizes Ghostty's `Terminal` directly, not through the
+stream handler that sends it, so Neovim kept the size it started with. `lut.zig` now sends the
+report each time the mode is set or restored, as Ghostty does, and from `restty_set_pixel_size`
+when the size changed: the host sets the pixel size right after every resize, so the report
+carries the new grid and cell size together, once. `inBandSizeReports.test.ts` covers both.
+
+The artifacts were rebuilt on Windows 11 with the official Zig 0.16.0. Built from the previous
+source, that build came out 4 bytes smaller (SIMD) and 4 bytes larger (scalar) than the previous
+artifacts, so the size change of this fix is 851 (SIMD) and 837 (scalar) bytes.
 
 ## November prompt redraw fix (E14-20)
 
