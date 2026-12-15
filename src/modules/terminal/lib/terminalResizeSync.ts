@@ -28,7 +28,8 @@ export type TerminalResizeSyncOptions = {
  * agent boxes in scrollback. Both change in one synchronous call, model first, and the callers
  * make that call once per resize gesture, not once per pointer step: the surface keeps its
  * last grid while the host moves (the renderer clips or pads it) and applies the final size
- * when the gesture ends.
+ * when the gesture ends. A full-screen program on the alternate screen has no scrollback to
+ * pile up and redraws everything, so it follows the gesture, paced (`LiveResizeThrottle`).
  */
 export class TerminalResizeSync {
   constructor(private readonly options: TerminalResizeSyncOptions) {}

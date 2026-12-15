@@ -66,6 +66,7 @@ export type WebGlCellRendererStats = {
 type Program = {
   readonly value: WebGLProgram;
   readonly projection: WebGLUniformLocation;
+  readonly gridScale: WebGLUniformLocation;
 };
 
 type GlyphProgram = Program & {
@@ -797,13 +798,29 @@ export class WebGlCellRenderer {
     gl.clearColor(background[0] / 255, background[1] / 255, background[2] / 255, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
+    const { deviceCellWidth: cellWidth, deviceCellHeight: cellHeight } = profile.metrics;
+    const [scaleX, scaleY] = gridToCanvasScale(
+      this.cols * cellWidth,
+      this.rows * cellHeight,
+      this.canvas.width,
+      this.canvas.height,
+    );
+
     gl.disable(gl.BLEND);
     this.drawRectangles(
       resources.colorProgram,
       resources.backgroundVao,
       this.backgroundVertices.count,
+      scaleX,
+      scaleY,
     );
-    this.drawRectangles(resources.colorProgram, resources.cursorVao, this.cursorVertices.count);
+    this.drawRectangles(
+      resources.colorProgram,
+      resources.cursorVao,
+      this.cursorVertices.count,
+      scaleX,
+      scaleY,
+    );
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -811,6 +828,7 @@ export class WebGlCellRenderer {
     gl.useProgram(resources.glyphProgram.value);
     gl.bindVertexArray(resources.glyphVao);
     gl.uniformMatrix4fv(resources.glyphProgram.projection, false, PROJECTION_MATRIX);
+    gl.uniform2f(resources.glyphProgram.gridScale, scaleX, scaleY);
     gl.uniform2f(resources.glyphProgram.resolution, this.canvas.width, this.canvas.height);
     atlas.bindAndUpload();
     gl.uniform1i(resources.glyphProgram.atlas, 0);
@@ -825,7 +843,6 @@ export class WebGlCellRenderer {
     );
     const text = profile.theme.cursorText;
     gl.uniform3f(resources.glyphProgram.cursorText, text[0] / 255, text[1] / 255, text[2] / 255);
-    const { deviceCellWidth: cellWidth, deviceCellHeight: cellHeight } = profile.metrics;
     gl.uniform4f(
       resources.glyphProgram.cursorBox,
       this.blockColumn * cellWidth,
@@ -837,13 +854,20 @@ export class WebGlCellRenderer {
     gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, this.glyphInstanceCount);
   }
 
-  private drawRectangles(program: Program, vao: WebGLVertexArrayObject, count: number): void {
+  private drawRectangles(
+    program: Program,
+    vao: WebGLVertexArrayObject,
+    count: number,
+    scaleX: number,
+    scaleY: number,
+  ): void {
     if (count === 0) return;
     const gl = this.gl;
     // WebGL method, not a React hook.
     gl.useProgram(program.value);
     gl.bindVertexArray(vao);
     gl.uniformMatrix4fv(program.projection, false, PROJECTION_MATRIX);
+    gl.uniform2f(program.gridScale, scaleX, scaleY);
     gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, count);
   }
 
@@ -944,7 +968,9 @@ export class WebGlCellRenderer {
     const colorProgramValue = createProgram(gl, COLOR_VERTEX_SHADER, COLOR_FRAGMENT_SHADER);
     const glyphProgramValue = createProgram(gl, GLYPH_VERTEX_SHADER, GLYPH_FRAGMENT_SHADER);
     const colorProjection = requiredUniform(gl, colorProgramValue, 'u_projection');
+    const colorGridScale = requiredUniform(gl, colorProgramValue, 'u_grid_scale');
     const glyphProjection = requiredUniform(gl, glyphProgramValue, 'u_projection');
+    const glyphGridScale = requiredUniform(gl, glyphProgramValue, 'u_grid_scale');
     const glyphResolution = requiredUniform(gl, glyphProgramValue, 'u_resolution');
     const glyphAtlas = requiredUniform(gl, glyphProgramValue, 'u_atlas');
     const glyphColorAtlas = requiredUniform(gl, glyphProgramValue, 'u_color_atlas');
@@ -971,10 +997,12 @@ export class WebGlCellRenderer {
       colorProgram: {
         value: colorProgramValue,
         projection: colorProjection,
+        gridScale: colorGridScale,
       },
       glyphProgram: {
         value: glyphProgramValue,
         projection: glyphProjection,
+        gridScale: glyphGridScale,
         resolution: glyphResolution,
         atlas: glyphAtlas,
         colorAtlas: glyphColorAtlas,
@@ -1226,6 +1254,23 @@ function nextPowerOfTwo(value: number): number {
   return result;
 }
 
+/**
+ * Returns the share of the canvas the grid covers, per axis. Cell positions are fractions of the
+ * grid, and the canvas can be larger than the grid (it keeps nearby sizes, and never shrinks
+ * during a resize gesture), so the shaders scale positions by this to keep cells one cell apart.
+ */
+export function gridToCanvasScale(
+  gridWidth: number,
+  gridHeight: number,
+  canvasWidth: number,
+  canvasHeight: number,
+): readonly [number, number] {
+  return [
+    canvasWidth > 0 ? gridWidth / canvasWidth : 1,
+    canvasHeight > 0 ? gridHeight / canvasHeight : 1,
+  ];
+}
+
 export function nextWebGlCellCapacity(current: number, required: number): number {
   if (!Number.isInteger(required) || required < 0) {
     throw new RangeError('WebGL cell capacity must be a non-negative integer');
@@ -1251,11 +1296,12 @@ layout(location = 2) in vec4 a_color;
 layout(location = 3) in float a_decoration;
 layout(location = 4) in vec2 a_unitquad;
 uniform mat4 u_projection;
+uniform vec2 u_grid_scale;
 out vec4 v_color;
 out vec2 v_unitquad;
 flat out float v_decoration;
 void main() {
-  vec2 zeroToOne = a_position + a_unitquad * a_size;
+  vec2 zeroToOne = (a_position + a_unitquad * a_size) * u_grid_scale;
   gl_Position = u_projection * vec4(zeroToOne, 0.0, 1.0);
   v_color = a_color;
   v_unitquad = a_unitquad;
@@ -1290,6 +1336,7 @@ layout(location = 5) in vec4 a_color;
 layout(location = 6) in float a_intrinsic_color;
 layout(location = 7) in vec2 a_cellpos;
 uniform mat4 u_projection;
+uniform vec2 u_grid_scale;
 uniform vec2 u_resolution;
 uniform vec4 u_cursor;
 uniform vec2 u_cells;
@@ -1298,7 +1345,7 @@ out vec4 v_color;
 flat out float v_intrinsic_color;
 flat out float v_cursor_on;
 void main() {
-  vec2 zeroToOne = (a_offset / u_resolution) + a_cellpos + a_unitquad * a_size;
+  vec2 zeroToOne = (a_offset / u_resolution) + a_cellpos * u_grid_scale + a_unitquad * a_size;
   gl_Position = u_projection * vec4(zeroToOne, 0.0, 1.0);
   v_texcoord = a_texcoord + a_unitquad * a_texsize;
   v_color = a_color;
