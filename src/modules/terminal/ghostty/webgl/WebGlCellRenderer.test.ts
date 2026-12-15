@@ -5,6 +5,7 @@ import {
   COLOR_VERTEX_SHADER,
   GLYPH_FRAGMENT_SHADER,
   GLYPH_VERTEX_SHADER,
+  gridToCanvasScale,
   nextWebGlCellCapacity,
   rendererProfileKey,
   resetGlyphGrid,
@@ -122,8 +123,31 @@ describe('nextWebGlCellCapacity', () => {
   });
 });
 
+describe('gridToCanvasScale', () => {
+  it('is the share of the canvas the grid covers, so cells stay one cell apart', () => {
+    // A 60 x 20 grid of 8 x 16 cells left on a 960 x 640 canvas by a shrink during a drag.
+    const [x, y] = gridToCanvasScale(60 * 8, 20 * 16, 960, 640);
+    expect([x, y]).toEqual([0.5, 0.5]);
+    // Column 59 starts at 59/60 of the grid: 472 px on that canvas, not 944.
+    expect((59 / 60) * x * 960).toBe(472);
+    expect((19 / 20) * y * 640).toBe(304);
+  });
+
+  it('is one when the canvas fits the grid, and when the canvas is not sized yet', () => {
+    expect(gridToCanvasScale(960, 640, 960, 640)).toEqual([1, 1]);
+    expect(gridToCanvasScale(960, 640, 0, 0)).toEqual([1, 1]);
+  });
+});
+
 describe('WebGL shaders', () => {
   const fragments = [COLOR_FRAGMENT_SHADER, GLYPH_FRAGMENT_SHADER];
+
+  it('scales grid positions to the canvas, and leaves pixel offsets and sizes alone', () => {
+    expect(GLYPH_VERTEX_SHADER).toMatch(
+      /\(a_offset \/ u_resolution\) \+ a_cellpos \* u_grid_scale \+ a_unitquad \* a_size/,
+    );
+    expect(COLOR_VERTEX_SHADER).toMatch(/\(a_position \+ a_unitquad \* a_size\) \* u_grid_scale/);
+  });
 
   it('never lowers fragment precision, which collapses colours on Mesa and WebKitGTK', () => {
     for (const source of [...fragments, COLOR_VERTEX_SHADER, GLYPH_VERTEX_SHADER]) {
