@@ -9,6 +9,7 @@ import {
 import { bindTerminalInteraction } from '@/modules/terminal/ghostty/input/terminalInteraction';
 import { terminalWindowFocused } from '@/modules/terminal/ghostty/renderScheduling';
 import { terminalWindowPresentation } from '@/modules/terminal/ghostty/windowPresentation';
+import { LiveResizeThrottle } from '@/modules/terminal/lib/liveResizeThrottle';
 import { noteTerminalHostResize } from '@/modules/terminal/lib/terminalResizeGesture';
 import {
   subscribeTerminalResizeInteraction,
@@ -135,6 +136,11 @@ export class WebGpuTerminalSurface implements TerminalSurface, WebGpuRuntimeSurf
   private readonly resizeSync: TerminalResizeSync;
   /** Newest host measurement the grid has not followed yet (a resize gesture is live). */
   private heldBounds: TerminalFitBounds | null = null;
+  /** Paces the grid while a full-screen program follows a resize gesture; a refused size is fitted again. */
+  private readonly liveResize = new LiveResizeThrottle(() => {
+    this.fitQueue.request();
+    this.runtime.schedule(this);
+  });
   private gridResizeCount = 0;
   private deferredGridResizeCount = 0;
   private atlasLease: GlyphAtlasLease | null = null;
@@ -297,6 +303,7 @@ export class WebGpuTerminalSurface implements TerminalSurface, WebGpuRuntimeSurf
     this.unsubscribeResizeInteraction = subscribeTerminalResizeInteraction((active) => {
       this.resizeInteractionActive = active;
       if (active) return;
+      this.liveResize.cancel();
       // The gesture is over: the grid follows the final size once (one reflow, one SIGWINCH)
       // and what the drag grew is compacted. The host is measured when the fit runs, in the
       // next frame, not now: the last pointer move may not have been laid out yet.
@@ -340,6 +347,7 @@ export class WebGpuTerminalSurface implements TerminalSurface, WebGpuRuntimeSurf
     window.removeEventListener?.('resize', this.handleWindowResize);
     this.fitQueue.clear();
     this.heldBounds = null;
+    this.liveResize.cancel();
     this.pixelRatioMonitor.stop();
     this.clearCursorTimer();
     this.clearTextBlinkTimer();
@@ -1015,8 +1023,9 @@ export class WebGpuTerminalSurface implements TerminalSurface, WebGpuRuntimeSurf
    * Fits the grid to the host. `observed` fits come from the host changing size (observer,
    * window resize): while a resize gesture is live they leave the grid and the PTY alone (the
    * pane's rectangle follows the pointer, the existing grid is drawn in it, see
-   * `gridShift`) and the final size is applied once when the gesture ends. Every other caller
-   * applies at once.
+   * `gridShift`) and the final size is applied once when the gesture ends. A full-screen
+   * program follows the gesture instead, paced by `liveResize`. Every other caller applies at
+   * once.
    */
   private resizeToHost(
     measuredBounds?: TerminalFitBounds,
@@ -1066,7 +1075,7 @@ export class WebGpuTerminalSurface implements TerminalSurface, WebGpuRuntimeSurf
       return;
     }
 
-    if (observed && this.resizeInteractionActive) {
+    if (observed && this.resizeInteractionActive && !this.followsGesture()) {
       this.heldBounds = bounds;
       this.deferredGridResizeCount += 1;
       return;
@@ -1087,6 +1096,7 @@ export class WebGpuTerminalSurface implements TerminalSurface, WebGpuRuntimeSurf
     this.heldBounds = null;
     const changed = outcome === 'applied';
     if (changed) {
+      this.liveResize.applied();
       this.gridResizeCount += 1;
       this.selection.reconcile();
     }
@@ -1096,6 +1106,14 @@ export class WebGpuTerminalSurface implements TerminalSurface, WebGpuRuntimeSurf
     }
     this.updateScrollbar();
     if (scheduleRender && changed) this.runtime.schedule(this);
+  }
+
+  /**
+   * Returns whether the grid may follow the resize gesture now: only on the alternate screen,
+   * where the program redraws everything and keeps no scrollback, and at the throttle's pace.
+   */
+  private followsGesture(): boolean {
+    return this.options.model.modes().alternateScreen && this.liveResize.admit();
   }
 
   private updateScrollbar(): void {

@@ -8,6 +8,7 @@ import { SCREEN_OFFSET, SCREEN_UNIFORM_BYTES } from '@/modules/terminal/ghostty/
 import { TERMINAL_RIGHT_GUTTER_CSS_PX } from '@/modules/terminal/ghostty/gpu/TerminalFit';
 import { deriveFontMetrics } from '@/modules/terminal/ghostty/gpu/terminalVisuals';
 import { WebGpuTerminalSurface } from '@/modules/terminal/ghostty/gpu/WebGpuTerminalSurface';
+import { LIVE_RESIZE_INTERVAL_MS } from '@/modules/terminal/lib/liveResizeThrottle';
 import { resetTerminalResizeGestureForTest } from '@/modules/terminal/lib/terminalResizeGesture';
 import {
   beginTerminalResizeInteraction,
@@ -479,6 +480,41 @@ describe('resizing the host', () => {
     expect(last.cols).toBe(Math.floor((960 - 62 * 8) / 8));
     expect(h.onResize).toHaveBeenCalledWith(last.cols, last.rows);
     expect(last.cols).toBeLessThan(first.cols);
+  });
+
+  it('lets a full-screen program follow the gesture, paced, and never leaves the last size behind', async () => {
+    vi.useFakeTimers();
+    const h = await harness();
+    h.model.modes = () => ({ alternateScreen: true, mouseTracking: false });
+    h.render();
+    vi.advanceTimersByTime(500);
+    h.onResize.mockClear();
+
+    const token = {};
+    beginTerminalResizeInteraction(token);
+    // The same drag: one column narrower every 16 ms for a second.
+    for (let step = 1; step <= 62; step++) {
+      h.observe(hostSize(960 - step * 8));
+      h.render();
+      vi.advanceTimersByTime(16);
+      h.render();
+    }
+    // The program heard the drag as it went, about once per interval, not once per frame.
+    const during = h.onResize.mock.calls.length;
+    expect(during).toBeGreaterThan(10);
+    expect(during).toBeLessThanOrEqual(Math.ceil((62 * 16) / LIVE_RESIZE_INTERVAL_MS) + 1);
+
+    // The pointer stops with the gesture still live: the size it stopped at still arrives.
+    vi.advanceTimersByTime(LIVE_RESIZE_INTERVAL_MS);
+    h.render();
+    const cols = Math.floor((960 - 62 * 8) / 8);
+    expect(h.surface.diagnostics().cols).toBe(cols);
+    expect(h.onResize).toHaveBeenLastCalledWith(cols, h.surface.diagnostics().rows);
+
+    endTerminalResizeInteraction(token);
+    vi.advanceTimersByTime(200);
+    h.render();
+    expect(h.onResize).toHaveBeenLastCalledWith(cols, h.surface.diagnostics().rows);
   });
 
   it('moves the grid up inside a shorter pane so the cursor row stays visible, only while the gesture lasts', async () => {

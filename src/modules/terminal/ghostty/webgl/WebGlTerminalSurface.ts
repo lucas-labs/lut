@@ -9,6 +9,7 @@ import {
   terminalWindowPresentation,
 } from '@/modules/terminal/ghostty/windowPresentation';
 import type { WindowPresentation } from '@/modules/terminal/ghostty/WindowPresentationPolicy';
+import { LiveResizeThrottle } from '@/modules/terminal/lib/liveResizeThrottle';
 import { noteTerminalHostResize } from '@/modules/terminal/lib/terminalResizeGesture';
 import {
   subscribeTerminalResizeInteraction,
@@ -88,6 +89,11 @@ export class WebGlTerminalSurface implements TerminalSurface, WebGlRuntimeSurfac
   private readonly runtime: WebGlTerminalRuntime;
   private readonly pixelRatioMonitor: DevicePixelRatioMonitor;
   private readonly fitQueue = new TerminalFitQueue();
+  /** Paces the grid while a full-screen program follows a resize gesture; a refused size is fitted again. */
+  private readonly liveResize = new LiveResizeThrottle(() => {
+    this.fitQueue.request();
+    this.runtime.schedule(this);
+  });
   private readonly resizeSync: TerminalResizeSync;
   private renderer: WebGlCellRenderer | null = null;
   private metrics: TerminalFontMetrics;
@@ -229,6 +235,7 @@ export class WebGlTerminalSurface implements TerminalSurface, WebGlRuntimeSurfac
         this.gestureStartInner = windowInnerSize();
         return;
       }
+      this.liveResize.cancel();
       // The gesture is over: the grid follows the final size once and the backing shrinks
       // to fit it.
       this.compactAfterResize = true;
@@ -268,6 +275,7 @@ export class WebGlTerminalSurface implements TerminalSurface, WebGlRuntimeSurfac
     if (!this.host) return;
     this.resizeObserver.disconnect();
     this.fitQueue.clear();
+    this.liveResize.cancel();
     this.pixelRatioMonitor.stop();
     this.clearCursorTimer();
     this.clearTextBlinkTimer();
@@ -658,7 +666,8 @@ export class WebGlTerminalSurface implements TerminalSurface, WebGlRuntimeSurfac
    * Fits the grid to the host. `observed` fits come from the host changing size: while a resize
    * gesture is live they keep the grid, the PTY and the renderer as they are (the host clips
    * or pads the canvas) and the final size is applied once when the gesture ends (see
-   * `TerminalResizeSync`). Every other caller applies at once.
+   * `TerminalResizeSync`). A full-screen program follows the gesture instead, paced by
+   * `liveResize`. Every other caller applies at once.
    */
   private resizeToHost(
     measuredBounds?: Pick<DOMRectReadOnly, 'width' | 'height'>,
@@ -701,12 +710,15 @@ export class WebGlTerminalSurface implements TerminalSurface, WebGlRuntimeSurfac
       return;
     }
 
-    if (observed && this.resizeInteractionActive) {
+    if (observed && this.resizeInteractionActive && !this.followsGesture()) {
       return;
     }
     const outcome = this.resizeSync.request(cols, rows);
     const changed = outcome === 'applied';
-    if (changed) this.selection.reconcile();
+    if (changed) {
+      this.liveResize.applied();
+      this.selection.reconcile();
+    }
     const rendererChanged = this.renderer.resize(
       cols,
       rows,
@@ -741,6 +753,14 @@ export class WebGlTerminalSurface implements TerminalSurface, WebGlRuntimeSurfac
   private syncScale(): void {
     this.scale = devicePixelScale();
     this.metrics = metricsForScale(this.metrics, this.scale);
+  }
+
+  /**
+   * Returns whether the grid may follow the resize gesture now: only on the alternate screen,
+   * where the program redraws everything and keeps no scrollback, and at the throttle's pace.
+   */
+  private followsGesture(): boolean {
+    return this.options.model.modes().alternateScreen && this.liveResize.admit();
   }
 
   private updateScrollbar(): void {

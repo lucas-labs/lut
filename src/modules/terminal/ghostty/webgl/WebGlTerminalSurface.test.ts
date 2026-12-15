@@ -4,6 +4,7 @@ import type { WebGlCellRenderer } from '@/modules/terminal/ghostty/webgl/WebGlCe
 import { WebGlPoolExhaustedError } from '@/modules/terminal/ghostty/webgl/WebGlPoolExhaustedError';
 import { WebGlTerminalSurface } from '@/modules/terminal/ghostty/webgl/WebGlTerminalSurface';
 import type { WindowPresentation } from '@/modules/terminal/ghostty/WindowPresentationPolicy';
+import { LIVE_RESIZE_INTERVAL_MS } from '@/modules/terminal/lib/liveResizeThrottle';
 import {
   beginTerminalResizeInteraction,
   endTerminalResizeInteraction,
@@ -134,6 +135,34 @@ describe('WebGL surface resizing', () => {
     expect(h.onResize).toHaveBeenCalledOnce();
     expect(h.onResize).toHaveBeenCalledWith(cols, expect.any(Number));
     expect(h.surface.diagnostics().cols).toBe(cols);
+  });
+
+  it('lets a full-screen program follow the gesture, paced, and never leaves the last size behind', () => {
+    const h = harness();
+    h.model.modes = () => ({ alternateScreen: true });
+    h.surface.renderFrame(h.renderer as unknown as WebGlCellRenderer);
+    vi.advanceTimersByTime(500);
+    h.onResize.mockClear();
+
+    const token = {};
+    beginTerminalResizeInteraction(token);
+    for (let step = 1; step <= 62; step++) {
+      h.setHost(960 - step * 8);
+      h.resize();
+      h.surface.renderFrame(h.renderer as unknown as WebGlCellRenderer);
+      vi.advanceTimersByTime(16);
+      h.surface.renderFrame(h.renderer as unknown as WebGlCellRenderer);
+    }
+    const during = h.onResize.mock.calls.length;
+    expect(during).toBeGreaterThan(10);
+    expect(during).toBeLessThanOrEqual(Math.ceil((62 * 16) / LIVE_RESIZE_INTERVAL_MS) + 1);
+
+    vi.advanceTimersByTime(LIVE_RESIZE_INTERVAL_MS);
+    h.surface.renderFrame(h.renderer as unknown as WebGlCellRenderer);
+    const cols = Math.floor((960 - 62 * 8) / 8);
+    expect(h.surface.diagnostics().cols).toBe(cols);
+    expect(h.onResize).toHaveBeenLastCalledWith(cols, expect.any(Number));
+    endTerminalResizeInteraction(token);
   });
 
   it('applies a change outside a gesture at once', () => {
@@ -292,6 +321,7 @@ function harness() {
   surface.attach(hostElement as unknown as HTMLElement);
   return {
     surface,
+    model,
     host: hostElement as unknown as HTMLElement,
     onResize,
     setHost(width: number, height = 640) {
