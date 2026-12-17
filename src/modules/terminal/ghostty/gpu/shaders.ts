@@ -194,10 +194,11 @@ fn decoration_color(
   if (strike && y >= strike_y && y < strike_y + thickness) { return foreground; }
   if (underline_style == 0u) { return background; }
 
-  // Single, dotted and dashed are one stroke where a single underline sits. Dots and dashes
-  // count strokes along the grid, not the cell, so the pattern runs on across cells.
+  // Single, dotted and dashed are one stroke where a single underline sits, kept inside short
+  // cells. Dots and dashes count strokes along the grid, not the cell, so the pattern runs on
+  // across cells. underlineSpan places the hover underline on the same row.
   if (underline_style == 1u || underline_style == 4u || underline_style == 5u) {
-    let line_top = baseline + 2u * thickness;
+    let line_top = min(baseline + 2u * thickness, screen.cell_size.y - thickness);
     if (y < line_top || y >= line_top + thickness) { return background; }
     let stroke = grid_x / thickness;
     if (underline_style == 4u && stroke % 2u == 1u) { return background; }

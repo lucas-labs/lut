@@ -157,6 +157,15 @@ describe('cursor and decoration geometry', () => {
     },
   );
 
+  it('keeps the single underline inside a short cell', () => {
+    // The fallback measure at 8 px: a 10 px cell whose baseline sits at 8.
+    const short = { ...metrics(1), deviceCellHeight: 10, deviceBaseline: 8, cellHeight: 10 };
+    expect(underlineSpan(short)).toEqual({ top: 9, height: 1 });
+    expect(BACKGROUND_SHADER).toMatch(
+      /min\(baseline \+ 2u \* thickness, screen\.cell_size\.y - thickness\)/,
+    );
+  });
+
   it('draws dotted and dashed underlines as one stroke, patterned along the grid', () => {
     expect(BACKGROUND_SHADER).toMatch(
       /underline_style == 1u \|\| underline_style == 4u \|\| underline_style == 5u/,
