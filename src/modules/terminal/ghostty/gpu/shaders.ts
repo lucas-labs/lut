@@ -177,6 +177,7 @@ fn decoration_color(
   background: vec3f,
   local: vec2u,
   span_width: u32,
+  grid_x: u32,
 ) -> vec3f {
   let attrs = attrs_of(record);
   let underline_style = attrs & 7u;
@@ -193,10 +194,16 @@ fn decoration_color(
   if (strike && y >= strike_y && y < strike_y + thickness) { return foreground; }
   if (underline_style == 0u) { return background; }
 
-  if (underline_style == 1u) {
-    let line_top = baseline + 2u * thickness;
-    if (y >= line_top && y < line_top + thickness) { return underline_color; }
-    return background;
+  // Single, dotted and dashed are one stroke where a single underline sits, kept inside short
+  // cells. Dots and dashes count strokes along the grid, not the cell, so the pattern runs on
+  // across cells. underlineSpan places the hover underline on the same row.
+  if (underline_style == 1u || underline_style == 4u || underline_style == 5u) {
+    let line_top = min(baseline + 2u * thickness, screen.cell_size.y - thickness);
+    if (y < line_top || y >= line_top + thickness) { return background; }
+    let stroke = grid_x / thickness;
+    if (underline_style == 4u && stroke % 2u == 1u) { return background; }
+    if (underline_style == 5u && stroke % 5u >= 3u) { return background; }
+    return underline_color;
   }
 
   let band_top = baseline;
@@ -209,8 +216,6 @@ fn decoration_color(
     let wave = 0.5 + sin(unit_x * 12.5663706) * 0.27;
     if (abs(unit_y - wave) > 0.18) { return background; }
   }
-  if (underline_style == 4u && fract(unit_x * 4.0) > 0.42) { return background; }
-  if (underline_style == 5u && fract(unit_x * 2.0) > 0.68) { return background; }
   return underline_color;
 }
 
@@ -253,7 +258,7 @@ fn fragment_main(@builtin(position) position: vec4f) -> @location(0) vec4f {
     local.x = local.x + screen.cell_size.x;
     span_width = 2u * screen.cell_size.x;
   }
-  return vec4f(decoration_color(record, background, local, span_width), 1.0);
+  return vec4f(decoration_color(record, background, local, span_width, pixel.x), 1.0);
 }
 `;
 

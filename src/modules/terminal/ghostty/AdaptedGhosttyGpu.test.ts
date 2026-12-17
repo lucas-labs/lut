@@ -506,6 +506,26 @@ describe.each([
       }
     });
 
+    it('dots the underline of OSC 8 link text the program left plain', () => {
+      const p = pair(20, 4);
+      try {
+        // Columns: 0 plain, 1-3 linked (a space included), 4 linked and underlined,
+        // 5 underlined after the link; then a linked wide character on the next row.
+        p.write('a\x1b]8;;https://example.com\x1b\\lk \x1b[4mu\x1b]8;;\x1b\\z\x1b[0m');
+        p.write('\r\n\x1b]8;;https://example.com\x1b\\界\x1b]8;;\x1b\\');
+        const snapshot = p.compare();
+        const styles = [0, 1, 2, 3, 4, 5].map(
+          (column) => p.harness.cell(snapshot, 0, column).underlineStyle,
+        );
+        expect(styles).toEqual([0, 4, 4, 4, 1, 1]);
+        expect(p.harness.cell(snapshot, 1, 0).underlineStyle).toBe(4);
+        expect(p.harness.cell(snapshot, 1, 1).underlineStyle).toBe(4);
+        expect(p.harness.cell(snapshot, 1, 2).underlineStyle).toBe(0);
+      } finally {
+        p.dispose();
+      }
+    });
+
     it('counts only visible blinking glyphs and keeps the count current across partial updates', () => {
       const harness = gpu(20, 6);
       try {

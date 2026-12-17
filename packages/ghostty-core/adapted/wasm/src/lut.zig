@@ -1201,6 +1201,13 @@ const GpuAttr = struct {
     const decoration_mask: u32 = underline_mask | strikethrough | overline;
 };
 
+/// Returns the underline a cell shows: OSC 8 link text the program left without one gets a
+/// dotted line, so it reads as a link and not as plain text.
+fn shownUnderline(underline: u32, hyperlink: bool) u32 {
+    if (!hyperlink or underline != 0) return underline;
+    return @intFromEnum(ghostty.sgr.Attribute.Underline.dotted);
+}
+
 const glyph_id_mask: u32 = 0x00FF_FFFF;
 const glyph_style_bold: u32 = 1 << 0;
 const glyph_style_italic: u32 = 1 << 1;
@@ -2530,7 +2537,10 @@ fn writeSoaRows(h: *Restty, full_damage: bool) error{OutOfMemory}!void {
             }
 
             h.buffers.style_flags[idx] = @as(u16, @bitCast(style.flags));
-            h.buffers.underline_styles[idx] = @intFromEnum(style.flags.underline);
+            h.buffers.underline_styles[idx] = @intCast(shownUnderline(
+                @intFromEnum(style.flags.underline),
+                raw.hyperlink,
+            ));
             h.buffers.link_ids[idx] = 0;
 
             const fg = style.fg(.{ .default = default_fg, .palette = palette, .bold = null });
@@ -2757,6 +2767,10 @@ fn writeGpuRows(
                 break :blk &cache;
             };
 
+            // The style cache is shared by every cell of the style, linked or not.
+            const cell_attrs = (resolved.attrs & ~GpuAttr.underline_mask) |
+                shownUnderline(resolved.attrs & GpuAttr.underline_mask, raw.hyperlink);
+
             var words: [4]u32 = undefined;
             switch (raw.wide) {
                 .spacer_head => {
@@ -2769,7 +2783,7 @@ fn writeGpuRows(
                         words = .{ decoration, l[1], l[2], l[3] };
                     } else {
                         words = .{
-                            (resolved.attrs & GpuAttr.decoration_mask) << GpuAttr.shift,
+                            (cell_attrs & GpuAttr.decoration_mask) << GpuAttr.shift,
                             resolved.fg,
                             resolved.bg,
                             resolved.ul,
@@ -2804,7 +2818,7 @@ fn writeGpuRows(
                         }
                     }
 
-                    var attrs = resolved.attrs;
+                    var attrs = cell_attrs;
                     if (raw.wide == .wide) attrs |= GpuAttr.wide_lead;
                     if (glyph != 0 and (attrs & GpuAttr.blink) != 0) blink_cells += 1;
                     words = .{

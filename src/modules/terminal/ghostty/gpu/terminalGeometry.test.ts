@@ -3,6 +3,7 @@ import {
   normalizeSelectionBounds,
   selectionBoundsContain,
 } from '../selection/TerminalSelectionController';
+import { BACKGROUND_SHADER } from './shaders';
 import {
   cursorRect,
   cursorThickness,
@@ -12,6 +13,7 @@ import {
   selectionUniform,
   selectionUniformContains,
   selectionUniformEqual,
+  underlineSpan,
 } from './terminalGeometry';
 import { deriveFontMetrics } from './terminalVisuals';
 
@@ -141,6 +143,35 @@ describe('cursor and decoration geometry', () => {
     const m = metrics(2);
     expect(decorationMetrics(m).baseline).toBe(m.deviceBaseline);
     expect(decorationMetrics(m).strikeY).toBe(Math.floor(m.deviceCellHeight * 0.52));
+  });
+
+  it.each([1, 1.5, 2])(
+    'places the single underline two strokes under the baseline, in CSS pixels, at %s',
+    (scale) => {
+      const m = metrics(scale);
+      const { baseline, thickness } = decorationMetrics(m);
+      expect(underlineSpan(m)).toEqual({
+        top: (baseline + 2 * thickness) / scale,
+        height: thickness / scale,
+      });
+    },
+  );
+
+  it('keeps the single underline inside a short cell', () => {
+    // The fallback measure at 8 px: a 10 px cell whose baseline sits at 8.
+    const short = { ...metrics(1), deviceCellHeight: 10, deviceBaseline: 8, cellHeight: 10 };
+    expect(underlineSpan(short)).toEqual({ top: 9, height: 1 });
+    expect(BACKGROUND_SHADER).toMatch(
+      /min\(baseline \+ 2u \* thickness, screen\.cell_size\.y - thickness\)/,
+    );
+  });
+
+  it('draws dotted and dashed underlines as one stroke, patterned along the grid', () => {
+    expect(BACKGROUND_SHADER).toMatch(
+      /underline_style == 1u \|\| underline_style == 4u \|\| underline_style == 5u/,
+    );
+    expect(BACKGROUND_SHADER).toMatch(/let stroke = grid_x \/ thickness;/);
+    expect(BACKGROUND_SHADER).not.toMatch(/fract\(unit_x \* 4\.0\)/);
   });
 
   it('scales the left overhang tolerance with letter spacing', () => {

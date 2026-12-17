@@ -39,6 +39,7 @@ import {
   leftOverhangPadding,
   NO_SELECTION,
   selectionUniform,
+  underlineSpan,
 } from './terminalGeometry';
 import {
   devicePixelScale,
@@ -263,19 +264,24 @@ export class WebGpuTerminalSurface implements TerminalSurface, WebGpuRuntimeSurf
         this.runtime.schedule(this);
       },
     });
-    this.root.style.cursor = 'text';
+    this.root.style.cursor = 'default';
     this.links = deferTerminalLinks({
       target: this.root,
       keyTarget: window,
       isModifier: isPrimaryModifierPressed,
       model: options.model,
       scrollbar: this.scrollbar,
-      geometry: () => ({
-        cellWidth: this.metrics.cellWidth,
-        cellHeight: this.metrics.cellHeight,
-        shiftY: this.gridShiftY(),
-        color: rgbToCss(this.theme.foreground),
-      }),
+      geometry: () => {
+        const underline = underlineSpan(this.metrics);
+        return {
+          cellWidth: this.metrics.cellWidth,
+          cellHeight: this.metrics.cellHeight,
+          shiftY: this.gridShiftY(),
+          underlineTop: underline.top,
+          underlineHeight: underline.height,
+          color: rgbToCss(this.theme.foreground),
+        };
+      },
       onActivate: (hit) => options.onOpenLink?.(hit),
     });
     this.search = new GhosttySearchController(options.model, () => {

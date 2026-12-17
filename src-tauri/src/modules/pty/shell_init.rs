@@ -672,9 +672,19 @@ fn profile_names(env: &ProfileEnv, name: &str) -> bool {
     })
 }
 
-/// The environment, in order: the inherited one, lut's defaults (`TERM`, `COLORTERM`, no
-/// `TERAX_*`, the AppImage fixes), the profile's `env`, then lut's own `LUT_*` variables, which a
-/// profile cannot override. The CLI folder goes in front of the profile's `PATH` when it has one.
+/// The variables that name lut to the programs it starts, the way other terminals do, and that
+/// turn OSC 8 links on in the tools that do not know lut by name. A profile's `env` sets or
+/// removes any of them.
+const LINK_ENV: [(&str, &str); 3] = [
+    ("TERM_PROGRAM", "lut"),
+    ("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION")),
+    ("FORCE_HYPERLINK", "1"),
+];
+
+/// The environment, in order: the inherited one, lut's defaults (`TERM`, `COLORTERM`,
+/// `LINK_ENV`, no `TERAX_*`, the AppImage fixes), the profile's `env`, then lut's own `LUT_*`
+/// variables, which a profile cannot override. The CLI folder goes in front of the profile's
+/// `PATH` when it has one.
 fn apply_common(
     cmd: &mut CommandBuilder,
     cwd: Option<String>,
@@ -683,6 +693,9 @@ fn apply_common(
 ) {
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
+    for (name, value) in LINK_ENV {
+        cmd.env(name, value);
+    }
     // A lut started from a Terax pane inherits Terax's control address, token and CLI: never pass
     // them on, so Terax tooling cannot attach to lut panes.
     for key in std::env::vars_os().map(|(key, _)| key) {
@@ -1271,9 +1284,36 @@ mod windows {
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("LUT_TERMINAL", "1");
+        // `WSLENV` brings them into the distro before the profile's `env` prefix runs, so the
+        // profile still sets or removes them there, and a launch without one needs no `env`.
+        for (name, value) in super::LINK_ENV {
+            cmd.env(name, value);
+        }
+        let inherited = std::env::var("WSLENV").ok();
+        cmd.env("WSLENV", wsl_env_list(inherited.as_deref()));
         super::ensure_utf8_locale(&mut cmd);
         log::info!("spawning WSL program: {distro} ({program_path})");
         Ok(cmd)
+    }
+
+    /// `inherited` with each `LINK_ENV` name appended as `NAME/u`: into Linux only, never back to
+    /// a Windows program started from the distro. Entries are `NAME[/flags]`, split by `:`. An
+    /// inherited entry for one of those names is dropped: its flags could keep the value from
+    /// reaching Linux (`/w` only goes the other way). Linux sees a name as it is written in the
+    /// list, so the match is exact and another spelling stays as it is.
+    fn wsl_env_list(inherited: Option<&str>) -> String {
+        let link_name = |entry: &str| {
+            let name = entry.split('/').next().unwrap_or(entry);
+            super::LINK_ENV.iter().any(|(link, _)| *link == name)
+        };
+        let mut entries: Vec<String> = inherited
+            .unwrap_or("")
+            .split(':')
+            .filter(|entry| !entry.is_empty() && !link_name(entry))
+            .map(String::from)
+            .collect();
+        entries.extend(super::LINK_ENV.iter().map(|(name, _)| format!("{name}/u")));
+        entries.join(":")
     }
 
     /// The program a WSL launch runs, already found inside the distro.
@@ -2098,6 +2138,28 @@ mod windows {
             assert_eq!(
                 wsl_args("/usr/bin/nu", ShellKind::Other, WslShellIntegration::None),
                 with(&["/usr/bin/nu"])
+            );
+        }
+
+        #[test]
+        fn wsl_env_lists_luts_link_variables_once_and_inbound_after_the_inherited_ones() {
+            let link = "TERM_PROGRAM/u:TERM_PROGRAM_VERSION/u:FORCE_HYPERLINK/u";
+            assert_eq!(wsl_env_list(None), link);
+            assert_eq!(wsl_env_list(Some("")), link);
+            assert_eq!(
+                wsl_env_list(Some("USERPROFILE/p:GOPATH/l")),
+                format!("USERPROFILE/p:GOPATH/l:{link}")
+            );
+            // An inherited entry for one of them is replaced: `/w` would keep it out of Linux, and
+            // none flows back to Windows.
+            assert_eq!(
+                wsl_env_list(Some("FORCE_HYPERLINK/w:FOO:TERM_PROGRAM")),
+                format!("FOO:{link}")
+            );
+            // Linux sees the name as written, so another spelling does not stand in for it.
+            assert_eq!(
+                wsl_env_list(Some("term_program/u")),
+                format!("term_program/u:{link}")
             );
         }
 
@@ -3146,6 +3208,27 @@ mod tests {
         assert_eq!(command.get_env("E14_09_REMOVED"), None);
         assert_eq!(command.get_env("EDITOR"), Some(OsStr::new("nvim")));
         assert_eq!(command.get_env("TERM"), Some(OsStr::new("xterm")));
+    }
+
+    #[test]
+    fn shells_learn_they_run_in_lut_and_a_profile_can_say_otherwise() {
+        let mut command = CommandBuilder::new("shell");
+        apply_common(&mut command, None, None, &ProfileEnv::new());
+        assert_eq!(command.get_env("TERM_PROGRAM"), Some(OsStr::new("lut")));
+        assert_eq!(
+            command.get_env("TERM_PROGRAM_VERSION"),
+            Some(OsStr::new(env!("CARGO_PKG_VERSION")))
+        );
+        assert_eq!(command.get_env("FORCE_HYPERLINK"), Some(OsStr::new("1")));
+
+        let mut command = CommandBuilder::new("shell");
+        let env = ProfileEnv::from([
+            ("TERM_PROGRAM".to_string(), None),
+            ("FORCE_HYPERLINK".to_string(), Some("0".to_string())),
+        ]);
+        apply_common(&mut command, None, None, &env);
+        assert_eq!(command.get_env("TERM_PROGRAM"), None);
+        assert_eq!(command.get_env("FORCE_HYPERLINK"), Some(OsStr::new("0")));
     }
 
     #[test]

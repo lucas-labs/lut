@@ -58,13 +58,21 @@ export class ViewportLinkResolver {
 
   at(row: number, column: number): TerminalLinkHit | null {
     const source = this.model.linkSource();
-    if (row < 0 || row >= source.rows || column < 0 || column >= source.cols) {
-      return null;
-    }
+    if (!inside(source, row, column)) return null;
     const index = row * source.cols + column;
     const explicit = source.hyperlinkAt(index);
     if (explicit) return explicitLinkHit(source, index, explicit);
     return this.detectedLinkHit(source, row, column);
+  }
+
+  /** Finds the OSC 8 link under a viewport cell, without scanning text. */
+  explicitAt(row: number, column: number): TerminalLinkHit | null {
+    const source = this.model.linkSource();
+    if (!inside(source, row, column)) return null;
+    const index = row * source.cols + column;
+    if (source.linkIds[index] === 0) return null;
+    const explicit = source.hyperlinkAt(index);
+    return explicit ? explicitLinkHit(source, index, explicit) : null;
   }
 
   private detectedLinkHit(
@@ -103,6 +111,10 @@ export class ViewportLinkResolver {
       column: link.column,
     };
   }
+}
+
+function inside(source: ViewportLinkSource, row: number, column: number): boolean {
+  return row >= 0 && row < source.rows && column >= 0 && column < source.cols;
 }
 
 /** The text of the wrapped rows around `row`, bounded, with its link matches. */

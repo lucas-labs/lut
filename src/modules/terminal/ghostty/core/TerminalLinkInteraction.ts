@@ -3,7 +3,8 @@ import type { TerminalLinkHit } from './terminalLinks';
 export type LinkCell = { readonly row: number; readonly column: number };
 
 export interface LinkOverlay {
-  show(hit: TerminalLinkHit): void;
+  /** `armed`: the modifier is held, so the link also names where a click leads. */
+  show(hit: TerminalLinkHit, armed: boolean): void;
   hide(): void;
 }
 
@@ -17,6 +18,8 @@ export type TerminalLinkInteractionOptions = {
   /** True when the pointer belongs to something else (scrollbar, mouse-tracking app). */
   readonly blocked: (shift: boolean, target: EventTarget | null) => boolean;
   readonly hitAt: (cell: LinkCell) => TerminalLinkHit | null;
+  /** The OSC 8 link under a cell, or null: the only kind hovering without the modifier shows. */
+  readonly explicitAt: (cell: LinkCell) => TerminalLinkHit | null;
   readonly overlay: LinkOverlay;
   readonly setPointerCursor: (pointer: boolean) => void;
   readonly onActivate: (hit: TerminalLinkHit) => void;
@@ -32,9 +35,12 @@ type Pointer = {
 };
 
 /**
- * Link hover and activation for one terminal surface. Links only react while
- * the platform modifier is held, so a plain click keeps selecting text, and a
- * pointer without the modifier costs nothing: no layout read, no model read.
+ * Link hover and activation for one terminal surface. Hovering an OSC 8 link
+ * underlines it, since its text may not look like an address. The modifier
+ * arms any link, OSC 8 or detected in text: it adds where it leads and the
+ * pointer cursor, and only then does a click open it, so a plain click keeps
+ * selecting text. Without the modifier a move reads one cell's link id, and
+ * only when it enters another cell.
  *
  * Activation uses pointer events. The selection controller cancels
  * `pointerdown`, and browsers then suppress the compatibility `mousedown` and
@@ -43,6 +49,7 @@ type Pointer = {
 export class TerminalLinkInteraction {
   private pointer: Pointer | null = null;
   private hit: TerminalLinkHit | null = null;
+  private armed = false;
   private cellKey = -1;
   private down: TerminalLinkHit | null = null;
   private keysBound = false;
@@ -60,7 +67,7 @@ export class TerminalLinkInteraction {
 
   /** True while a link is highlighted or could be: the surface skips work otherwise. */
   get active(): boolean {
-    return this.hit !== null || this.pointer?.modifier === true;
+    return this.hit !== null || this.pointer !== null;
   }
 
   /** Takes over an event that happened while this was still loading. */
@@ -188,7 +195,7 @@ export class TerminalLinkInteraction {
 
   private evaluate(force = false): void {
     const pointer = this.pointer;
-    if (!pointer || !pointer.modifier || this.options.blocked(pointer.shift, pointer.target)) {
+    if (!pointer || this.options.blocked(pointer.shift, pointer.target)) {
       this.cellKey = -1;
       this.setHit(null);
       return;
@@ -199,28 +206,27 @@ export class TerminalLinkInteraction {
       this.setHit(null);
       return;
     }
-    const key = cell.row * 0x10000 + cell.column;
+    const armed = pointer.modifier;
+    // The modifier is part of the key: it can change with no key event (pressed while
+    // another window had focus), and an armed look finds more than an unarmed one.
+    const key = (cell.row * 0x10000 + cell.column) * 2 + (armed ? 1 : 0);
     if (key === this.cellKey) return;
     this.cellKey = key;
-    if (!force && this.hit && hitContains(this.hit, cell)) return;
-    this.setHit(this.options.hitAt(cell));
+    if (!force && this.hit && armed === this.armed && hitContains(this.hit, cell)) return;
+    this.setHit(armed ? this.options.hitAt(cell) : this.options.explicitAt(cell), armed);
   }
 
-  private setHit(next: TerminalLinkHit | null): void {
+  private setHit(next: TerminalLinkHit | null, armed = false): void {
     const previous = this.hit;
-    if (previous === next) return;
-    if (previous && next && sameHit(previous, next)) {
-      this.hit = next;
-      return;
-    }
+    const wasArmed = this.armed;
+    const nowArmed = next !== null && armed;
     this.hit = next;
-    if (next) {
-      this.options.overlay.show(next);
-      if (!previous) this.options.setPointerCursor(true);
-    } else {
-      this.options.overlay.hide();
-      this.options.setPointerCursor(false);
-    }
+    this.armed = nowArmed;
+    if (previous === next && wasArmed === nowArmed) return;
+    if (previous && next && wasArmed === nowArmed && sameHit(previous, next)) return;
+    if (next) this.options.overlay.show(next, nowArmed);
+    else this.options.overlay.hide();
+    if (nowArmed !== wasArmed) this.options.setPointerCursor(nowArmed);
   }
 
   private bindKeys(): void {

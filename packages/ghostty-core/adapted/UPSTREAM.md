@@ -14,10 +14,10 @@ per-terminal frame loop, or per-pane GPU lifecycle.
 - Restty commit: `7700b14a7643ba9240818209ef1e0aa90d83ad77`
 - Zig: `0.16.0`
 - Optimization: `ReleaseFast`, WebAssembly SIMD and scalar variants
-- SIMD artifact size: `757469` bytes
-- Scalar artifact size: `755450` bytes
-- SIMD SHA-256: `b1c7b0df7278adcf791bf4694be50794f36e975c32e359fe896b11595a01a5eb`
-- Scalar SHA-256: `76221bc169e8492fca681487fa5eb6e89ef55b8172b582df520088bd1b841773`
+- SIMD artifact size: `757451` bytes
+- Scalar artifact size: `755424` bytes
+- SIMD SHA-256: `1b71b08bf0c3416f367a37299d414adafecf67b949da2e674780f6956e624f65`
+- Scalar SHA-256: `ae2595db156bbea6fe32decf57a1e0a58d8dc86ada93519fea8655de29bf5584`
 
 lut-specific changes include:
 
@@ -140,6 +140,18 @@ memory; instances past the eighth use explicit bounds checks and parse about
 1.8x slower in a pure-parse microbenchmark (14.7 ms to 27 ms per 200,000 lines).
 Calls from JavaScript into many different instances are polymorphic, which adds
 about 0.4 microseconds to a write plus render-state update.
+
+## December OSC 8 link underline
+
+The text of an OSC 8 link can be anything, so without a mark it reads as plain text. `lut.zig` now
+gives a cell that carries a hyperlink and no underline of its own a dotted underline, in the
+structure-of-arrays state and in the GPU records alike (`shownUnderline`); an underline the program
+set wins. The style cache is shared by linked and plain cells of a style, so the mark is applied per
+cell. `AdaptedGhosttyGpu.test.ts` covers both formats.
+
+Rebuilt on Windows 11 with the official Zig 0.16.0. The previous source rebuilt to the same SIMD
+artifact and a scalar one 4 bytes larger, so this change makes them 18 (SIMD) and 30 (scalar) bytes
+smaller.
 
 ## December in-band size report fix
 

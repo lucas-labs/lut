@@ -12,34 +12,39 @@ beforeAll(() => {
 
 const TEXT = 'see https://example.com/a here';
 
-function source(): ViewportLinkSource {
+/** `TEXT` on row 0, where columns 25-28 ("here") are an OSC 8 link when `osc8` is set. */
+function source(osc8 = false, readLines = vi.fn()): ViewportLinkSource {
   const cells = [...TEXT.padEnd(40, ' ')];
+  const linkIds = new Uint32Array(160);
+  if (osc8) linkIds.fill(1, 25, 29);
+  readLines.mockImplementation(() => new Map([[0, { cells }]]));
   return {
     cols: 40,
     rows: 4,
     revision: 1,
     origin: 0,
     cellCount: 160,
-    linkIds: new Uint32Array(160),
+    linkIds,
     rowWrapped: new Uint8Array(4),
-    hyperlinkAt: () => null,
-    readLines: () => new Map([[0, { cells }]]),
+    hyperlinkAt: (index) => (linkIds[index] ? 'https://docs.example' : null),
+    readLines,
   };
 }
 
-function setup(mouseTracking = false) {
+function setup(mouseTracking = false, osc8 = false) {
+  const readLines = vi.fn();
+  const createElement = vi.fn(() => ({
+    style: {},
+    setAttribute() {},
+    replaceChildren() {},
+    append() {},
+    remove() {},
+  }));
   const target = Object.assign(new EventTarget(), {
     style: { cursor: '' },
     getBoundingClientRect: () => ({ left: 100, top: 50 }),
-    ownerDocument: {
-      createElement: () => ({
-        style: {},
-        setAttribute() {},
-        replaceChildren() {},
-        append() {},
-        remove() {},
-      }),
-    },
+    clientHeight: 64,
+    ownerDocument: { createElement },
     append() {},
   }) as unknown as HTMLElement;
   const scrollbar = { contains: (node: unknown) => node === scrollbarNode } as unknown as Node;
@@ -49,7 +54,7 @@ function setup(mouseTracking = false) {
     keyTarget: new EventTarget() as unknown as Window,
     isModifier: (event) => event.metaKey || event.ctrlKey,
     model: {
-      linkSource: source,
+      linkSource: () => source(osc8, readLines),
       revision: () => 1,
       viewportOriginLine: () => 0,
       cols: 40,
@@ -57,7 +62,14 @@ function setup(mouseTracking = false) {
       modes: () => ({ mouseTracking }) as never,
     },
     scrollbar,
-    geometry: () => ({ cellWidth: 8, cellHeight: 16, shiftY: 0, color: 'red' }),
+    geometry: () => ({
+      cellWidth: 8,
+      cellHeight: 16,
+      shiftY: 0,
+      underlineTop: 14,
+      underlineHeight: 1,
+      color: 'red',
+    }),
     onActivate,
   };
   const links = createTerminalLinks(options);
@@ -77,7 +89,7 @@ function setup(mouseTracking = false) {
     target.dispatchEvent(event);
     return event;
   };
-  return { links, target, fire, onActivate };
+  return { links, target, fire, onActivate, createElement, readLines };
 }
 
 describe('createTerminalLinks', () => {
@@ -113,6 +125,31 @@ describe('createTerminalLinks', () => {
     tracked.fire('pointermove', 8 * 8 + 3, 5, { shiftKey: true });
     expect(tracked.target.style.cursor).toBe('pointer');
     tracked.links.dispose();
+  });
+
+  it('underlines an OSC 8 link on a plain hover, without its destination or the hand', () => {
+    const { fire, onActivate, links, target, createElement, readLines } = setup(false, true);
+    // The detected URL is not shown without the modifier, and no text is scanned for it.
+    fire('pointermove', 8 * 8 + 2, 5, { metaKey: false });
+    expect(createElement).not.toHaveBeenCalled();
+    expect(readLines).not.toHaveBeenCalled();
+    // Column 26 sits inside the OSC 8 link: the layer and one bar, no chip. The bar lies over
+    // the renderer's underline, so it covers the dotted one.
+    fire('pointermove', 26 * 8 + 2, 5, { metaKey: false });
+    expect(createElement).toHaveBeenCalledTimes(2);
+    const bar = createElement.mock.results[1].value as { style: { cssText: string } };
+    expect(bar.style.cssText).toContain('height:1px;');
+    expect(bar.style.cssText).toContain('top:14px;');
+    expect(bar.style.cssText).toContain('left:200px;');
+    expect(target.style.cursor).not.toBe('pointer');
+    fire('pointerdown', 26 * 8 + 2, 5, { metaKey: false });
+    fire('pointerup', 26 * 8 + 2, 5, { metaKey: false });
+    expect(onActivate).not.toHaveBeenCalled();
+    // The modifier arms it: the bar again, the chip, and the hand.
+    fire('pointermove', 27 * 8 + 2, 5);
+    expect(createElement).toHaveBeenCalledTimes(4);
+    expect(target.style.cursor).toBe('pointer');
+    links.dispose();
   });
 
   it('stands aside over the scrollbar', () => {

@@ -11,6 +11,7 @@ import {
   resetGlyphGrid,
   type WebGlRendererProfile,
 } from './WebGlCellRenderer';
+import { webGlUnderlineSpan } from './webGlUnderline';
 
 const theme: TerminalGpuTheme = {
   background: [0, 0, 0],
@@ -141,6 +142,22 @@ describe('gridToCanvasScale', () => {
 
 describe('WebGL shaders', () => {
   const fragments = [COLOR_FRAGMENT_SHADER, GLYPH_FRAGMENT_SHADER];
+
+  it('draws dotted and dashed underlines in strokes counted along the canvas', () => {
+    expect(COLOR_FRAGMENT_SHADER).toMatch(/float stroke = floor\(gl_FragCoord\.x \/ u_stroke\);/);
+    expect(COLOR_FRAGMENT_SHADER).toMatch(/style == 4 && mod\(stroke, 2\.0\) >= 1\.0/);
+    expect(COLOR_FRAGMENT_SHADER).toMatch(/style == 5 && mod\(stroke, 5\.0\) >= 3\.0/);
+    expect(COLOR_FRAGMENT_SHADER).not.toMatch(/v_unitquad\.x \* 4\.0/);
+  });
+
+  it('places the single underline where the hover underline must cover it', () => {
+    // 18 px cells at scale 2: 0.88 of the cell, and 0.05 of it since that beats one device pixel.
+    expect(webGlUnderlineSpan(profile(2).metrics)).toEqual({ top: 15.84, height: 0.9 });
+    // A 10 px device cell: one device pixel (0.1) is taller than 0.05 of the cell.
+    expect(webGlUnderlineSpan({ ...profile(1).metrics, deviceCellHeight: 10 }).height).toBeCloseTo(
+      1.8,
+    );
+  });
 
   it('scales grid positions to the canvas, and leaves pixel offsets and sizes alone', () => {
     expect(GLYPH_VERTEX_SHADER).toMatch(

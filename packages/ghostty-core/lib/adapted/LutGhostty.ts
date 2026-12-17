@@ -25,10 +25,10 @@ import type { GhosttyTerminalEvent } from '../types';
 export const ADAPTED_GHOSTTY_COMMIT = 'ad97d331459a0762f7aea5f56fe86748e03b860f';
 export const ADAPTED_RESTTY_COMMIT = '7700b14a7643ba9240818209ef1e0aa90d83ad77';
 export const ADAPTED_GHOSTTY_WASM_SHA256 =
-  'b1c7b0df7278adcf791bf4694be50794f36e975c32e359fe896b11595a01a5eb';
+  '1b71b08bf0c3416f367a37299d414adafecf67b949da2e674780f6956e624f65';
 
 export const ADAPTED_GHOSTTY_SCALAR_WASM_SHA256 =
-  '76221bc169e8492fca681487fa5eb6e89ef55b8172b582df520088bd1b841773';
+  'ae2595db156bbea6fe32decf57a1e0a58d8dc86ada93519fea8655de29bf5584';
 
 let wasmSimdAvailable: boolean | undefined;
 
