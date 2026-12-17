@@ -3,6 +3,7 @@ import {
   normalizeSelectionBounds,
   selectionBoundsContain,
 } from '../selection/TerminalSelectionController';
+import { BACKGROUND_SHADER } from './shaders';
 import {
   cursorRect,
   cursorThickness,
@@ -141,6 +142,14 @@ describe('cursor and decoration geometry', () => {
     const m = metrics(2);
     expect(decorationMetrics(m).baseline).toBe(m.deviceBaseline);
     expect(decorationMetrics(m).strikeY).toBe(Math.floor(m.deviceCellHeight * 0.52));
+  });
+
+  it('draws dotted and dashed underlines as one stroke, patterned along the grid', () => {
+    expect(BACKGROUND_SHADER).toMatch(
+      /underline_style == 1u \|\| underline_style == 4u \|\| underline_style == 5u/,
+    );
+    expect(BACKGROUND_SHADER).toMatch(/let stroke = grid_x \/ thickness;/);
+    expect(BACKGROUND_SHADER).not.toMatch(/fract\(unit_x \* 4\.0\)/);
   });
 
   it('scales the left overhang tolerance with letter spacing', () => {

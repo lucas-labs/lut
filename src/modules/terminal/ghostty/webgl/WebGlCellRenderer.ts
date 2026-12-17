@@ -10,6 +10,7 @@ import type { GhosttyTerminalModelApi } from '../GhosttyTerminalModel';
 import { CanvasBackingStore, type GestureGrowth } from '../gpu/CanvasBackingStore';
 import { blockCursorSpan } from '../gpu/cursorText';
 import { isNeighbourAware, isNonGraphicsSymbol, roomyAt } from '../gpu/GlyphPlacement';
+import { decorationMetrics } from '../gpu/terminalGeometry';
 import type { TerminalFontMetrics, TerminalGpuTheme } from '../gpu/terminalVisuals';
 import {
   selectionBoundsContain,
@@ -69,6 +70,11 @@ type Program = {
   readonly gridScale: WebGLUniformLocation;
 };
 
+type ColorProgram = Program & {
+  /** One decoration stroke in device pixels: the unit of dotted and dashed underlines. */
+  readonly stroke: WebGLUniformLocation;
+};
+
 type GlyphProgram = Program & {
   readonly resolution: WebGLUniformLocation;
   readonly atlas: WebGLUniformLocation;
@@ -86,7 +92,7 @@ type RectangleVertices = {
 };
 
 type RendererResources = {
-  readonly colorProgram: Program;
+  readonly colorProgram: ColorProgram;
   readonly glyphProgram: GlyphProgram;
   readonly backgroundVao: WebGLVertexArrayObject;
   readonly cursorVao: WebGLVertexArrayObject;
@@ -655,7 +661,8 @@ export class WebGlCellRenderer {
       const underlineStyle = decoration & 7;
       if (underlineStyle !== 0) {
         const pixelLine = 1 / this.profile.metrics.deviceCellHeight;
-        const patterned = underlineStyle >= 2;
+        // Double and curly fill a band; dotted and dashed are one line like a single one.
+        const patterned = underlineStyle === 2 || underlineStyle === 3;
         this.writeRectangle(
           vertices,
           count++,
@@ -806,6 +813,7 @@ export class WebGlCellRenderer {
       this.canvas.height,
     );
 
+    const stroke = decorationMetrics(profile.metrics).thickness;
     gl.disable(gl.BLEND);
     this.drawRectangles(
       resources.colorProgram,
@@ -813,6 +821,7 @@ export class WebGlCellRenderer {
       this.backgroundVertices.count,
       scaleX,
       scaleY,
+      stroke,
     );
     this.drawRectangles(
       resources.colorProgram,
@@ -820,6 +829,7 @@ export class WebGlCellRenderer {
       this.cursorVertices.count,
       scaleX,
       scaleY,
+      stroke,
     );
 
     gl.enable(gl.BLEND);
@@ -855,11 +865,12 @@ export class WebGlCellRenderer {
   }
 
   private drawRectangles(
-    program: Program,
+    program: ColorProgram,
     vao: WebGLVertexArrayObject,
     count: number,
     scaleX: number,
     scaleY: number,
+    stroke: number,
   ): void {
     if (count === 0) return;
     const gl = this.gl;
@@ -868,6 +879,7 @@ export class WebGlCellRenderer {
     gl.bindVertexArray(vao);
     gl.uniformMatrix4fv(program.projection, false, PROJECTION_MATRIX);
     gl.uniform2f(program.gridScale, scaleX, scaleY);
+    gl.uniform1f(program.stroke, stroke);
     gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, count);
   }
 
@@ -969,6 +981,7 @@ export class WebGlCellRenderer {
     const glyphProgramValue = createProgram(gl, GLYPH_VERTEX_SHADER, GLYPH_FRAGMENT_SHADER);
     const colorProjection = requiredUniform(gl, colorProgramValue, 'u_projection');
     const colorGridScale = requiredUniform(gl, colorProgramValue, 'u_grid_scale');
+    const colorStroke = requiredUniform(gl, colorProgramValue, 'u_stroke');
     const glyphProjection = requiredUniform(gl, glyphProgramValue, 'u_projection');
     const glyphGridScale = requiredUniform(gl, glyphProgramValue, 'u_grid_scale');
     const glyphResolution = requiredUniform(gl, glyphProgramValue, 'u_resolution');
@@ -998,6 +1011,7 @@ export class WebGlCellRenderer {
         value: colorProgramValue,
         projection: colorProjection,
         gridScale: colorGridScale,
+        stroke: colorStroke,
       },
       glyphProgram: {
         value: glyphProgramValue,
@@ -1313,6 +1327,7 @@ precision highp float;
 in vec4 v_color;
 in vec2 v_unitquad;
 flat in float v_decoration;
+uniform float u_stroke;
 out vec4 outColor;
 void main() {
   int style = int(v_decoration + 0.5);
@@ -1321,8 +1336,10 @@ void main() {
     float wave = 0.5 + sin(v_unitquad.x * 12.5663706) * 0.27;
     if (abs(v_unitquad.y - wave) > 0.18) discard;
   }
-  if (style == 4 && fract(v_unitquad.x * 4.0) > 0.42) discard;
-  if (style == 5 && fract(v_unitquad.x * 2.0) > 0.68) discard;
+  // Dots and dashes count strokes along the canvas, so the pattern runs on across cells.
+  float stroke = floor(gl_FragCoord.x / u_stroke);
+  if (style == 4 && mod(stroke, 2.0) >= 1.0) discard;
+  if (style == 5 && mod(stroke, 5.0) >= 3.0) discard;
   outColor = v_color;
 }`;
 

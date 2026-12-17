@@ -142,6 +142,13 @@ describe('gridToCanvasScale', () => {
 describe('WebGL shaders', () => {
   const fragments = [COLOR_FRAGMENT_SHADER, GLYPH_FRAGMENT_SHADER];
 
+  it('draws dotted and dashed underlines in strokes counted along the canvas', () => {
+    expect(COLOR_FRAGMENT_SHADER).toMatch(/float stroke = floor\(gl_FragCoord\.x \/ u_stroke\);/);
+    expect(COLOR_FRAGMENT_SHADER).toMatch(/style == 4 && mod\(stroke, 2\.0\) >= 1\.0/);
+    expect(COLOR_FRAGMENT_SHADER).toMatch(/style == 5 && mod\(stroke, 5\.0\) >= 3\.0/);
+    expect(COLOR_FRAGMENT_SHADER).not.toMatch(/v_unitquad\.x \* 4\.0/);
+  });
+
   it('scales grid positions to the canvas, and leaves pixel offsets and sizes alone', () => {
     expect(GLYPH_VERTEX_SHADER).toMatch(
       /\(a_offset \/ u_resolution\) \+ a_cellpos \* u_grid_scale \+ a_unitquad \* a_size/,
