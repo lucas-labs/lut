@@ -499,7 +499,7 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
 
   /**
    * The cell data link lookups read. Scanning for links lives in the chunk that
-   * loads on the first hover with the modifier held, not in this model.
+   * loads when the pointer first moves over the terminal, not in this model.
    */
   linkSource(): ViewportLinkSource {
     this.assertLive();

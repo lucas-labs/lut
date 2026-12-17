@@ -28,6 +28,7 @@ export function createTerminalLinks(options: LazyTerminalLinksOptions): ActiveTe
       (target instanceof Node && options.scrollbar.contains(target)) ||
       (options.model.modes().mouseTracking && !shift),
     hitAt: (cell) => resolver.at(cell.row, cell.column),
+    explicitAt: (cell) => resolver.explicitAt(cell.row, cell.column),
     overlay,
     setPointerCursor: (pointer) => {
       options.target.style.cursor = pointer ? 'pointer' : 'text';

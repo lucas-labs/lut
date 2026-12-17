@@ -29,11 +29,11 @@ export interface ActiveTerminalLinks {
 const MAX_QUEUED_EVENTS = 64;
 
 /**
- * Link hover and activation, loaded on demand. A terminal that never sees the
- * link modifier pays for a few listeners; the detection, hit-testing,
- * underline and activation code arrives with the first modified pointer
- * movement, press or key press, and takes over the events that happened while
- * it loaded, so the first Cmd/Ctrl-click does not need a second one.
+ * Link hover and activation, loaded on demand. A terminal the pointer never
+ * crosses pays for a few listeners; the detection, hit-testing, underline and
+ * activation code arrives with the first pointer movement or press over it, and
+ * takes over the events that happened while it loaded, so the first
+ * Cmd/Ctrl-click does not need a second one.
  *
  * Everything lives in the constructor's closure: this class is part of the
  * first terminal's chunk, and closure variables minify where members do not.
@@ -45,13 +45,12 @@ export class LazyTerminalLinks {
   readonly dispose: () => void;
 
   constructor(options: LazyTerminalLinksOptions) {
-    const { target, keyTarget, isModifier } = options;
+    const { target, keyTarget } = options;
     let active: ActiveTerminalLinks | null = null;
     // Non-null exactly while the code loads: what happened meanwhile.
     let queue: Event[] | null = null;
     // The latest pointer event over the pane; null once the pointer left.
     let last: PointerEvent | null = null;
-    let keysBound = false;
     let hearing = false;
     let disposed = false;
     let clickStamp: string | null = null;
@@ -63,23 +62,18 @@ export class LazyTerminalLinks {
       if (queue && queue.length > MAX_QUEUED_EVENTS) queue.shift();
     };
 
-    const bindKeys = (on: boolean): void => {
-      if (on === keysBound) return;
-      keysBound = on;
-      if (on) keyTarget.addEventListener('keydown', onKey);
-      else keyTarget.removeEventListener('keydown', onKey);
-    };
-
-    // Releases are only worth hearing while a press may wait for the code.
+    // Releases and keys are only worth hearing while the code loads.
     const hear = (on: boolean): void => {
       if (on === hearing) return;
       hearing = on;
       if (on) {
         target.addEventListener('pointerup', onRelease);
+        keyTarget.addEventListener('keydown', onKey);
         keyTarget.addEventListener('keyup', onKey);
         keyTarget.addEventListener('blur', onLeave);
       } else {
         target.removeEventListener('pointerup', onRelease);
+        keyTarget.removeEventListener('keydown', onKey);
         keyTarget.removeEventListener('keyup', onKey);
         keyTarget.removeEventListener('blur', onLeave);
       }
@@ -89,12 +83,8 @@ export class LazyTerminalLinks {
       if (event.pointerType === 'touch') return;
       if (event.type === 'pointerdown' && event.button) return;
       last = event;
-      if (queue) {
-        push(event);
-        return;
-      }
-      bindKeys(true);
-      if (isModifier(event)) void load([event]);
+      if (queue) push(event);
+      else void load([event]);
     };
 
     const onRelease = (event: PointerEvent): void => {
@@ -102,18 +92,14 @@ export class LazyTerminalLinks {
     };
 
     const onKey = (event: KeyboardEvent): void => {
-      if (!last) return;
-      if (queue) push(event);
-      else if (isModifier(event)) void load([last, event]);
+      if (last && queue) push(event);
     };
 
-    // Nothing that happened before the pointer left is worth replaying, and a
-    // key press elsewhere must not load links for a pane it is not over.
+    // Nothing that happened before the pointer left is worth replaying.
     const onLeave = (): void => {
       last = null;
       if (queue) queue.length = 0;
       clickStamp = null;
-      bindKeys(false);
     };
 
     const detach = (): void => {
@@ -121,7 +107,6 @@ export class LazyTerminalLinks {
       target.removeEventListener('pointerdown', onPointer);
       target.removeEventListener('pointerleave', onLeave);
       target.removeEventListener('pointercancel', onLeave);
-      bindKeys(false);
       hear(false);
     };
 

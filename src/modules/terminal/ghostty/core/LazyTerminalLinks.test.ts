@@ -131,14 +131,11 @@ describe('LazyTerminalLinks', () => {
     await tick();
     expect(ingested().map((event) => event.type)).toEqual(['pointerdown', 'pointerup']);
   });
-  it('loads nothing while the modifier is never held', async () => {
-    const { target, keys, tick } = setup();
+  it('loads on the first plain move, since hovering shows OSC 8 links', async () => {
+    const { target, tick } = setup();
     for (let i = 0; i < 5; i += 1) target.dispatchEvent(pointer('pointermove'));
-    target.dispatchEvent(pointer('pointerdown'));
-    target.dispatchEvent(pointer('pointerup'));
-    keys.dispatchEvent(key('keydown', false));
     await tick();
-    expect(createTerminalLinks).not.toHaveBeenCalled();
+    expect(createTerminalLinks).toHaveBeenCalledOnce();
   });
 
   it('loads on the first move with the modifier and hands the pointer over', async () => {
@@ -173,27 +170,12 @@ describe('LazyTerminalLinks', () => {
     expect(ingested().map((event) => event.type)).toEqual(['pointerdown', 'pointerup']);
   });
 
-  it('ignores presses that are not a plain primary-button click with the modifier', async () => {
+  it('ignores presses with another button, and touch', async () => {
     const { target, tick } = setup();
-    target.dispatchEvent(pointer('pointerdown'));
     target.dispatchEvent(pointer('pointerdown', { metaKey: true, button: 2 }));
     target.dispatchEvent(pointer('pointerdown', { metaKey: true, touch: true }));
     await tick();
     expect(createTerminalLinks).not.toHaveBeenCalled();
-  });
-
-  it('loads when the modifier is pressed over a resting pointer and replays that key', async () => {
-    const { target, keys, tick, ingested } = setup();
-    target.dispatchEvent(pointer('pointermove'));
-    keys.dispatchEvent(key('keydown', true));
-    await tick();
-    expect(createTerminalLinks).toHaveBeenCalledOnce();
-    const [move, press] = ingested();
-    expect(move.type).toBe('pointermove');
-    expect(move.metaKey).toBe(false);
-    // The interaction must learn about the key that woke it up.
-    expect(press.type).toBe('keydown');
-    expect(press.metaKey).toBe(true);
   });
 
   it('keeps the modifier changes that happen while the code loads, in order', async () => {
@@ -228,23 +210,6 @@ describe('LazyTerminalLinks', () => {
     target.dispatchEvent(pointer('pointermove', { metaKey: true, touch: true }));
     await tick();
     expect(createTerminalLinks).not.toHaveBeenCalled();
-  });
-
-  it('stops listening for keys when the pointer leaves, so a key press elsewhere loads nothing', async () => {
-    const { target, keys, tick } = setup();
-    target.dispatchEvent(pointer('pointermove'));
-    expect(keys.count('keydown')).toBe(1);
-    target.dispatchEvent(new Event('pointerleave'));
-    expect(keys.count('keydown')).toBe(0);
-    keys.dispatchEvent(key('keydown', true));
-    await tick();
-    expect(createTerminalLinks).not.toHaveBeenCalled();
-    // Coming back binds them again.
-    target.dispatchEvent(pointer('pointermove'));
-    expect(keys.count('keydown')).toBe(1);
-    keys.dispatchEvent(key('keydown', true));
-    await tick();
-    expect(createTerminalLinks).toHaveBeenCalledOnce();
   });
 
   it('does not hand over what happened before the pointer left while the code loaded', async () => {

@@ -29,12 +29,19 @@ const LINK: TerminalLinkHit = {
   segments: [{ row: 1, start: 2, end: 21 }],
 };
 
-function setup(options: { blocked?: boolean } = {}) {
+const OSC8_LINK: TerminalLinkHit = { ...LINK, kind: 'osc8', text: 'docs' };
+
+/** `explicit`: the link under row 1 is an OSC 8 one, so hovering shows it without the modifier. */
+function setup(options: { blocked?: boolean; explicit?: boolean } = {}) {
   const target = new EventTarget() as unknown as HTMLElement;
   const keys = new EventTarget();
   const overlay: LinkOverlay = { show: vi.fn(), hide: vi.fn() };
+  const onLink = (cell: LinkCell) => cell.row === 1 && cell.column >= 2 && cell.column < 21;
   const hitAt = vi.fn((cell: LinkCell) =>
-    cell.row === 1 && cell.column >= 2 && cell.column < 21 ? LINK : null,
+    onLink(cell) ? (options.explicit ? OSC8_LINK : LINK) : null,
+  );
+  const explicitAt = vi.fn((cell: LinkCell) =>
+    options.explicit && onLink(cell) ? OSC8_LINK : null,
   );
   const onActivate = vi.fn();
   const setPointerCursor = vi.fn();
@@ -46,6 +53,7 @@ function setup(options: { blocked?: boolean } = {}) {
     cellAt: (x, y) => ({ row: Math.floor(y / 10), column: Math.floor(x / 10) }),
     blocked: () => options.blocked ?? false,
     hitAt,
+    explicitAt,
     overlay,
     setPointerCursor,
     onActivate,
@@ -63,6 +71,7 @@ function setup(options: { blocked?: boolean } = {}) {
     keys,
     overlay,
     hitAt,
+    explicitAt,
     onActivate,
     setPointerCursor,
     fire,
@@ -71,7 +80,7 @@ function setup(options: { blocked?: boolean } = {}) {
 }
 
 describe('TerminalLinkInteraction', () => {
-  it('does no work and shows nothing without the modifier', () => {
+  it('scans no text and shows nothing without the modifier off an OSC 8 link', () => {
     const t = setup();
     t.fire('pointermove', 50, 15);
     t.fire('pointerdown', 50, 15);
@@ -79,13 +88,37 @@ describe('TerminalLinkInteraction', () => {
     expect(t.hitAt).not.toHaveBeenCalled();
     expect(t.overlay.show).not.toHaveBeenCalled();
     expect(t.onActivate).not.toHaveBeenCalled();
+    t.fire('pointerleave', 50, 15);
     expect(t.interaction.active).toBe(false);
+  });
+
+  it('underlines an OSC 8 link on hover, and only the modifier arms it', () => {
+    const t = setup({ explicit: true });
+    t.fire('pointermove', 50, 15);
+    expect(t.overlay.show).toHaveBeenLastCalledWith(OSC8_LINK, false);
+    expect(t.setPointerCursor).not.toHaveBeenCalled();
+    t.fire('pointermove', 55, 15);
+    expect(t.overlay.show).toHaveBeenCalledTimes(1);
+    t.fire('pointerdown', 50, 15);
+    t.fire('pointerup', 50, 15);
+    expect(t.onActivate).not.toHaveBeenCalled();
+
+    t.keys.dispatchEvent(Object.assign(new Event('keydown'), { ctrlKey: true }));
+    expect(t.overlay.show).toHaveBeenLastCalledWith(OSC8_LINK, true);
+    expect(t.setPointerCursor).toHaveBeenLastCalledWith(true);
+    t.keys.dispatchEvent(Object.assign(new Event('keyup'), { ctrlKey: false }));
+    expect(t.overlay.show).toHaveBeenLastCalledWith(OSC8_LINK, false);
+    expect(t.setPointerCursor).toHaveBeenLastCalledWith(false);
+    expect(t.overlay.hide).not.toHaveBeenCalled();
+
+    t.fire('pointermove', 500, 15);
+    expect(t.overlay.hide).toHaveBeenCalled();
   });
 
   it('underlines a link under the modifier and clears it off the link', () => {
     const t = setup();
     t.fire('pointermove', 50, 15, { metaKey: true });
-    expect(t.overlay.show).toHaveBeenCalledWith(LINK);
+    expect(t.overlay.show).toHaveBeenCalledWith(LINK, true);
     expect(t.setPointerCursor).toHaveBeenLastCalledWith(true);
     t.fire('pointermove', 55, 15, { metaKey: true });
     expect(t.overlay.show).toHaveBeenCalledTimes(1);
@@ -99,7 +132,7 @@ describe('TerminalLinkInteraction', () => {
     t.fire('pointermove', 50, 15);
     expect(t.overlay.show).not.toHaveBeenCalled();
     t.keys.dispatchEvent(Object.assign(new Event('keydown'), { metaKey: true }));
-    expect(t.overlay.show).toHaveBeenCalledWith(LINK);
+    expect(t.overlay.show).toHaveBeenCalledWith(LINK, true);
     t.keys.dispatchEvent(Object.assign(new Event('keyup'), { metaKey: false }));
     expect(t.overlay.hide).toHaveBeenCalled();
   });
@@ -208,7 +241,7 @@ describe('TerminalLinkInteraction', () => {
     const late = setup();
     late.interaction.ingest(pointerEvent('pointermove', 50, 15));
     late.interaction.ingest(key('keydown', true));
-    expect(late.overlay.show).toHaveBeenCalledWith(LINK);
+    expect(late.overlay.show).toHaveBeenCalledWith(LINK, true);
     late.interaction.ingest(key('keyup', false));
     expect(late.overlay.hide).toHaveBeenCalled();
   });

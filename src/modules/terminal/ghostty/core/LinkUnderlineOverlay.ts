@@ -11,10 +11,10 @@ export type LinkUnderlineGeometry = {
 };
 
 /**
- * Underline for the highlighted link plus a status chip naming where it leads,
- * so an OSC 8 link cannot hide its destination behind friendly text. Plain
- * absolutely positioned elements, created only while a link is hovered with the
- * modifier held: no frame cost and no compositing layer of their own.
+ * Underline for the highlighted link plus, while it is armed, a status chip
+ * naming where it leads, so an OSC 8 link cannot hide its destination behind
+ * friendly text. Plain absolutely positioned elements, created only while a
+ * link is hovered: no frame cost and no compositing layer of their own.
  */
 export class LinkUnderlineOverlay implements LinkOverlay {
   private layer: HTMLElement | null = null;
@@ -24,7 +24,7 @@ export class LinkUnderlineOverlay implements LinkOverlay {
     private readonly geometry: () => LinkUnderlineGeometry,
   ) {}
 
-  show(hit: TerminalLinkHit): void {
+  show(hit: TerminalLinkHit, armed: boolean): void {
     const layer = this.layer ?? this.createLayer();
     const { cellWidth, cellHeight, shiftY, color } = this.geometry();
     const bars = hit.segments.map((segment) => {
@@ -37,7 +37,7 @@ export class LinkUnderlineOverlay implements LinkOverlay {
       return bar;
     });
     layer.replaceChildren(...bars);
-    this.showDestination(layer, linkDestinationLabel(hit));
+    if (armed) this.showDestination(layer, linkDestinationLabel(hit));
   }
 
   hide(): void {
