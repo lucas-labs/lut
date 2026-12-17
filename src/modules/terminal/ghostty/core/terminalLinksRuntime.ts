@@ -31,7 +31,7 @@ export function createTerminalLinks(options: LazyTerminalLinksOptions): ActiveTe
     explicitAt: (cell) => resolver.explicitAt(cell.row, cell.column),
     overlay,
     setPointerCursor: (pointer) => {
-      options.target.style.cursor = pointer ? 'pointer' : 'text';
+      options.target.style.cursor = pointer ? 'pointer' : 'default';
     },
     onActivate: options.onActivate,
   });

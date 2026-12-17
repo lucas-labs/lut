@@ -263,7 +263,7 @@ export class WebGpuTerminalSurface implements TerminalSurface, WebGpuRuntimeSurf
         this.runtime.schedule(this);
       },
     });
-    this.root.style.cursor = 'text';
+    this.root.style.cursor = 'default';
     this.links = deferTerminalLinks({
       target: this.root,
       keyTarget: window,
