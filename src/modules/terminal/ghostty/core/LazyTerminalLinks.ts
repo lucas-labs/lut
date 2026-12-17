@@ -55,9 +55,14 @@ export class LazyTerminalLinks {
     let disposed = false;
     let clickStamp: string | null = null;
 
+    // A new press replaces the queued click, so only the latest one replays, judged by the
+    // content and geometry it was made on.
     const push = (event: Event): void => {
-      if (event.type === 'pointerdown' && clickStamp === null)
+      if (event.type === 'pointerdown') {
         clickStamp = terminalLinkReplayStamp(options);
+        if (queue)
+          queue = queue.filter(({ type }) => type !== 'pointerdown' && type !== 'pointerup');
+      }
       queue?.push(event);
       if (queue && queue.length > MAX_QUEUED_EVENTS) queue.shift();
     };

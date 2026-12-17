@@ -130,6 +130,23 @@ describe('LazyTerminalLinks', () => {
     },
   );
 
+  it('replays only the latest click, judged by the output it was made on', async () => {
+    const { target, model, tick, ingested } = setup();
+    target.dispatchEvent(pointer('pointermove'));
+    target.dispatchEvent(pointer('pointerdown'));
+    target.dispatchEvent(pointer('pointerup'));
+    // Output arrives, then a Cmd-click on the new content, all before the code loaded.
+    model.revision.mockReturnValue(2);
+    target.dispatchEvent(pointer('pointerdown', { metaKey: true }));
+    target.dispatchEvent(pointer('pointerup', { metaKey: true }));
+    await tick();
+    expect(ingested().map((event) => [event.type, event.metaKey])).toEqual([
+      ['pointermove', false],
+      ['pointerdown', true],
+      ['pointerup', true],
+    ]);
+  });
+
   it('keeps queued clicks across selection-only damage', async () => {
     const { target, links, tick, ingested } = setup();
     target.dispatchEvent(pointer('pointerdown', { metaKey: true }));
