@@ -1296,21 +1296,23 @@ mod windows {
         Ok(cmd)
     }
 
-    /// `inherited` with each `LINK_ENV` name appended without flags. Entries are `NAME[/flags]`,
-    /// split by `:`. An inherited entry for one of those names is dropped: its flags could keep
-    /// the value from reaching Linux (`/w` only goes the other way). Linux sees a name as it is
-    /// written in the list, so the match is exact and another spelling stays as it is.
+    /// `inherited` with each `LINK_ENV` name appended as `NAME/u`: into Linux only, never back to
+    /// a Windows program started from the distro. Entries are `NAME[/flags]`, split by `:`. An
+    /// inherited entry for one of those names is dropped: its flags could keep the value from
+    /// reaching Linux (`/w` only goes the other way). Linux sees a name as it is written in the
+    /// list, so the match is exact and another spelling stays as it is.
     fn wsl_env_list(inherited: Option<&str>) -> String {
         let link_name = |entry: &str| {
             let name = entry.split('/').next().unwrap_or(entry);
             super::LINK_ENV.iter().any(|(link, _)| *link == name)
         };
-        let mut entries: Vec<&str> = inherited
+        let mut entries: Vec<String> = inherited
             .unwrap_or("")
             .split(':')
             .filter(|entry| !entry.is_empty() && !link_name(entry))
+            .map(String::from)
             .collect();
-        entries.extend(super::LINK_ENV.iter().map(|(name, _)| *name));
+        entries.extend(super::LINK_ENV.iter().map(|(name, _)| format!("{name}/u")));
         entries.join(":")
     }
 
@@ -2140,15 +2142,16 @@ mod windows {
         }
 
         #[test]
-        fn wsl_env_lists_luts_link_variables_once_and_unflagged_after_the_inherited_ones() {
-            let link = "TERM_PROGRAM:TERM_PROGRAM_VERSION:FORCE_HYPERLINK";
+        fn wsl_env_lists_luts_link_variables_once_and_inbound_after_the_inherited_ones() {
+            let link = "TERM_PROGRAM/u:TERM_PROGRAM_VERSION/u:FORCE_HYPERLINK/u";
             assert_eq!(wsl_env_list(None), link);
             assert_eq!(wsl_env_list(Some("")), link);
             assert_eq!(
                 wsl_env_list(Some("USERPROFILE/p:GOPATH/l")),
                 format!("USERPROFILE/p:GOPATH/l:{link}")
             );
-            // An inherited entry for one of them is replaced: `/w` would keep it out of Linux.
+            // An inherited entry for one of them is replaced: `/w` would keep it out of Linux, and
+            // none flows back to Windows.
             assert_eq!(
                 wsl_env_list(Some("FORCE_HYPERLINK/w:FOO:TERM_PROGRAM")),
                 format!("FOO:{link}")
