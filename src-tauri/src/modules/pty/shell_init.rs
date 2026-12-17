@@ -1284,9 +1284,37 @@ mod windows {
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("LUT_TERMINAL", "1");
+        // `WSLENV` brings them into the distro before the profile's `env` prefix runs, so the
+        // profile still sets or removes them there, and a launch without one needs no `env`.
+        for (name, value) in super::LINK_ENV {
+            cmd.env(name, value);
+        }
+        let inherited = std::env::var("WSLENV").ok();
+        cmd.env("WSLENV", wsl_env_list(inherited.as_deref()));
         super::ensure_utf8_locale(&mut cmd);
         log::info!("spawning WSL program: {distro} ({program_path})");
         Ok(cmd)
+    }
+
+    /// `inherited` with each `LINK_ENV` name it does not list yet appended. Entries are
+    /// `NAME[/flags]`, split by `:`, and Windows matches names in any case.
+    fn wsl_env_list(inherited: Option<&str>) -> String {
+        let mut entries: Vec<String> = inherited
+            .unwrap_or("")
+            .split(':')
+            .filter(|entry| !entry.is_empty())
+            .map(String::from)
+            .collect();
+        for (name, _) in super::LINK_ENV {
+            let listed = entries.iter().any(|entry| {
+                let listed_name = entry.split('/').next().unwrap_or(entry);
+                listed_name.eq_ignore_ascii_case(name)
+            });
+            if !listed {
+                entries.push(name.to_string());
+            }
+        }
+        entries.join(":")
     }
 
     /// The program a WSL launch runs, already found inside the distro.
@@ -1379,7 +1407,7 @@ mod windows {
         if env.is_empty() {
             return ("/bin/sh".to_string(), probe.to_vec());
         }
-        let mut args = wsl_env_args(env, &[]);
+        let mut args = wsl_env_args(env);
         args.push("/bin/sh".to_string());
         args.extend(probe);
         ("env".to_string(), args)
@@ -1442,10 +1470,9 @@ mod windows {
     /// The profile's variables as `env` arguments inside the distro. `wsl.exe` passes no Windows
     /// variable to Linux unless `WSLENV` lists it, and `WSLENV` cannot remove one, so: `-u NAME`
     /// for a removed one (options come before any assignment), then `--` so a name that starts
-    /// with `-` is never read as an option, then `NAME=value` for each of lut's `defaults` the
-    /// profile does not name (a default after `-u` would bring a removed one back), then for each
-    /// one the profile sets. Empty without profile variables or defaults.
-    fn wsl_env_args(env: &super::ProfileEnv, defaults: &[(&str, &str)]) -> Vec<String> {
+    /// with `-` is never read as an option, then `NAME=value` for a set one. Empty without
+    /// profile variables.
+    fn wsl_env_args(env: &super::ProfileEnv) -> Vec<String> {
         let removed = env.iter().filter(|(_, value)| value.is_none());
         let mut args: Vec<String> = removed
             .flat_map(|(name, _)| ["-u".to_string(), name.clone()])
@@ -1454,20 +1481,14 @@ mod windows {
             args.push("--".to_string());
         }
         args.extend(
-            defaults
-                .iter()
-                .filter(|(name, _)| !env.contains_key(*name))
-                .map(|(name, value)| format!("{name}={value}")),
-        );
-        args.extend(
             env.iter()
                 .filter_map(|(name, value)| Some(format!("{name}={}", value.as_ref()?))),
         );
         args
     }
 
-    /// `wsl.exe --exec` arguments: `LINK_ENV` and the profile's variables (`wsl_env_args`), then
-    /// lut's integration variables, so they win. The `env` prefix is always there.
+    /// `wsl.exe --exec` arguments: the profile's variables (`wsl_env_args`), then lut's
+    /// integration variables, so they win. Without profile variables the prefix is lut's alone.
     /// An integrated shell gets its integrated arguments (`integrated_args`), which keep the
     /// user's covered flags. Any other launch gets the user's arguments as they are, or, with
     /// none, the login or interactive flag the shell needs to start as a terminal shell.
@@ -1485,7 +1506,7 @@ mod windows {
             cwd.filter(|s| !s.is_empty()).unwrap_or("~").to_string(),
             "--exec".to_string(),
         ];
-        let mut prefix = wsl_env_args(env, &super::LINK_ENV);
+        let mut prefix = wsl_env_args(env);
         let mut launcher: Vec<String> = Vec::new();
         let kind = program.kind;
         let program_args = match integration {
@@ -1519,8 +1540,10 @@ mod windows {
                 super::bare_args(kind, program.args, program.load_user_profile)
             }
         };
-        args.push("env".to_string());
-        args.extend(prefix);
+        if !prefix.is_empty() {
+            args.push("env".to_string());
+            args.extend(prefix);
+        }
         args.extend(launcher);
         args.push(program.path.to_string());
         args.extend(program_args);
@@ -1570,7 +1593,7 @@ mod windows {
         if env.is_empty() {
             return (shell_path.to_string(), probe.to_vec());
         }
-        let mut args = wsl_env_args(env, &[]);
+        let mut args = wsl_env_args(env);
         args.push(shell_path.to_string());
         args.extend(probe);
         ("env".to_string(), args)
@@ -1990,19 +2013,6 @@ mod windows {
             super::super::ProfileEnv::new()
         }
 
-        /// `args` without the `LINK_ENV` assignments every launch has, which
-        /// `wsl_launches_name_lut_and_turn_links_on` checks.
-        fn without_link_env(args: &[String]) -> Vec<String> {
-            let link: Vec<String> = super::super::LINK_ENV
-                .iter()
-                .map(|(name, value)| format!("{name}={value}"))
-                .collect();
-            args.iter()
-                .filter(|arg| !link.contains(arg))
-                .cloned()
-                .collect()
-        }
-
         /// A WSL program started with no arguments of the user's.
         fn login(path: &str, kind: ShellKind) -> WslProgram<'_> {
             WslProgram {
@@ -2069,10 +2079,6 @@ mod windows {
                 "PAGER",
                 // A name that starts with `-` stays an assignment.
                 "--",
-                // lut's link variables come before the profile's, so the profile wins.
-                "TERM_PROGRAM=lut",
-                concat!("TERM_PROGRAM_VERSION=", env!("CARGO_PKG_VERSION")),
-                "FORCE_HYPERLINK=1",
                 "--split-string=printf x",
                 "EDITOR=nvim",
                 "GREETING=hello world",
@@ -2137,38 +2143,18 @@ mod windows {
         }
 
         #[test]
-        fn wsl_launches_name_lut_and_turn_links_on() {
-            let launch = |env: &super::super::ProfileEnv| {
-                let nu = login("/usr/bin/nu", ShellKind::Other);
-                build_wsl_launch_spec(None, "Ubuntu", &nu, WslShellIntegration::None, env).args[5..]
-                    .to_vec()
-            };
+        fn wsl_env_lists_luts_link_variables_once_after_the_inherited_ones() {
+            let link = "TERM_PROGRAM:TERM_PROGRAM_VERSION:FORCE_HYPERLINK";
+            assert_eq!(wsl_env_list(None), link);
+            assert_eq!(wsl_env_list(Some("")), link);
             assert_eq!(
-                launch(&no_env()),
-                [
-                    "env",
-                    "TERM_PROGRAM=lut",
-                    concat!("TERM_PROGRAM_VERSION=", env!("CARGO_PKG_VERSION")),
-                    "FORCE_HYPERLINK=1",
-                    "/usr/bin/nu"
-                ]
+                wsl_env_list(Some("USERPROFILE/p:GOPATH/l")),
+                format!("USERPROFILE/p:GOPATH/l:{link}")
             );
-            // A removed one is not brought back after `-u`, and a set one is the profile's.
-            let env = super::super::ProfileEnv::from([
-                ("TERM_PROGRAM".to_string(), None),
-                ("FORCE_HYPERLINK".to_string(), Some("0".to_string())),
-            ]);
+            // A name already listed, with flags or in another case, is not listed again.
             assert_eq!(
-                launch(&env),
-                [
-                    "env",
-                    "-u",
-                    "TERM_PROGRAM",
-                    "--",
-                    concat!("TERM_PROGRAM_VERSION=", env!("CARGO_PKG_VERSION")),
-                    "FORCE_HYPERLINK=0",
-                    "/usr/bin/nu"
-                ]
+                wsl_env_list(Some("term_program/u:FOO")),
+                "term_program/u:FOO:TERM_PROGRAM_VERSION:FORCE_HYPERLINK"
             );
         }
 
@@ -2185,7 +2171,7 @@ mod windows {
                 &no_env(),
             );
             assert_eq!(
-                without_link_env(&spec.args),
+                spec.args,
                 vec![
                     "-d".to_string(),
                     "Ubuntu".to_string(),
@@ -2214,7 +2200,7 @@ mod windows {
                 &no_env(),
             );
             assert_eq!(
-                without_link_env(&spec.args),
+                spec.args,
                 vec![
                     "-d".to_string(),
                     "Ubuntu".to_string(),
@@ -2241,14 +2227,13 @@ mod windows {
                 &no_env(),
             );
             assert_eq!(
-                without_link_env(&spec.args),
+                spec.args,
                 vec![
                     "-d".to_string(),
                     "Ubuntu".to_string(),
                     "--cd".to_string(),
                     "/home/vinicios/repo".to_string(),
                     "--exec".to_string(),
-                    "env".to_string(),
                     "/usr/bin/zsh".to_string(),
                     "-l".to_string(),
                 ]
@@ -2268,14 +2253,13 @@ mod windows {
                 &no_env(),
             );
             assert_eq!(
-                without_link_env(&spec.args),
+                spec.args,
                 vec![
                     "-d".to_string(),
                     "Ubuntu".to_string(),
                     "--cd".to_string(),
                     "/home/vinicios/repo".to_string(),
                     "--exec".to_string(),
-                    "env".to_string(),
                     "/bin/bash".to_string(),
                     "--rcfile".to_string(),
                     "/home/vinicios/.cache/dev.lucode.lut/shell-integration/bash/bashrc"
@@ -2297,7 +2281,7 @@ mod windows {
                 &no_env(),
             );
             assert_eq!(
-                without_link_env(&spec.args),
+                spec.args,
                 vec![
                     "-d".to_string(),
                     "Ubuntu".to_string(),
@@ -2370,14 +2354,13 @@ mod windows {
                 &no_env(),
             );
             assert_eq!(
-                without_link_env(&spec.args),
+                spec.args,
                 vec![
                     "-d".to_string(),
                     "Ubuntu".to_string(),
                     "--cd".to_string(),
                     "~".to_string(),
                     "--exec".to_string(),
-                    "env".to_string(),
                     "/usr/bin/nu".to_string(),
                 ]
             );
@@ -2397,9 +2380,8 @@ mod windows {
                 args: &args,
                 load_user_profile,
             };
-            without_link_env(
-                &build_wsl_launch_spec(None, "Ubuntu", &program, integration, &no_env()).args[5..],
-            )
+            build_wsl_launch_spec(None, "Ubuntu", &program, integration, &no_env()).args[5..]
+                .to_vec()
         }
 
         #[test]
@@ -2418,7 +2400,7 @@ mod windows {
             };
             assert_eq!(
                 wsl_program_args("/bin/bash", &["-l"], true, bash),
-                ["env", "/bin/bash", "--rcfile", "/lut/bashrc", "-i"]
+                ["/bin/bash", "--rcfile", "/lut/bashrc", "-i"]
             );
             assert_eq!(
                 wsl_program_args(
@@ -2456,7 +2438,7 @@ mod windows {
                     true,
                     WslShellIntegration::None
                 ),
-                ["env", "/bin/bash", "-c", "htop"]
+                ["/bin/bash", "-c", "htop"]
             );
             assert_eq!(
                 wsl_program_args(
@@ -2465,7 +2447,7 @@ mod windows {
                     true,
                     WslShellIntegration::None
                 ),
-                ["env", "/usr/bin/htop", "-d", "10"]
+                ["/usr/bin/htop", "-d", "10"]
             );
         }
 
@@ -2473,7 +2455,7 @@ mod windows {
         fn a_wsl_pwsh_can_skip_the_users_profile() {
             assert_eq!(
                 wsl_program_args("/usr/bin/pwsh", &[], false, WslShellIntegration::None),
-                ["env", "/usr/bin/pwsh", "-NoProfile"]
+                ["/usr/bin/pwsh", "-NoProfile"]
             );
             assert_eq!(
                 wsl_program_args(
@@ -2482,11 +2464,11 @@ mod windows {
                     false,
                     WslShellIntegration::None
                 ),
-                ["env", "/usr/bin/pwsh", "-NoProfile", "-NoLogo"]
+                ["/usr/bin/pwsh", "-NoProfile", "-NoLogo"]
             );
             assert_eq!(
                 wsl_program_args("/usr/bin/pwsh", &[], true, WslShellIntegration::None),
-                ["env", "/usr/bin/pwsh"]
+                ["/usr/bin/pwsh"]
             );
         }
 
