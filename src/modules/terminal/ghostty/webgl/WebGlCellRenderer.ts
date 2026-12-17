@@ -17,6 +17,7 @@ import {
   type TerminalSelectionBounds,
 } from '../selection/TerminalSelectionController';
 import { WebGlGlyphAtlas, type WebGlGlyphEntry } from './WebGlGlyphAtlas';
+import { UNDERLINE_HEIGHT, UNDERLINE_TOP } from './webGlUnderline';
 
 const GLYPH_FLOATS = 15;
 const GLYPH_POSITION_OFFSET = 13;
@@ -667,9 +668,9 @@ export class WebGlCellRenderer {
           vertices,
           count++,
           column,
-          row + (patterned ? 0.78 : 0.88),
+          row + (patterned ? 0.78 : UNDERLINE_TOP),
           1,
-          Math.max(pixelLine, patterned ? 0.2 : 0.05),
+          Math.max(pixelLine, patterned ? 0.2 : UNDERLINE_HEIGHT),
           this.underlineColors[index],
           1,
           underlineStyle,

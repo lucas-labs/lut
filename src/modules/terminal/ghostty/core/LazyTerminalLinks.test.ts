@@ -85,7 +85,14 @@ function setup() {
     isModifier: (event) => event.metaKey || event.ctrlKey,
     model,
     scrollbar: {} as Node,
-    geometry: () => ({ cellWidth: 8, cellHeight: 16, shiftY: 0, color: 'red' }),
+    geometry: () => ({
+      cellWidth: 8,
+      cellHeight: 16,
+      shiftY: 0,
+      underlineTop: 14,
+      underlineHeight: 1,
+      color: 'red',
+    }),
     onActivate: vi.fn(),
   });
   const tick = () => new Promise((resolve) => setTimeout(resolve, 0));

@@ -40,6 +40,15 @@ export const NO_SELECTION: SelectionUniform = {
   right: 0,
 };
 
+/** Where a cell's single underline sits, in CSS pixels from its top. */
+export type UnderlineSpan = { readonly top: number; readonly height: number };
+
+/** Returns where the WebGPU renderer draws a single underline, in CSS pixels. */
+export function underlineSpan(metrics: TerminalFontMetrics): UnderlineSpan {
+  const { baseline, thickness } = decorationMetrics(metrics);
+  return { top: (baseline + 2 * thickness) / metrics.scale, height: thickness / metrics.scale };
+}
+
 export function decorationMetrics(metrics: TerminalFontMetrics): DecorationMetrics {
   return {
     baseline: metrics.deviceBaseline,

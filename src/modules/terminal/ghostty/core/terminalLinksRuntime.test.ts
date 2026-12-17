@@ -62,7 +62,14 @@ function setup(mouseTracking = false, osc8 = false) {
       modes: () => ({ mouseTracking }) as never,
     },
     scrollbar,
-    geometry: () => ({ cellWidth: 8, cellHeight: 16, shiftY: 0, color: 'red' }),
+    geometry: () => ({
+      cellWidth: 8,
+      cellHeight: 16,
+      shiftY: 0,
+      underlineTop: 14,
+      underlineHeight: 1,
+      color: 'red',
+    }),
     onActivate,
   };
   const links = createTerminalLinks(options);
@@ -126,9 +133,14 @@ describe('createTerminalLinks', () => {
     fire('pointermove', 8 * 8 + 2, 5, { metaKey: false });
     expect(createElement).not.toHaveBeenCalled();
     expect(readLines).not.toHaveBeenCalled();
-    // Column 26 sits inside the OSC 8 link: the layer and one bar, no chip.
+    // Column 26 sits inside the OSC 8 link: the layer and one bar, no chip. The bar lies over
+    // the renderer's underline, so it covers the dotted one.
     fire('pointermove', 26 * 8 + 2, 5, { metaKey: false });
     expect(createElement).toHaveBeenCalledTimes(2);
+    const bar = createElement.mock.results[1].value as { style: { cssText: string } };
+    expect(bar.style.cssText).toContain('height:1px;');
+    expect(bar.style.cssText).toContain('top:14px;');
+    expect(bar.style.cssText).toContain('left:200px;');
     expect(target.style.cursor).not.toBe('pointer');
     fire('pointerdown', 26 * 8 + 2, 5, { metaKey: false });
     fire('pointerup', 26 * 8 + 2, 5, { metaKey: false });

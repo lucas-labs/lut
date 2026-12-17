@@ -13,6 +13,7 @@ import {
   selectionUniform,
   selectionUniformContains,
   selectionUniformEqual,
+  underlineSpan,
 } from './terminalGeometry';
 import { deriveFontMetrics } from './terminalVisuals';
 
@@ -143,6 +144,18 @@ describe('cursor and decoration geometry', () => {
     expect(decorationMetrics(m).baseline).toBe(m.deviceBaseline);
     expect(decorationMetrics(m).strikeY).toBe(Math.floor(m.deviceCellHeight * 0.52));
   });
+
+  it.each([1, 1.5, 2])(
+    'places the single underline two strokes under the baseline, in CSS pixels, at %s',
+    (scale) => {
+      const m = metrics(scale);
+      const { baseline, thickness } = decorationMetrics(m);
+      expect(underlineSpan(m)).toEqual({
+        top: (baseline + 2 * thickness) / scale,
+        height: thickness / scale,
+      });
+    },
+  );
 
   it('draws dotted and dashed underlines as one stroke, patterned along the grid', () => {
     expect(BACKGROUND_SHADER).toMatch(

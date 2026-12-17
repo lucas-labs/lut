@@ -7,6 +7,9 @@ export type LinkUnderlineGeometry = {
   readonly cellHeight: number;
   /** CSS pixels the drawn grid is shifted up while a resize gesture waits. */
   readonly shiftY: number;
+  /** Where the renderer draws a single underline, from the cell top: the bar covers it. */
+  readonly underlineTop: number;
+  readonly underlineHeight: number;
   readonly color: string;
 };
 
@@ -26,13 +29,14 @@ export class LinkUnderlineOverlay implements LinkOverlay {
 
   show(hit: TerminalLinkHit, armed: boolean): void {
     const layer = this.layer ?? this.createLayer();
-    const { cellWidth, cellHeight, shiftY, color } = this.geometry();
+    const { cellWidth, cellHeight, shiftY, underlineTop, underlineHeight, color } = this.geometry();
     const bars = hit.segments.map((segment) => {
       const bar = this.root.ownerDocument.createElement('div');
       bar.style.cssText =
-        `position:absolute;height:1px;background:${color};pointer-events:none;` +
+        `position:absolute;height:${underlineHeight}px;background:${color};` +
+        'pointer-events:none;' +
         `left:${segment.start * cellWidth}px;` +
-        `top:${(segment.row + 1) * cellHeight - shiftY - 2}px;` +
+        `top:${segment.row * cellHeight - shiftY + underlineTop}px;` +
         `width:${(segment.end - segment.start) * cellWidth}px;`;
       return bar;
     });

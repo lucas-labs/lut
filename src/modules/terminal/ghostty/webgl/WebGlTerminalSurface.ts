@@ -40,6 +40,7 @@ import {
   type WebGlRuntimeSurface,
   type WebGlTerminalRuntime,
 } from './WebGlTerminalRuntime';
+import { webGlUnderlineSpan } from './webGlUnderline';
 
 const CURSOR_BLINK_MS = 600;
 const TEXT_BLINK_MS = 600;
@@ -202,12 +203,17 @@ export class WebGlTerminalSurface implements TerminalSurface, WebGlRuntimeSurfac
       isModifier: isPrimaryModifierPressed,
       model: options.model,
       scrollbar: this.scrollbar,
-      geometry: () => ({
-        cellWidth: this.metrics.cellWidth,
-        cellHeight: this.metrics.cellHeight,
-        shiftY: 0,
-        color: rgbToCss(this.theme.foreground),
-      }),
+      geometry: () => {
+        const underline = webGlUnderlineSpan(this.metrics);
+        return {
+          cellWidth: this.metrics.cellWidth,
+          cellHeight: this.metrics.cellHeight,
+          shiftY: 0,
+          underlineTop: underline.top,
+          underlineHeight: underline.height,
+          color: rgbToCss(this.theme.foreground),
+        };
+      },
       onActivate: (hit) => options.onOpenLink?.(hit),
     });
     this.search = new GhosttySearchController(options.model, () => {
