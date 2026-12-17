@@ -145,6 +145,15 @@ describe('TerminalLinkInteraction', () => {
     expect(up.defaultPrevented).toBe(true);
   });
 
+  it('activates a modified click on the cell an unmodified hover already looked at', () => {
+    // Ctrl pressed while another window had focus: no key event reaches the terminal.
+    const t = setup();
+    t.fire('pointermove', 50, 15);
+    t.fire('pointerdown', 50, 15, { ctrlKey: true });
+    t.fire('pointerup', 50, 15, { ctrlKey: true });
+    expect(t.onActivate).toHaveBeenCalledWith(LINK);
+  });
+
   it('does not activate when the pointer left the link before release', () => {
     const t = setup();
     t.fire('pointerdown', 50, 15, { metaKey: true });

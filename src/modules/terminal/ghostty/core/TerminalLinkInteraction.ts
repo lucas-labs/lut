@@ -206,10 +206,12 @@ export class TerminalLinkInteraction {
       this.setHit(null);
       return;
     }
-    const key = cell.row * 0x10000 + cell.column;
+    const armed = pointer.modifier;
+    // The modifier is part of the key: it can change with no key event (pressed while
+    // another window had focus), and an armed look finds more than an unarmed one.
+    const key = (cell.row * 0x10000 + cell.column) * 2 + (armed ? 1 : 0);
     if (key === this.cellKey) return;
     this.cellKey = key;
-    const armed = pointer.modifier;
     if (!force && this.hit && armed === this.armed && hitContains(this.hit, cell)) return;
     this.setHit(armed ? this.options.hitAt(cell) : this.options.explicitAt(cell), armed);
   }
