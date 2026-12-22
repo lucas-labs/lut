@@ -53,7 +53,8 @@ struct ControlCore {
     ready_windows: Mutex<HashSet<String>>,
     shutting_down: AtomicBool,
     active_connections: AtomicUsize,
-    pending: Mutex<HashMap<String, SyncSender<FrontendResponse>>>,
+    /// CLI requests waiting for an answer, by id: the window each was sent to, and its reply slot.
+    pending: Mutex<HashMap<String, (String, SyncSender<FrontendResponse>)>>,
     hooks: HookState,
     panes: Mutex<HashMap<u32, PaneCredential>>,
     starting: Mutex<HashSet<String>>,
@@ -182,6 +183,19 @@ impl ControlState {
 
     /// The window's page reloads or the window is gone: it answers no CLI request and shows no
     /// agent decision until its new page announces them, and the agents waiting on it go on.
+    /// Hands a window's answer to the CLI request it was sent; an answer from another window is
+    /// refused. False when nothing waits for it.
+    fn respond(&self, window: &str, request_id: &str, response: FrontendResponse) -> bool {
+        let sender = {
+            let mut pending = self.0.pending.lock().expect("control pending poisoned");
+            match pending.get(request_id) {
+                Some((target, _)) if target == window => pending.remove(request_id),
+                _ => None,
+            }
+        };
+        sender.is_some_and(|(_, sender)| sender.send(response).is_ok())
+    }
+
     pub fn window_gone(&self, label: &str) {
         self.set_window_ready(label, false);
         self.0.hooks.broker.set_window_ready(label, false);
@@ -646,21 +660,17 @@ fn normalize_open_target(
 }
 
 /// The window that answers a CLI request: the caller's pane's window, or, for a caller outside
-/// lut, the last focused window that answers requests (else any that does). `None` when that
-/// window does not answer requests yet.
+/// lut, the last focused window (any ready one when none was focused yet). `None` when that
+/// window does not answer requests yet: the caller retries rather than acting in another window.
 fn request_target(
     caller_window: Option<&str>,
     by_focus: &[String],
     ready: &HashSet<String>,
 ) -> Option<String> {
-    if let Some(window) = caller_window {
-        return ready.contains(window).then(|| window.to_string());
-    }
-    by_focus
-        .iter()
-        .find(|window| ready.contains(*window))
-        .cloned()
-        .or_else(|| ready.iter().min().cloned())
+    let Some(window) = caller_window.or(by_focus.first().map(String::as_str)) else {
+        return ready.iter().min().cloned();
+    };
+    ready.contains(window).then(|| window.to_string())
 }
 
 fn forward_to_frontend(
@@ -702,7 +712,7 @@ fn forward_to_frontend(
         if pending.contains_key(&id) {
             return ControlResponse::failure(id, "duplicate_id", "request id is already pending");
         }
-        pending.insert(id.clone(), sender);
+        pending.insert(id.clone(), (target.clone(), sender));
     }
 
     let frontend_request = FrontendRequest {
@@ -762,17 +772,12 @@ pub fn control_frontend_ready(
 
 #[tauri::command]
 pub fn control_respond(
+    webview: tauri::Webview,
     state: tauri::State<'_, ControlState>,
     request_id: String,
     response: FrontendResponse,
 ) -> bool {
-    let sender = state
-        .0
-        .pending
-        .lock()
-        .expect("control pending poisoned")
-        .remove(&request_id);
-    sender.is_some_and(|sender| sender.send(response).is_ok())
+    state.respond(webview.label(), &request_id, response)
 }
 
 fn write_response(stream: &mut TcpStream, response: &ControlResponse) -> std::io::Result<()> {
@@ -1037,22 +1042,41 @@ mod tests {
     }
 
     #[test]
-    fn a_request_from_outside_goes_to_the_last_focused_ready_window() {
+    fn a_request_from_outside_goes_to_the_last_focused_window() {
         let ready = windows(&["main", "window-1"]);
         let focus = ["window-1".to_string(), "main".to_string()];
         assert_eq!(
             request_target(None, &focus, &ready).as_deref(),
             Some("window-1")
         );
-        // The last focused window is reloading: the next one answers.
+        // The last focused window is reloading: no other window answers for it.
         let focus = ["window-2".to_string(), "main".to_string()];
-        assert_eq!(
-            request_target(None, &focus, &ready).as_deref(),
-            Some("main")
-        );
+        assert_eq!(request_target(None, &focus, &ready), None);
         // No window was focused yet.
         assert_eq!(request_target(None, &[], &ready).as_deref(), Some("main"));
         assert_eq!(request_target(None, &focus, &windows(&[])), None);
+    }
+
+    #[test]
+    fn only_the_window_a_cli_request_was_sent_to_can_answer_it() {
+        let state = ControlState::default();
+        let (sender, receiver) = mpsc::sync_channel(1);
+        state
+            .0
+            .pending
+            .lock()
+            .unwrap()
+            .insert("req".into(), ("window-1".into(), sender));
+        let answer = || FrontendResponse {
+            ok: true,
+            result: None,
+            error: None,
+        };
+        assert!(!state.respond("main", "req", answer()));
+        assert!(receiver.try_recv().is_err());
+        assert!(state.respond("window-1", "req", answer()));
+        assert!(receiver.try_recv().unwrap().ok);
+        assert!(!state.respond("window-1", "req", answer()));
     }
 
     #[test]

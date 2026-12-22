@@ -57,27 +57,38 @@ export function useDocument({ path, onDirtyChange }: Options) {
 
   const diskMtimeRef = useRef<number | null>(null);
 
-  // Writes the buffer unless the file changed on disk since `expectedMtime` (null writes anyway); false when withheld.
-  // The backend checks and writes in one step, so two windows saving at once cannot both pass.
+  const writesRef = useRef<Promise<unknown>>(Promise.resolve());
+
+  // Queues a write of the buffer; `checked` withholds it when the file changed on disk since the last known mtime, and
+  // then resolves false. The backend checks and writes in one step, so two windows saving at once cannot both pass;
+  // the queue makes this document's own writes take the mtime of the one before.
   const writeToDisk = useCallback(
-    async (expectedMtime: number | null): Promise<boolean> => {
-      const content = bufferRef.current;
-      const result = await invoke<WriteResult>('fs_write_file', {
-        path,
-        content: restoreEol(content, eolRef.current),
-        source: 'editor',
-        expectedMtime,
-      });
-      if (result.kind === 'conflict') return false;
-      diskMtimeRef.current = result.mtime;
-      savedRef.current = content;
-      // Edits typed while the write was in flight must stay dirty.
-      setDirty(bufferRef.current !== content);
-      notifyDocumentSaved(path);
-      return true;
+    (checked: boolean): Promise<boolean> => {
+      const write = async (): Promise<boolean> => {
+        const content = bufferRef.current;
+        if (checked && content === savedRef.current) return true;
+        const result = await invoke<WriteResult>('fs_write_file', {
+          path,
+          content: restoreEol(content, eolRef.current),
+          source: 'editor',
+          expectedMtime: checked ? diskMtimeRef.current : null,
+        });
+        if (result.kind === 'conflict') return false;
+        diskMtimeRef.current = result.mtime;
+        savedRef.current = content;
+        // Edits typed while the write was in flight must stay dirty.
+        setDirty(bufferRef.current !== content);
+        notifyDocumentSaved(path);
+        return true;
+      };
+      const next = writesRef.current.then(write, write);
+      writesRef.current = next.catch(() => {});
+      return next;
     },
     [path],
   );
+  // The toast outlives a rename of the file: Overwrite writes to the path open now.
+  const writeToDiskRef = useLatest(writeToDisk);
 
   // Warns that the file changed on disk under unsaved edits, written by `by`; overwriting is an explicit user action
   // from the toast.
@@ -87,16 +98,16 @@ export function useDocument({ path, onDirtyChange }: Options) {
       toast.warning('File changed on disk', {
         id: `save-conflict:${path}`,
         description: `${name} was modified by ${by} while you had unsaved changes. Overwrite to keep your version.`,
-        action: { label: 'Overwrite', onClick: () => void writeToDisk(null) },
+        action: { label: 'Overwrite', onClick: () => void writeToDiskRef.current(false) },
       });
     },
-    [path, writeToDisk],
+    [path, writeToDiskRef],
   );
 
   // False when the write was withheld because the file changed on disk
   // since load.
   const saveNow = useCallback(async (): Promise<boolean> => {
-    if (await writeToDisk(diskMtimeRef.current)) return true;
+    if (await writeToDisk(true)) return true;
     warnConflict('another program');
     return false;
   }, [writeToDisk, warnConflict]);
@@ -176,17 +187,22 @@ export function useDocument({ path, onDirtyChange }: Options) {
       .catch((e) => setDoc({ status: 'error', message: String(e) }));
   }, [readFromDisk, adoptRead]);
 
+  const reloadsRef = useRef(0);
+
   // Skipped while dirty: never clobber unsaved edits. Re-checked when the
   // read resolves, since typing can start while it is in flight. `onSkipped`
-  // runs when either check skips it.
+  // runs when either check skips it. A read a newer reload started after is
+  // dropped, so an older copy never lands last.
   const reload = useCallback(
     (onSkipped?: () => void): boolean => {
       if (dirtyRef.current) {
         onSkipped?.();
         return false;
       }
+      const reloadId = ++reloadsRef.current;
       void readFromDisk(forceRef.current)
         .then((res) => {
+          if (reloadId !== reloadsRef.current) return;
           if (!dirtyRef.current) adoptRead(res, true);
           else onSkipped?.();
         })

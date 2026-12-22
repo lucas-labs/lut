@@ -23,8 +23,8 @@ type Doc = ReturnType<typeof useDocument>;
 const probe: { current: Doc | null } = { current: null };
 let root: Root;
 
-function Harness() {
-  const doc = useDocument({ path: 'C:\\p\\a.rs' });
+function Harness({ path = 'C:\\p\\a.rs' }: { path?: string }) {
+  const doc = useDocument({ path });
   useLayoutEffect(() => {
     probe.current = doc;
   });
@@ -123,5 +123,63 @@ describe('useDocument saving', () => {
     await act(async () => options.action.onClick());
     await settle();
     expect(writes()[1][1]).toMatchObject({ expectedMtime: null });
+  });
+});
+
+describe('useDocument queued work', () => {
+  const writes = () => mocks.invoke.mock.calls.filter(([command]) => command === 'fs_write_file');
+
+  it('starts a save after the one in flight, with the mtime that one wrote', async () => {
+    let finish: (value: unknown) => void = () => {};
+    mocks.invoke.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    act(() => current().onChange('fn main() { 1 }'));
+    await settle();
+    let first: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      first = current().save();
+    });
+    await settle();
+    act(() => current().onChange('fn main() { 2 }'));
+    await settle();
+    mocks.invoke.mockResolvedValueOnce({ kind: 'written', mtime: 6 });
+    let second: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      second = current().save();
+    });
+    await settle();
+    expect(writes()).toHaveLength(1);
+    await act(async () => finish({ kind: 'written', mtime: 5 }));
+    expect(await first).toBe(true);
+    expect(await second).toBe(true);
+    expect(writes()[1][1]).toMatchObject({ expectedMtime: 5, content: 'fn main() { 2 }' });
+    expect(mocks.toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('drops a reload read that a newer reload started after', async () => {
+    let finishOld: (value: unknown) => void = () => {};
+    mocks.invoke.mockReturnValueOnce(new Promise((resolve) => (finishOld = resolve)));
+    mocks.invoke.mockResolvedValueOnce({ kind: 'text', content: 'new', size: 3, mtime: 3 });
+    act(() => current().savedElsewhere());
+    act(() => current().savedElsewhere());
+    await settle();
+    await act(async () => finishOld({ kind: 'text', content: 'old', size: 3, mtime: 2 }));
+    await settle();
+    expect(current().doc).toMatchObject({ content: 'new' });
+  });
+
+  it('overwrites the path open now when the file was renamed after the warning', async () => {
+    mocks.invoke.mockResolvedValueOnce({ kind: 'conflict' });
+    act(() => current().onChange('fn main() { todo!() }'));
+    await settle();
+    await act(async () => {
+      await current().save();
+    });
+    const [, options] = mocks.toast.warning.mock.calls[0];
+    act(() => root.render(createElement(Harness, { path: 'C:\\p\\b.rs' })));
+    await settle();
+    mocks.invoke.mockResolvedValueOnce({ kind: 'written', mtime: 7 });
+    await act(async () => options.action.onClick());
+    await settle();
+    expect(writes()[writes().length - 1][1]).toMatchObject({ path: 'C:\\p\\b.rs' });
   });
 });
