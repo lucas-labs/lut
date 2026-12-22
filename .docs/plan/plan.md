@@ -5434,7 +5434,8 @@ size: S
 **Acceptance criteria:**
 
 - [ ] BEL, OSC 9 and OSC 777 `notify` sequences produce a terminal-notification event with pane id and sanitized title/body (length-limited).
-- [ ] Routed through the same dedupe gate and delivery decision (`notificationGate.ts`, `delivery.ts`) as agent events.
+- [ ] Routed through the same dedupe gate and delivery decision (`notificationGate.ts`, `delivery.ts`) as agent events,
+      and delivered once in the app, not once per window (E30-09).
 - [ ] Unit tests for each sequence and for dedupe.
 
 **Verification:** `pnpm test`; manual: `printf '\a'` and `printf '\e]9;hi\a'` in an unfocused tab produce one notification each.
@@ -5503,7 +5504,7 @@ size: S
 
 **Acceptance criteria:**
 
-- [ ] Action registered in the shortcut/command registry; cycles by attention order across tabs and windows-of-tabs; no-op when none.
+- [ ] Action registered in the shortcut/command registry; cycles by attention order across tabs and windows; focusing a pane in another window brings that window to the front; no-op when none.
 - [ ] Activating a notification uses the same focus path.
 - [ ] Unit test of ordering.
 
@@ -5547,7 +5548,8 @@ size: M
 
 **Acceptance criteria:**
 
-- [ ] Completion and attention requests appear on the tab and as notifications; activating one focuses the pane (E20-04).
+- [ ] Completion and attention requests appear on the tab and as notifications; activating one focuses the pane, in its window (E20-04).
+- [ ] The surfaces follow E30-09 with several windows: one list shared by every window, the alert in the focused window, native only when no lut window is focused.
 - [ ] response-done notification is configurable and never replaces CLI output (9.6:3).
 - [ ] Old bridge and components deleted; `pnpm knip` clean.
 
@@ -6770,7 +6772,7 @@ size: XS
 
 ```yaml
 id: E26
-depends-on: [E10, E12, E14, E15, E25, E18, E17]
+depends-on: [E10, E12, E14, E15, E25, E18, E17, E30]
 refs: [.docs/plan/README.md]
 ```
 
@@ -6797,8 +6799,9 @@ saying that "a process" is running.
 
 - [ ] The backend reports the name of each pane's foreground process (today `pty_has_foreground_process` only answers
       whether there is one); Rust tests for the new command.
-- [ ] The dialog lists one row per running process: the command, where it runs (space · tab) and its state (an agent's
-      working / needs approval from the agent activity store, otherwise running).
+- [ ] The dialog lists one row per running process: the command, where it runs (space · tab, and its window when
+      several are open) and its state (an agent's working / needs approval from the agent activity store, otherwise
+      running). Closing one window lists only its own processes; quitting lists every window's (E30-05).
 - [ ] The description counts them ("3 processes are still running"); the title, verb and action follow the platform
       (Close on Windows and Linux, Quit on macOS).
 - [ ] The opt-out and "close anyway" behave as before; component test for the list, the count and the platform texts.
@@ -7110,7 +7113,8 @@ flow to where the code keeps its state.
 **Acceptance criteria:**
 
 - [ ] A design for the flow, agreed before implementing: the notification, where the offer, the download and the
-      restart warning show, from the main window and from Settings.
+      restart warning show, from a lut window and from Settings. With several windows (E30-05) there is one check for
+      the app, the offer shows in the last focused window, and the bell is shared by every window (E30-09).
 - [ ] An automatic check that finds a newer release adds a notification to the title bar bell; no dialog opens on its
       own.
 - [ ] Check now in Settings shows the found update, its download and the restart warning without leaving any of it
@@ -7195,7 +7199,7 @@ rail; give a profile an emoji; restart.
 
 ```yaml
 id: E26-16
-depends-on: [E16-16, E26-26]
+depends-on: [E16-16, E26-26, E30-04]
 refs: [.docs/plan/analysis/decisions.md]
 covers: [agents/cli-sidecar, agents/control-protocol]
 type: task
@@ -7218,7 +7222,8 @@ does not put anything on the PATH.
       commands (`lut ping` and the rest): one command with one set of subcommands everywhere.
 - [ ] It opens, in the current window or a new one, a new tab or a split of the active pane (vertical or horizontal,
       with its size as a fraction), each with a profile, a start directory and a command line to run (everything
-      after `--`).
+      after `--`). The current window is the pane's window inside lut, and the window the "Open folders in" setting
+      says outside it (E26-26).
 - [ ] Several actions can be chained in one call (`wt`'s `;`), so a split can be followed by moving the new pane.
 - [ ] `lut .` keeps its meaning from any terminal: the folder opens where the "Open a folder as" setting says
       (E26-26; by default the ephemeral Space with that folder as root, decision 33).
@@ -7235,7 +7240,8 @@ followed by moving the pane, and `lut .`; uninstall and check the PATH.
 - Reference: Windows Terminal's command line (`wt new-tab`, `wt split-pane`, chained with `;`), which users wrap in
   shell functions to open tabs and splits from anywhere.
 - The command names and flags are designed with the user before implementing: follow `wt`'s where they fit, without
-  copying what lut does not have (for example `-w` window ids).
+  copying what lut does not have: there are several windows (E30), but no numbered window ids; a window is "current"
+  or "new".
 
 ### E26-17 — Right-click in a terminal copies or pastes, as Windows Terminal does
 
@@ -7330,8 +7336,8 @@ spinner; minimize lut and bring it back.
 
 ```yaml
 id: E26-20
-depends-on: [E26-16]
-refs: [.docs/plan/analysis/decisions.md]
+depends-on: [E26-16, E30-04]
+refs: [.docs/plan/analysis/decisions.md, .docs/plan/analysis/multi-window.md]
 covers: [backend-core/ipc-profile]
 type: task
 scope: be
@@ -7345,8 +7351,11 @@ taskbar's jump list, the macOS Dock menu and the Linux launcher's actions.
 **Acceptance criteria:**
 
 - [ ] The menu lists the profiles shown in the new tab menu, in the same order, with their names and icons.
-- [ ] Choosing one opens a new tab with that profile in the running lut, through the same request as
-      `lut new-tab -p <profile>` (E26-16); with no lut running, it starts lut with that tab.
+- [ ] Choosing one opens a new tab with that profile in the running lut, in the window the "Open folders in" setting
+      says (E26-26), through the same request as `lut new-tab -p <profile>` (E26-16); with no lut running, it starts
+      lut with that tab.
+- [ ] A "New window" entry opens a new lut window (E30-04), in the Windows jump list and the Linux actions; the macOS
+      Dock menu already has it from E30-04.
 - [ ] Adding, renaming, reordering, hiding or removing a profile updates the menu; the list is also written at
       start, so it is right after an update or a profile change made while lut was closed.
 - [ ] Windows: a jump list "Tasks" category. macOS: the Dock menu. Linux: the desktop entry's actions, written as a
@@ -7514,44 +7523,44 @@ enough, Spaces show their names and tabs their titles instead of initials and nu
 
 ```yaml
 id: E26-26
-depends-on: []
-refs: [.docs/plan/analysis/decisions.md, .docs/plan/analysis/build-identity.md]
+depends-on: [E30-04]
+refs: [.docs/plan/analysis/decisions.md, .docs/plan/analysis/build-identity.md, .docs/plan/analysis/multi-window.md]
 covers: [agents/control-protocol, build-identity/windows-installer-hooks]
 type: task
 scope: be
 size: M
 ```
 
-**Goal:** "Open in lut" (the Explorer verb) and `lut <folder>` always start a new lut process, so a lut already open
-gets a second window. Two settings decide where the folder opens: in which lut (the running one or a new one), and
-where inside it (a new tab in the ephemeral Space, a new tab in the active Space, or a new Space).
+**Goal:** With one lut process (E30), "Open in lut" (the Explorer verb), `lut <folder>`, file associations, macOS Open
+With and the CLI run outside a lut pane all reach the running lut. Two settings decide where a folder opens: in which
+window (the last focused one or a new one, decision D7), and where inside it (a new tab in the ephemeral Space, a new
+tab in the active Space, or a new Space).
 
 **Acceptance criteria:**
 
-- [ ] Setting "Open folders in": the running lut (default) or a new lut.
+- [ ] Setting "Open folders in": the last focused window (default) or a new window. It applies to everything that
+      arrives from outside lut: the Explorer verb, `lut <folder>` and `lut <file>` from another terminal, file
+      associations, Open With and the CLI run outside a lut pane. The CLI run from a lut pane always targets that
+      pane's window.
 - [ ] Setting "Open a folder as": a new tab in the ephemeral Space (default), a new tab in the active Space, or a new
       Space with the folder as its root and its name. The ephemeral Space opens even when it is off, as `lut <folder>`
       does today (E17-07).
-- [ ] With "the running lut", a new process finds a live lut through its control descriptor, sends it the folder,
-      brings its window to the front and exits without showing a window. With no live lut (none, or a stale
-      descriptor), it starts as today and opens the folder as the second setting says.
-- [ ] With "a new lut", two lut processes never overwrite each other's saved Spaces, and the second does not restore
-      the Spaces the first one has open (the exact rule is designed with the user before implementing).
-- [ ] Both settings apply to every `lut <folder>`, from the Explorer verb or a terminal: one rule for opening a
-      folder in lut. The same path serves both, so E26-16 reuses it to reach the running lut.
-- [ ] Tests: the hand-off request and its validation; each value of the second setting; a stale descriptor starts a
-      new lut; the two settings saved and read.
+- [ ] The receiving window comes to the front. With no lut running, lut starts and opens the folder as the second
+      setting says.
+- [ ] macOS Open With also takes folders (today it drops them).
+- [ ] Both settings apply to every way of opening a folder: one rule for opening a folder in lut. E26-16 reuses it.
+- [ ] Tests: the routing to the last focused window and to a new window; each value of the second setting; the two
+      settings saved and read.
 
-**Verification:** `cargo test --locked --workspace` in `src-tauri` and `pnpm test`; manual on Windows: with lut open,
-"Open in lut" on a folder and on a folder's background, with each value of both settings; with lut closed; and two
-lut processes open with "a new lut", then restart and check the saved Spaces.
+**Verification:** `cargo test --locked --workspace` in `src-tauri` and `pnpm test`; manual on Windows: with two lut
+windows open, "Open in lut" on a folder and on a folder's background, with each value of both settings; with lut
+closed.
 
 **Notes:**
 
-- The control server already writes a descriptor (address, token, pid) and the CLI already validates it; no new
-  dependency is needed.
+- The single-instance hand-off of E30-04 carries the second launch's arguments and directory to the running process.
 - Windows lets a process give the foreground to another one (`AllowSetForegroundWindow`) only while it has it: the
-  launching process does it before it exits.
+  launching process does it before it exits, if the running process cannot take the foreground itself.
 
 ### E26-03 — Close-out: accessory improvements
 
@@ -8235,14 +8244,337 @@ size: XS
 **Goal:** Verify every item of this epic is delivered (validator coverage), run the epic's verification commands, and
 add any discovered work to plan.md (or state 'nothing new').
 
+## E30 — Several windows
+
+```yaml
+id: E30
+depends-on: []
+refs: [5.10, F7, PRJ-012, .docs/plan/analysis/multi-window.md, .docs/plan/analysis/decisions.md]
+```
+
+lut runs as one process with any number of windows, like Windows Terminal. Launching lut while it runs opens a new
+window in the running process. Each window has its own active Space group and active Space; a group, and a Space, can
+be shown in several windows at once. A Space's tabs are one list shared by every window that shows it, and each window
+starts its own terminal for a tab only when the tab is selected there. Spaces, groups and their tabs are saved from one
+place, the backend, and every change reaches every window. Closing a window closes only that window; quitting asks
+once about the work of every window, and a restart brings every window back. The decisions behind this epic are in
+`multi-window.md` (D1–D17); moving a tab to another window is not part of it.
+
+### E30-01 — Windows do not step on each other
+
+```yaml
+id: E30-01
+depends-on: []
+refs: [.docs/plan/analysis/multi-window.md]
+covers: [F7:1, backend-core/pty-session, backend-core/window-presentation, build-identity/tauri-config, agents/control-server, agents/control-frontend-bridge, terminal/pty-bridge, ide-tools/fs-watch]
+type: task
+scope: be
+size: L
+size-exception: The per-window setup, the unique pane id and the per-window events are what a second window needs to be safe at all; split, a second window still kills or misroutes the first one's terminals.
+```
+
+**Goal:** A second terminal window can exist without harming the first: every terminal window gets the same native
+setup and permissions as `main`, nothing a window does at boot or reload reaches another window, a terminal's pane id is
+unique in the process, and events meant for one window are handled only there. Tauri delivers `emit_to(label)` to every
+global `listen()` too, so per-window events also need window-scoped listeners.
+
+**Acceptance criteria:**
+
+- [ ] `pty_close_all` closes only the calling window's sessions (or is dropped, since page load already resets that
+      window's sessions); a test with two owners keeps the other owner's sessions.
+- [ ] One function builds a terminal window from the `main` window config (decorations, transparency, shadow, drag and
+      drop, macOS title bar) with a new label and applies `browser_features::disable` and `window_icon::install`; `main`
+      uses it too.
+- [ ] The capabilities (default, desktop, clipboard) grant terminal windows by a label pattern.
+- [ ] The control server's frontend readiness is kept per window; it and the agent decision readiness are cleared when a
+      window is destroyed.
+- [ ] The pane id passed to `pty_open` (`LUT_PANE_ID`) is unique across windows; control credentials, the hook rate
+      limiter and the per-pane decision cap are keyed by it.
+- [ ] Per-window events (control requests, agent events, window presentation, the settings tab) are sent with
+      `emit_to` and heard with window-scoped listeners; the app-wide broadcasts that stay are listed where events are
+      defined.
+- [ ] A CLI request from a pane goes to the window that owns the pane; one without a pane goes to the last focused
+      window. `identify` reports the real window id.
+- [ ] `agent_decision_respond` accepts an answer only from the window the decision was sent to.
+- [ ] macOS presentation (occlusion, sleep, live resize) is observed and reported per window.
+- [ ] Search cancellation keys (palette files, grep, explorer search) include the window label.
+- [ ] Editor saves say which window saved: a clean copy of the file in another window reloads, and a copy with unsaved
+      changes warns at once instead of only on its next save (D6).
+- [ ] Tests for each of the above with two windows.
+
+**Verification:** `cargo test`; `pnpm test`; manual with a dev-only command that opens a second window: its terminal
+works, the first window's terminals keep running, and `lut identify` and `lut open <file>` in each window act only
+there.
+
+### E30-02 — The backend saves the Spaces
+
+```yaml
+id: E30-02
+depends-on: []
+refs: [.docs/plan/analysis/multi-window.md, .docs/decisions/0011-space-groups-in-lut-spaces.md]
+covers: [state-settings/spaces-persistence, state-settings/spaces-ui]
+type: task
+scope: be
+size: L
+size-exception: The backend copy and the frontend that writes through it switch together; split, either two writers or none save the Spaces.
+```
+
+**Goal:** One copy of the Spaces lives in the backend: the Space list, the groups and each Space's tabs. Windows and
+Settings change it through operations, never by writing whole lists, and every change is saved once and sent to every
+window. The rules about Spaces stay in TypeScript; the backend applies generic operations on the document.
+
+**Acceptance criteria:**
+
+- [ ] The backend loads `lut-spaces.json` once per process, with today's checks (unusable file moved aside, broken tabs
+      copied aside, saving blocked for the process when no copy can be made).
+- [ ] Generic operations on the document (add, change and remove an item of a list by id, reorder a list, set and
+      remove a Space's tabs), each applied to the one copy and sent to every window as a change event.
+- [ ] Saving is debounced and atomic (temp file, then rename), and runs again on exit.
+- [ ] `spaces/lib/store.ts` uses those operations; no window writes the whole Space list, the groups or every Space's
+      tabs. Each window applies change events to its view.
+- [ ] The active group and the active Space belong to each window, not to the shared copy.
+- [ ] Boot creates the first Space and the first group only through the backend, so two windows never create them
+      twice.
+- [ ] Settings › Spaces sends its edits, archives, deletes and new groups through the backend instead of broadcasting
+      them to every window.
+- [ ] decisions.md #33 and ADR-011 (one writer, one active group, one ephemeral Space per group) say the new rules.
+- [ ] Tests: each operation, a save that fails half way, two windows editing different Spaces, an edit in one window
+      shown in another, a group created from Settings existing once.
+
+**Verification:** `cargo test`; `pnpm test`; manual: rename a Space in one window and see it change in the other.
+
+### E30-03 — A Space's tabs are shared by the windows that show it
+
+```yaml
+id: E30-03
+depends-on: [E30-01, E30-02]
+refs: [.docs/plan/analysis/multi-window.md]
+covers: [app-shell/tabs-model, state-settings/spaces-persistence, terminal/session-lifecycle]
+type: task
+scope: ui
+size: L
+size-exception: The shared tab list, its stable ids and per-window sessions change together; split apart, either half leaves tabs unsaved or duplicated.
+```
+
+**Goal:** A Space shown in two windows has one tab list. Adding, closing, reordering, renaming, recolouring or
+splitting a tab shows in both, and each window starts its own terminal for a tab only when the tab is selected there
+(D3, D4, D5).
+
+**Acceptance criteria:**
+
+- [ ] Tabs and their panes have ids that are stable and shared by every window, used for the shared list; each window
+      keeps its own sessions and its own active tab.
+- [ ] A tab added in one window appears cold in the others; selecting it there starts that window's own terminal, with
+      the tab's saved folder and profile.
+- [ ] A split shows in every window; each pane starts its terminal in a window when it is used there.
+- [ ] Closing a tab closes it in every window; when another window runs a program in it, the window where you close it
+      asks first, naming that window.
+- [ ] The saved folder and title of a tab come from the window where it was used last.
+- [ ] Moving a tab to another Space keeps working; other windows that show either Space see the change, and a live
+      terminal stays live only in the window that moved it.
+- [ ] Tests for each of the above with two windows' stores.
+
+**Verification:** `pnpm test`; manual: show one Space in two windows, add, split and close tabs in each.
+
+### E30-04 — New windows: launching lut again and the New window command
+
+```yaml
+id: E30-04
+depends-on: [E30-01, E30-03]
+refs: [8.4, .docs/plan/analysis/multi-window.md]
+covers: [F7:2, PRJ-012, 5.10:13, app-shell/window-title, state-settings/workspace-registry]
+type: task
+scope: be
+size: M
+```
+
+**Goal:** Launching lut while it runs opens a new window in the running process, with the folder and files of that
+launch. A New window command does the same from inside lut. A new window opens on its own ephemeral Space (D1, D2),
+cascaded from the current window (D13), and every window's title names its Space (D16).
+
+**Acceptance criteria:**
+
+- [ ] The single-instance plugin is registered first, after the `__lut_notify` early exit, which is never forwarded;
+      dev and installed builds stay separate instances.
+- [ ] A second launch opens a new window with that launch's folder, files and working directory; relative paths resolve
+      against the second launch's directory, and its folder is authorized.
+- [ ] The launch folder, launch files and launch directory are kept per window instead of once per process.
+- [ ] "New window" in the command palette, in the macOS menu bar and the Dock menu, and on macOS Reopen with no window;
+      no default shortcut.
+- [ ] A new window opens on its own ephemeral Space, or on the last Space when the ephemeral Space is off. Each window
+      has at most one ephemeral Space, never shown in other windows.
+- [ ] A new window opens right and down from the current window, at the same size, and stays on screen.
+- [ ] The window title is "<tab> · <Space> - lut".
+- [ ] proposal.md (PRJ-009, PRJ-012, PRJ-018, 8.4:3, 13.2:11, §6.4, Phase 7) and the Settings descriptions that say
+      "next launch", "when lut starts" or "the main window" say what they mean with several windows.
+- [ ] Tests for the launch hand-off, the per-window launch target and the start Space.
+
+**Verification:** `cargo test`; `pnpm test`; manual on Windows: open lut from the Start menu twice and from `lut <folder>`
+in a terminal; each opens a window, and the first window's terminals keep running.
+
+### E30-05 — Closing a window is not quitting, and lut checks for updates once
+
+```yaml
+id: E30-05
+depends-on: [E30-04]
+refs: [.docs/plan/analysis/multi-window.md]
+covers: [app-shell/close-guards, app-shell/close-dialogs, app-shell/app-menu, build-identity/updater-logic, build-identity/updater-dialog]
+type: task
+scope: ui
+size: M
+```
+
+**Goal:** Closing a window closes only it and asks only about its own work; closing the last window quits. Quitting
+(Cmd+Q, the update restart) asks once about the work of every window (D8). Updates are checked once for the whole app.
+
+**Acceptance criteria:**
+
+- [ ] Closing a window asks about its running programs, unsaved editors and renamed ephemeral Space, worded for closing
+      a window; the last window keeps today's quit wording.
+- [ ] "Close the pane" on the last pane of the last tab closes that window, not lut.
+- [ ] Cmd+Q and the update restart collect the blockers of every window and ask once, listing them by window; a window
+      that is gone is never needed to quit.
+- [ ] The automatic check and "Check now" run once per app; the dialog opens in the last focused window, and the found
+      update can be installed from it.
+- [ ] Tests for one window, several windows, the restart path and the single check.
+
+**Verification:** `pnpm test`; manual: close one of two windows with a running program, then quit with work in both;
+"Check now" with two windows shows one dialog.
+
+### E30-06 — Every window comes back after a restart, with its zoom and layout
+
+```yaml
+id: E30-06
+depends-on: [E30-04]
+refs: [.docs/plan/analysis/multi-window.md]
+covers: [F7:4, F7:gate, build-identity/tauri-config, state-settings/settings-store, app-shell/sidebar-logic]
+type: task
+scope: be
+size: M
+```
+
+**Goal:** Quitting saves the open windows, and the next start reopens each one with its group, its Space, its position,
+its zoom and its layout (D12). Zoom and the sidebar and tab column widths belong to each window (D10). "Restore window
+position & size" controls the positions, which today it does not.
+
+**Acceptance criteria:**
+
+- [ ] The open windows (group, Space, geometry, maximized or full screen, zoom, sidebar and tab column widths and
+      collapsed state) are saved on quit; ephemeral Spaces are not.
+- [ ] The next start reopens them; a window whose Space or group is gone opens on the next Space of its group, or on
+      another group.
+- [ ] With "Restore window position & size" off, windows open at the default size, cascaded; with it on, where they were,
+      moved back on screen when a monitor is gone.
+- [ ] Zoom in, out and reset change only the focused window; widths and collapsed state are kept per window; a new
+      window starts from the current window's values. Compact sidebar, tab orientation and hidden files stay app-wide.
+- [ ] A start with a launch folder or files still opens them as E30-04 says, beside the restored windows.
+- [ ] Tests for the saved list, a missing Space or monitor, and each per-window value.
+
+**Verification:** `pnpm test`; `cargo test`; manual: quit with three windows on two groups, zoomed differently, and
+start again.
+
+### E30-07 — A closed window releases what it held
+
+```yaml
+id: E30-07
+depends-on: [E30-01]
+refs: [.docs/plan/analysis/multi-window.md]
+covers: [ide-tools/fs-watch, ide-tools/lsp, ide-tools/source-control-logic]
+type: task
+scope: be
+size: M
+```
+
+**Goal:** When a window closes or reloads, the file watches, git watches and language servers it used are released, and
+two windows on the same project share one language server.
+
+**Acceptance criteria:**
+
+- [ ] File and git watches record their window and drop its references when it is destroyed or reloads.
+- [ ] Language servers record the windows that use them; a server stops when no window uses it, and a window opening a
+      project that already has a server joins it.
+- [ ] Tests for each release path.
+
+**Verification:** `cargo test`; manual: open a Rust project in two windows (one rust-analyzer), close both (none left).
+
+### E30-08 — Settings belongs to its window, and archiving what another window shows warns first
+
+```yaml
+id: E30-08
+depends-on: [E30-02]
+refs: [.docs/plan/analysis/multi-window.md]
+covers: [state-settings/settings-window-shell, state-settings/spaces-ui, app-shell/close-dialogs]
+type: task
+scope: ui
+size: M
+```
+
+**Goal:** Settings sits over the window it was opened from, shows that window's active group, and sends its requests to
+that window only (D14). Archiving or deleting a Space or group that another window shows warns first; then that window
+moves to another Space of its group, or to another group (D9).
+
+**Acceptance criteria:**
+
+- [ ] Opening Settings from a window makes that window its parent; opened again from another window, it moves there.
+      Closing that window moves Settings to another window, or closes it with the last one.
+- [ ] Settings › Spaces shows the opening window's active group; "Create" and "Edit theme" open the theme in the opening
+      window only, once.
+- [ ] Archiving or deleting a Space or group shown in another window first says which windows show it, with the
+      existing dialog pattern; afterwards those windows move to another Space of their group, or to another group, and
+      their terminals in it close.
+- [ ] "The last Space" and "the last group" rules count every window.
+- [ ] Tests for the parent, the routing, and archiving from a window and from Settings.
+
+**Verification:** `pnpm test`; manual: open Settings from each of two windows; archive from one window a Space the other
+shows.
+
+### E30-09 — Notifications across windows
+
+```yaml
+id: E30-09
+depends-on: [E30-01]
+refs: [.docs/plan/analysis/multi-window.md]
+covers: [agents/notification-routing, agents/notifications-bridge]
+type: task
+scope: ui
+size: M
+```
+
+**Goal:** One bell for the whole app. While any lut window is focused, an agent's alert shows there and clicking it
+brings up the agent's window; a native notification only when no lut window is focused (D11).
+
+**Acceptance criteria:**
+
+- [ ] The bell lists the notifications of every window, in every window.
+- [ ] The in-app alert shows in the focused window, whichever window the agent runs in; clicking it focuses the agent's
+      window, tab and pane.
+- [ ] A native notification is sent only when no lut window is focused; clicking it focuses the agent's window.
+- [ ] Each notification is delivered once, not once per window.
+- [ ] Tests for the routing with two windows.
+
+**Verification:** `pnpm test`; manual: an agent finishing in a background window alerts in the focused one.
+
+### E30-10 — Close-out: several windows
+
+```yaml
+id: E30-10
+depends-on: [E30-01, E30-02, E30-03, E30-04, E30-05, E30-06, E30-07, E30-08, E30-09]
+refs: [.docs/plan/README.md]
+covers: []
+type: closeout
+scope: none
+size: XS
+```
+
+**Goal:** Verify every item of this epic is delivered (validator coverage), run the epic's verification commands, and
+add any discovered work to plan.md (or state 'nothing new').
+
 ## Not planned
 
 - `TER-010` — P2: moving sessions between windows needs multiwindow (post-v1).
-- `PRJ-012` — P2: multiple windows per space (post-v1).
 - `UX-012` — P2: visual layout/window editor (post-v1).
 - `AGT-011` — P2: approve/deny permissions from the UI (post-v1); the existing decision broker stays as is.
 - `AGT-014` — P2: plugin system for more agent adapters (post-v1); existing adapters are kept.
-- `5.10:13` — Multiwindow is a later phase (post-v1).
 - `AGT-008` — P1: agent activity view; agent CLIs such as Claude Code already show it (decision 27).
 - `9.6:4` — Agent activity view (decision 27).
 - `F5:5` — Agent activity timeline and subagents (decision 27).
@@ -8277,11 +8609,7 @@ add any discovered work to plan.md (or state 'nothing new').
 - `16:13` — Done: an unusable Spaces file is set aside and lut starts with defaults (E16-03); a failing pane offers recovery without blocking the app (E15-01).
 - `8.4:5` — Done: restored tabs are cold, and each tab's shell starts the first time it is shown (`selectLiveTerminals`, `navigation/store.ts`); tabs are validated to 4 panes (E16-03).
 - `14.1:5` — Done: workspace authorization is unchanged; restored folders and each new pane folder are authorized (`useSpacesBoot.ts`, `useTerminalPanes.ts`).
-- `F7:1` — Multiwindow (post-v1).
-- `F7:2` — Multiwindow (post-v1).
 - `F7:3` — Multiwindow (post-v1).
-- `F7:4` — Multiwindow (post-v1).
-- `F7:gate` — Multiwindow gate (post-v1).
 - `agents/decision-client` — Frontend permission-decision client belongs to AGT-011 (P2, post-v1); kept dormant.
 - `PRJ-004` — Done: a restored pane opens an empty shell in its saved cwd and nothing is typed into it (decision 34, E17-17).
 - `F4:3` — Done: a restored pane opens an empty shell in its saved cwd and nothing is typed into it (decision 34, E17-17).

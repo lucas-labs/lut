@@ -38,17 +38,11 @@ the right-click > Open step. Postponed in E25-01; Windows is signed through Sign
 
 ## Multiwindow
 
-Several windows: PTY/renderer ownership per window, moving tabs/panes between windows, per-window space layouts, geometry restore per monitor. Needs a design of PTY and canvas ownership first (proposal 5.10, Phase 7).
+Several windows are planned in E30. What stays here: moving tabs and panes between windows (left out of E30, decision D17 in .docs/plan/analysis/multi-window.md) and a visual layout and window editor.
 
 - `TER-010` — P2 Mover sesiones entre ventanas
-- `PRJ-012` — P2 Ventanas múltiples por proyecto
 - `UX-012` — P2 Interfaz visual de edición de layout y gestión de ventanas
-- `5.10:13` — Multiwindow | Alto | Fase posterior | PTY/webview/renderer por ventana
-- `F7:1` — definir ownership de PTY/renderer por ventana
-- `F7:2` — creación/cierre de ventanas
 - `F7:3` — transferencia de tab/pane si se decide
-- `F7:4` — restauración de geometría por monitor
-- `F7:gate` — ventanas se recuperan sin crear sesiones huérfanas, sin leaks visibles y sin errores de foco/propiedad de PTY.
 
 ## Agent activity view
 
