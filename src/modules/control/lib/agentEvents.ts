@@ -7,7 +7,8 @@ import type {
   SubagentInfo,
   ToolInfo,
 } from '@/modules/agents/model';
-import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { listenToWindow } from '@/modules/platform';
+import type { UnlistenFn } from '@tauri-apps/api/event';
 
 export const AGENT_EVENT = 'lut:agent-event';
 export const TERMINAL_NOTIFICATION_EVENT = 'lut:terminal-notification';
@@ -161,7 +162,7 @@ function fanout<T>(eventName: string, parse: (payload: unknown) => T | null): Fa
   let attachResult: Promise<void> = Promise.resolve();
 
   const attach = () => {
-    const pending = listen<unknown>(eventName, (event) => {
+    const pending = listenToWindow<unknown>(eventName, (event) => {
       const value = parse(event.payload);
       if (value === null) return;
       for (const handler of handlers) {

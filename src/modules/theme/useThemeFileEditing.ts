@@ -40,15 +40,14 @@ async function ingestThemeFile(path: string): Promise<void> {
  */
 export function useThemeFileEditing({ openFileTab }: Params) {
   useEffect(() => {
-    type FileWrittenPayload = { path: string; source?: string };
-    const unlistenPromise = getCurrentWebviewWindow().listen<FileWrittenPayload>(
-      'fs:file-written',
-      (event) => {
-        if (event.payload.source !== 'editor') return;
-        if (!isThemeFilePath(event.payload.path)) return;
-        void ingestThemeFile(event.payload.path);
-      },
-    );
+    type FileWrittenPayload = { path: string; source?: string; window?: string };
+    const current = getCurrentWebviewWindow();
+    const unlistenPromise = current.listen<FileWrittenPayload>('fs:file-written', (event) => {
+      // Only the window that saved the theme file applies it, so it is saved once.
+      if (event.payload.source !== 'editor' || event.payload.window !== current.label) return;
+      if (!isThemeFilePath(event.payload.path)) return;
+      void ingestThemeFile(event.payload.path);
+    });
     return () => {
       void unlistenPromise.then((un) => un());
     };

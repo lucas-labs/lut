@@ -5,6 +5,7 @@ Status: survey, before planning. Nothing here is decided unless it says so.
 ## Why
 
 People work on several things at once. Today each launch of lut is a separate process. They all share the same store files, and the last one to write wins:
+
 - Spaces, tabs, groups, settings, themes and profiles revert or are lost;
 - the CLI outside lut stops finding a running lut.
 
@@ -93,10 +94,11 @@ Each window keeps its own full copy of the Spaces in zustand and writes all of i
 10. **Moving tabs between Spaces works on any Space id** (`navigation/store.ts:373-420`, `useWorkspaceCoordinator.ts:174-186`). A live terminal cannot move to another window: its session map and PTY owner are per webview. Moving to a Space shown in another window has to define what happens to the live terminal.
 11. **New Space names** use `Space ${groupSpaces.length+1}` (`useWorkspaceCoordinator.ts:88-95`), which can repeat across windows. Minor.
 12. **The store plugin itself:**
-   - it saves the whole cache with a plain `fs::write` (`store.rs:306-313`);
-   - it saves every store on exit (`lib.rs:467-480`);
-   - it never reloads from disk;
-   - `onChange` fires in every window of the process (`store://change` is broadcast, `store.rs:418-430`).
+
+- it saves the whole cache with a plain `fs::write` (`store.rs:306-313`);
+- it saves every store on exit (`lib.rs:467-480`);
+- it never reloads from disk;
+- `onChange` fires in every window of the process (`store://change` is broadcast, `store.rs:418-430`).
 
 ## 3. Routing: which window an action reaches
 
@@ -249,5 +251,6 @@ Each window keeps its own full copy of the Spaces in zustand and writes all of i
 - **D17. Moving a tab to another window:** not in the first version.
 
 Decided without asking (reversible):
+
 - Language servers are shared by windows that open the same project.
 - Every window uses the environment of the process (the first launch), as today inside one lut.

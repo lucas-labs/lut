@@ -23,4 +23,5 @@ pub mod updates;
 pub mod vibrancy;
 pub mod window_icon;
 pub mod window_presentation;
+pub mod windows;
 pub mod workspace;

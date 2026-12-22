@@ -34,7 +34,7 @@ const BUCKET_IDLE: Duration = Duration::from_secs(60);
 pub trait AgentHost: Send + Sync {
     fn pane(&self, pane_id: u32) -> Option<PaneTarget>;
     fn emit_event(&self, owner: &str, event: &AgentEvent);
-    fn emit_signal(&self, signal: AgentSignal);
+    fn emit_signal(&self, owner: &str, signal: AgentSignal);
 }
 
 pub struct TauriAgentHost<'a>(pub &'a tauri::AppHandle);
@@ -50,8 +50,8 @@ impl AgentHost for TauriAgentHost<'_> {
         let _ = self.0.emit_to(owner, AGENT_EVENT, event);
     }
 
-    fn emit_signal(&self, signal: AgentSignal) {
-        let _ = self.0.emit(SIGNAL_EVENT, signal);
+    fn emit_signal(&self, owner: &str, signal: AgentSignal) {
+        let _ = self.0.emit_to(owner, SIGNAL_EVENT, signal);
     }
 }
 
@@ -176,13 +176,18 @@ impl DecisionBroker {
         Ok((id, receiver))
     }
 
-    /// Delivers the user's answer; false when the request is gone.
-    pub fn resolve(&self, id: &str, decision: HookDecision) -> bool {
-        let entry = self
+    /// Delivers the answer `window` gave; false when the request is gone or was sent to
+    /// another window.
+    pub fn resolve(&self, id: &str, window: &str, decision: HookDecision) -> bool {
+        let mut pending = self
             .pending
             .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .remove(id);
+            .unwrap_or_else(|poison| poison.into_inner());
+        if pending.get(id).is_none_or(|entry| entry.window != window) {
+            return false;
+        }
+        let entry = pending.remove(id);
+        drop(pending);
         entry.is_some_and(|entry| entry.sender.send(decision).is_ok())
     }
 
@@ -481,7 +486,7 @@ fn handle_impl(
         }
     }
     let event = |facts: HookFacts| AgentEvent {
-        pane_id,
+        pane_id: target.leaf,
         pty_id: target.pty_id,
         agent,
         facts,
@@ -490,7 +495,7 @@ fn handle_impl(
     let preview = facts.permission.clone();
     host.emit_event(&target.owner, &event(facts));
     for transition in transitions {
-        host.emit_signal(transition.into_signal(target.pty_id));
+        host.emit_signal(&target.owner, transition.into_signal(target.pty_id));
     }
 
     let Some((wait, id, receiver)) = pending else {
@@ -551,14 +556,19 @@ pub fn agent_decisions_ready(
         .set_window_ready(webview.label(), ready);
 }
 
-/// Answers a pending permission request. False when it already ended.
+/// Answers a pending permission request from the window it was sent to. False when it already
+/// ended or belongs to another window.
 #[tauri::command]
 pub fn agent_decision_respond(
+    webview: tauri::Webview,
     state: tauri::State<'_, crate::modules::control::ControlState>,
     request_id: String,
     decision: HookDecision,
 ) -> bool {
-    state.hooks().broker.resolve(&request_id, decision)
+    state
+        .hooks()
+        .broker
+        .resolve(&request_id, webview.label(), decision)
 }
 
 #[cfg(test)]
@@ -580,6 +590,7 @@ pub(crate) mod test_host {
                     pty_id: 9,
                     owner: Arc::from("main"),
                     link: AgentLink::new(),
+                    leaf: 3,
                 })),
                 events: Mutex::new(Vec::new()),
                 signals: Mutex::new(Vec::new()),
@@ -607,7 +618,7 @@ pub(crate) mod test_host {
             self.events.lock().unwrap().push(event.clone());
         }
 
-        fn emit_signal(&self, signal: AgentSignal) {
+        fn emit_signal(&self, _: &str, signal: AgentSignal) {
             self.signals.lock().unwrap().push(format!(
                 "{}:{}",
                 signal.kind,
@@ -834,12 +845,13 @@ mod tests {
                 };
                 assert!(state.broker.resolve(
                     &id,
+                    "main",
                     HookDecision::Deny {
                         message: Some("no".into()),
                         interrupt: false
                     }
                 ));
-                assert!(!state.broker.resolve(&id, HookDecision::Ask));
+                assert!(!state.broker.resolve(&id, "main", HookDecision::Ask));
             })
         };
         let response = handle(
@@ -1240,7 +1252,7 @@ mod tests {
         };
         assert!(state
             .broker
-            .resolve(&id, HookDecision::Allow { remember: None }));
+            .resolve(&id, "main", HookDecision::Allow { remember: None }));
         let last = serving.join().unwrap();
         assert_eq!(
             result(&last),
@@ -1331,6 +1343,17 @@ mod tests {
         broker.reset_all();
         assert!(!broker.ui_ready("main"));
         assert_eq!(broker.len(), 0);
+    }
+
+    #[test]
+    fn only_the_window_a_decision_was_sent_to_can_answer_it() {
+        let broker = DecisionBroker::default();
+        broker.set_window_ready("main", true);
+        let (id, receiver) = broker.register(1, "main").unwrap();
+        assert!(!broker.resolve(&id, "window-1", HookDecision::Ask));
+        assert_eq!(broker.len(), 1);
+        assert!(broker.resolve(&id, "main", HookDecision::Ask));
+        assert!(matches!(receiver.try_recv(), Ok(HookDecision::Ask)));
     }
 
     #[test]

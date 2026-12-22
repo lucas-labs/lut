@@ -17,7 +17,8 @@ use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
 
 use crate::modules::agent_events::{self, AgentHost, HookState, TauriAgentHost};
-use crate::modules::{fs, workspace};
+use crate::modules::pty::PaneTarget;
+use crate::modules::{fs, windows, workspace};
 
 const CONTROL_EVENT: &str = "lut:control-request";
 const FRONTEND_TIMEOUT: Duration = Duration::from_secs(5);
@@ -48,7 +49,8 @@ struct PaneCredential {
 
 struct ControlCore {
     runtime: OnceLock<RuntimeInfo>,
-    frontend_ready: AtomicBool,
+    /// The windows that answer CLI requests.
+    ready_windows: Mutex<HashSet<String>>,
     shutting_down: AtomicBool,
     active_connections: AtomicUsize,
     pending: Mutex<HashMap<String, SyncSender<FrontendResponse>>>,
@@ -65,7 +67,7 @@ impl Default for ControlState {
     fn default() -> Self {
         Self(Arc::new(ControlCore {
             runtime: OnceLock::new(),
-            frontend_ready: AtomicBool::new(false),
+            ready_windows: Mutex::new(HashSet::new()),
             shutting_down: AtomicBool::new(false),
             active_connections: AtomicUsize::new(0),
             pending: Mutex::new(HashMap::new()),
@@ -161,9 +163,33 @@ impl ControlState {
         &self.0.hooks
     }
 
+    fn ready_windows(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
+        self.0
+            .ready_windows
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Records whether the window `label` answers CLI requests.
+    fn set_window_ready(&self, label: &str, ready: bool) {
+        let mut windows = self.ready_windows();
+        if ready {
+            windows.insert(label.to_string());
+        } else {
+            windows.remove(label);
+        }
+    }
+
+    /// The window's page reloads or the window is gone: it answers no CLI request and shows no
+    /// agent decision until its new page announces them, and the agents waiting on it go on.
+    pub fn window_gone(&self, label: &str) {
+        self.set_window_ready(label, false);
+        self.0.hooks.broker.set_window_ready(label, false);
+    }
+
     pub fn shutdown(&self) {
         self.0.shutting_down.store(true, Ordering::Release);
-        self.0.frontend_ready.store(false, Ordering::Release);
+        self.ready_windows().clear();
         self.0.hooks.broker.reset_all();
         self.0
             .panes
@@ -503,9 +529,11 @@ fn route_request(
     app: &tauri::AppHandle,
     state: &ControlState,
 ) -> ControlResponse {
-    if let Err(response) = authenticate(&request, state, &TauriAgentHost(app)) {
-        return response;
-    }
+    let host = TauriAgentHost(app);
+    let caller = match authenticate(&request, state, &host) {
+        Ok(pty) => pty.and_then(|pty| host.pane(pty)),
+        Err(response) => return response,
+    };
 
     match request.method.as_str() {
         METHOD_PING => ControlResponse::success(
@@ -524,7 +552,7 @@ fn route_request(
                 "methods": METHODS,
             }),
         ),
-        METHOD_IDENTIFY => forward_to_frontend(request, app, state),
+        METHOD_IDENTIFY => forward_to_frontend(request, caller, app, state),
         METHOD_OPEN => {
             let params: OpenParams = match serde_json::from_value(request.params.clone()) {
                 Ok(params) => params,
@@ -540,7 +568,7 @@ fn route_request(
                 Ok(params) => match serde_json::to_value(params) {
                     Ok(params) => {
                         request.params = params;
-                        forward_to_frontend(request, app, state)
+                        forward_to_frontend(request, caller, app, state)
                     }
                     Err(error) => ControlResponse::failure(
                         request.id,
@@ -617,18 +645,48 @@ fn normalize_open_target(
     Ok((params, canonical))
 }
 
+/// The window that answers a CLI request: the caller's pane's window, or, for a caller outside
+/// lut, the last focused window that answers requests (else any that does). `None` when that
+/// window does not answer requests yet.
+fn request_target(
+    caller_window: Option<&str>,
+    by_focus: &[String],
+    ready: &HashSet<String>,
+) -> Option<String> {
+    if let Some(window) = caller_window {
+        return ready.contains(window).then(|| window.to_string());
+    }
+    by_focus
+        .iter()
+        .find(|window| ready.contains(*window))
+        .cloned()
+        .or_else(|| ready.iter().min().cloned())
+}
+
 fn forward_to_frontend(
-    request: ControlRequest,
+    mut request: ControlRequest,
+    caller: Option<PaneTarget>,
     app: &tauri::AppHandle,
     state: &ControlState,
 ) -> ControlResponse {
-    if !state.0.frontend_ready.load(Ordering::Acquire) {
+    let by_focus = app
+        .try_state::<windows::FocusedWindows>()
+        .map(|focus| focus.by_focus())
+        .unwrap_or_default();
+    let target = request_target(
+        caller.as_ref().map(|pane| &*pane.owner),
+        &by_focus,
+        &state.ready_windows(),
+    );
+    let Some(target) = target else {
         return ControlResponse::failure(
             request.id,
             "frontend_not_ready",
             "lut is still restoring its workspace; try again shortly",
         );
-    }
+    };
+    // The window knows its panes by its own ids.
+    request.caller.pane_id = caller.map(|pane| pane.leaf);
 
     let id = request.id.clone();
     let (sender, receiver) = mpsc::sync_channel(1);
@@ -653,7 +711,7 @@ fn forward_to_frontend(
         params: request.params,
         caller: request.caller,
     };
-    if let Err(error) = app.emit_to("main", CONTROL_EVENT, frontend_request) {
+    if let Err(error) = app.emit_to(target.as_str(), CONTROL_EVENT, frontend_request) {
         state
             .0
             .pending
@@ -692,9 +750,14 @@ fn forward_to_frontend(
     }
 }
 
+/// Records whether the calling window answers CLI requests.
 #[tauri::command]
-pub fn control_frontend_ready(state: tauri::State<'_, ControlState>, ready: bool) {
-    state.0.frontend_ready.store(ready, Ordering::Release);
+pub fn control_frontend_ready(
+    webview: tauri::Webview,
+    state: tauri::State<'_, ControlState>,
+    ready: bool,
+) {
+    state.set_window_ready(webview.label(), ready);
 }
 
 #[tauri::command]
@@ -955,6 +1018,52 @@ mod tests {
             column: None,
             focus: true,
         }
+    }
+
+    fn windows(labels: &[&str]) -> HashSet<String> {
+        labels.iter().map(|label| label.to_string()).collect()
+    }
+
+    #[test]
+    fn a_pane_request_goes_to_its_window_and_waits_for_it_to_be_ready() {
+        let focus = ["window-1".to_string(), "main".to_string()];
+        let ready = windows(&["main", "window-1"]);
+        assert_eq!(
+            request_target(Some("main"), &focus, &ready).as_deref(),
+            Some("main")
+        );
+        // The pane's window reloads: the request is not sent to another window.
+        assert_eq!(request_target(Some("window-2"), &focus, &ready), None);
+    }
+
+    #[test]
+    fn a_request_from_outside_goes_to_the_last_focused_ready_window() {
+        let ready = windows(&["main", "window-1"]);
+        let focus = ["window-1".to_string(), "main".to_string()];
+        assert_eq!(
+            request_target(None, &focus, &ready).as_deref(),
+            Some("window-1")
+        );
+        // The last focused window is reloading: the next one answers.
+        let focus = ["window-2".to_string(), "main".to_string()];
+        assert_eq!(
+            request_target(None, &focus, &ready).as_deref(),
+            Some("main")
+        );
+        // No window was focused yet.
+        assert_eq!(request_target(None, &[], &ready).as_deref(), Some("main"));
+        assert_eq!(request_target(None, &focus, &windows(&[])), None);
+    }
+
+    #[test]
+    fn readiness_is_kept_and_cleared_per_window() {
+        let state = ControlState::default();
+        state.set_window_ready("main", true);
+        state.set_window_ready("window-1", true);
+        state.hooks().broker.set_window_ready("main", true);
+        state.window_gone("main");
+        assert_eq!(*state.ready_windows(), windows(&["window-1"]));
+        assert!(!state.hooks().broker.ui_ready("main"));
     }
 
     fn read_error(bytes: Vec<u8>) -> ReadRequestError {
@@ -1453,7 +1562,7 @@ mod tests {
                         thread::sleep(Duration::from_millis(5));
                     };
                 let decision = HookDecision::Allow { remember: Some(0) };
-                assert!(state.hooks().broker.resolve(&id, decision));
+                assert!(state.hooks().broker.resolve(&id, "main", decision));
             });
             let output = invoke(
                 &environment(&server, &server.token),

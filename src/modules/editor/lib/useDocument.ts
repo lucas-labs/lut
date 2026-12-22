@@ -71,8 +71,22 @@ export function useDocument({ path, onDirtyChange }: Options) {
     notifyDocumentSaved(path);
   }, [path]);
 
+  // Warns that the file changed on disk under unsaved edits, written by `by`; overwriting is an explicit user action
+  // from the toast.
+  const warnConflict = useCallback(
+    (by: string) => {
+      const name = path.split(/[\\/]/).pop() ?? path;
+      toast.warning('File changed on disk', {
+        id: `save-conflict:${path}`,
+        description: `${name} was modified by ${by} while you had unsaved changes. Overwrite to keep your version.`,
+        action: { label: 'Overwrite', onClick: () => void writeToDisk() },
+      });
+    },
+    [path, writeToDisk],
+  );
+
   // False when the write was withheld because the file changed on disk
-  // since load; overwriting is an explicit user action from the toast.
+  // since load.
   const saveNow = useCallback(async (): Promise<boolean> => {
     const known = diskMtimeRef.current;
     if (known !== null) {
@@ -80,18 +94,13 @@ export function useDocument({ path, onDirtyChange }: Options) {
         path,
       }).catch(() => null);
       if (stat && stat.mtime !== known) {
-        const name = path.split(/[\\/]/).pop() ?? path;
-        toast.warning('File changed on disk', {
-          id: `save-conflict:${path}`,
-          description: `${name} was modified by another program while you had unsaved changes. Overwrite to keep your version.`,
-          action: { label: 'Overwrite', onClick: () => void writeToDisk() },
-        });
+        warnConflict('another program');
         return false;
       }
     }
     await writeToDisk();
     return true;
-  }, [path, writeToDisk]);
+  }, [path, writeToDisk, warnConflict]);
 
   // Notify parent of dirty transitions.
   const onDirtyChangeRef = useRef(onDirtyChange);
@@ -182,6 +191,11 @@ export function useDocument({ path, onDirtyChange }: Options) {
     return true;
   }, [readFromDisk, adoptRead, path]);
 
+  // Another lut window saved this file: a clean buffer reloads, a dirty one warns now rather than on its next save.
+  const savedElsewhere = useCallback(() => {
+    if (!reload()) warnConflict('another lut window');
+  }, [reload, warnConflict]);
+
   const save = useCallback(async (): Promise<boolean> => {
     clearAutoSaveTimer();
     if (bufferRef.current === savedRef.current) return true;
@@ -222,5 +236,5 @@ export function useDocument({ path, onDirtyChange }: Options) {
 
   useEffect(() => clearAutoSaveTimer, [path, clearAutoSaveTimer]);
 
-  return { doc, dirty, onChange, save, reload, adoptDiskText, openAnyway };
+  return { doc, dirty, onChange, save, reload, savedElsewhere, adoptDiskText, openAnyway };
 }

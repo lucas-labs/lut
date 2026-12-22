@@ -1,5 +1,6 @@
 import { createCommandItems, type PaletteInitialMode } from '@/modules/command-palette';
 import type { SearchTarget } from '@/modules/header';
+import { openDevWindow } from '@/modules/platform';
 import { openSettingsWindow } from '@/modules/settings/openSettingsWindow';
 import type { SidebarViewId } from '@/modules/sidebar';
 import { activeGroupOf, liveGroups, useGroupSpaces, useSpaces } from '@/modules/spaces';
@@ -129,6 +130,12 @@ export function useCommandPalette({
             switchSpace,
             spaceGroups,
             newSpaceGroup: openNewSpaceGroup,
+            openDevWindow: import.meta.env.DEV
+              ? () =>
+                  void openDevWindow().catch((error) =>
+                    console.error('[lut] new window failed:', error),
+                  )
+              : undefined,
           })
         : [],
     [

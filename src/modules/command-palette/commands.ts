@@ -93,6 +93,8 @@ export type CommandPaletteActionContext = {
   /** The Space groups that are not archived; switching between them shows once there are two. */
   spaceGroups: { id: string; name: string }[];
   newSpaceGroup: () => void;
+  /** Opens another terminal window; development builds only, so the row shows only when set. */
+  openDevWindow?: () => void;
 };
 
 const noop = () => {};
@@ -444,5 +446,17 @@ export function createCommandItems(ctx: CommandPaletteActionContext): PaletteIte
       shortcutId: 'explorer.toggleHidden',
       run: ctx.toggleHiddenFiles,
     },
+    ...(ctx.openDevWindow
+      ? [
+          {
+            id: 'window.newDev',
+            title: 'New window (dev)',
+            group: 'General',
+            keywords: ['window', 'new window', 'dev'],
+            icon: TerminalIcon,
+            run: ctx.openDevWindow,
+          } satisfies PaletteItem,
+        ]
+      : []),
   ];
 }

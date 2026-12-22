@@ -10,6 +10,30 @@ type Params = {
   editorRefs: RefObject<Map<number, EditorPaneHandle>>;
 };
 
+/** What `fs_write_file` reports: the file, who wrote it, and the window that saved it. */
+export type FileWrittenPayload = { path: string; source?: string; window?: string };
+
+/**
+ * Brings this window's editor tabs of a file in line with a write: this window's own editor saves are skipped, another
+ * window's editor save reloads a clean tab or warns a dirty one, and any other write reloads clean tabs.
+ */
+export function applyFileWritten(
+  payload: FileWrittenPayload,
+  ownWindow: string,
+  tabs: Tab[],
+  editors: Map<number, EditorPaneHandle>,
+): void {
+  const fromEditor = payload.source === 'editor';
+  if (fromEditor && payload.window === ownWindow) return;
+  const normalizedPath = payload.path.replace(/\\/g, '/');
+  for (const t of tabs) {
+    if (t.kind !== 'editor' || t.path.replace(/\\/g, '/') !== normalizedPath) continue;
+    const editor = editors.get(t.id);
+    if (fromEditor) editor?.savedElsewhere();
+    else editor?.reload();
+  }
+}
+
 /**
  * Keeps open editor tabs in sync with on-disk changes: reloads on applied AI
  * diffs, external writes, and fs-watch events, and maintains the watch set for
@@ -17,20 +41,15 @@ type Params = {
  */
 export function useEditorFileSync({ tabs, editorRefs }: Params) {
   useEffect(() => {
-    type FileWrittenPayload = { path: string; source?: string };
-    const unlistenPromise = getCurrentWebviewWindow().listen<FileWrittenPayload>(
-      'fs:file-written',
-      (event) => {
-        if (event.payload.source === 'editor') return;
-        const normalizedPath = event.payload.path.replace(/\\/g, '/');
-        const currentTabs = useNavigationStore.getState().tabs;
-        for (const t of currentTabs) {
-          if (t.kind !== 'editor') continue;
-          if (t.path.replace(/\\/g, '/') === normalizedPath) {
-            editorRefs.current.get(t.id)?.reload();
-          }
-        }
-      },
+    const current = getCurrentWebviewWindow();
+    const ownWindow = current.label;
+    const unlistenPromise = current.listen<FileWrittenPayload>('fs:file-written', (event) =>
+      applyFileWritten(
+        event.payload,
+        ownWindow,
+        useNavigationStore.getState().tabs,
+        editorRefs.current,
+      ),
     );
     return () => {
       void unlistenPromise.then((un) => un());

@@ -131,6 +131,8 @@ struct FileWrittenEvent {
     path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<String>,
+    /// The window that saved: the others reload their copy or warn about it.
+    window: String,
 }
 
 /// Returns the new mtime so the editor can track disk state for conflict
@@ -141,6 +143,7 @@ pub async fn fs_write_file(
     content: String,
     source: Option<String>,
     app: tauri::AppHandle,
+    webview: tauri::Webview,
     index: tauri::State<'_, FileIndexState>,
 ) -> Result<u64, String> {
     let index = index.inner().clone();
@@ -162,7 +165,15 @@ pub async fn fs_write_file(
         Ok((path, mtime))
     })
     .await?;
-    let _ = app.emit("fs:file-written", FileWrittenEvent { path, source });
+    let window = webview.label().to_string();
+    let _ = app.emit(
+        "fs:file-written",
+        FileWrittenEvent {
+            path,
+            source,
+            window,
+        },
+    );
 
     Ok(mtime)
 }
@@ -247,6 +258,19 @@ fn stat_path(path: String) -> Result<FileStat, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_saved_file_names_the_window_that_saved_it() {
+        let event = super::FileWrittenEvent {
+            path: "/p/a.rs".into(),
+            source: Some("editor".into()),
+            window: "window-1".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            serde_json::json!({ "path": "/p/a.rs", "source": "editor", "window": "window-1" })
+        );
+    }
+
     use super::*;
 
     #[test]

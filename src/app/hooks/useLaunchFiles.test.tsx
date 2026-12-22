@@ -12,15 +12,12 @@ const ipc = vi.hoisted(() => ({
   drains: 0,
 }));
 
-vi.mock('@tauri-apps/api/event', () => ({
-  listen: async (event: string, handler: (e: { payload: string[] }) => void) => {
+vi.mock('@/modules/platform', () => ({
+  listenToWindow: async (event: string, handler: (e: { payload: string[] }) => void) => {
     if (event === 'lut:open-file') ipc.handler = handler;
     if (ipc.gate) await ipc.gate;
     return ipc.unlisten;
   },
-}));
-
-vi.mock('@/modules/platform', () => ({
   consumeLaunchFiles: async () => {
     ipc.drains++;
     const files = ipc.launchFiles;

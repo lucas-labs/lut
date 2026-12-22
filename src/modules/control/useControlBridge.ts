@@ -1,8 +1,7 @@
 import { DEFAULT_SPACE_ID, useNavigationStore } from '@/modules/navigation';
-import { bringWindowToFront } from '@/modules/platform';
+import { bringWindowToFront, currentWindowLabel, listenToWindow } from '@/modules/platform';
 import { useSpaces } from '@/modules/spaces';
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import { useEffect } from 'react';
 import { resolveControlContext } from './lib/context';
 import { createReadinessQueue } from './lib/readiness';
@@ -96,6 +95,7 @@ async function handleRequest(
   try {
     const { tabs, activeId } = useNavigationStore.getState();
     const context = resolveControlContext(
+      currentWindowLabel(),
       tabs,
       activeId,
       useSpaces.getState().activeId ?? DEFAULT_SPACE_ID,
@@ -156,7 +156,7 @@ export function useControlBridge({ ready, onOpen }: UseControlBridgeOptions): vo
     let disposed = false;
     let unlisten: (() => void) | undefined;
 
-    void listen<ControlRequest>('lut:control-request', (event) => {
+    void listenToWindow<ControlRequest>('lut:control-request', (event) => {
       void handleRequest(event.payload, onOpen);
     })
       .then((stop) => {

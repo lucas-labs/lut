@@ -5,10 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useThemeFileEditing } from './useThemeFileEditing';
 
 const written = vi.hoisted(() => ({
-  handler: null as ((e: { payload: { path: string; source?: string } }) => void) | null,
+  handler: null as ((e: { payload: { path: string; source?: string; window?: string } }) => void) | null,
 }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
   getCurrentWebviewWindow: () => ({
+    label: 'main',
     listen: (_name: string, handler: typeof written.handler) => {
       written.handler = handler;
       return Promise.resolve(() => {});
@@ -39,9 +40,9 @@ function Harness() {
   return null;
 }
 
-async function save(path: string) {
+async function save(path: string, window = 'main') {
   await act(async () => {
-    written.handler?.({ payload: { path, source: 'editor' } });
+    written.handler?.({ payload: { path, source: 'editor', window } });
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
@@ -75,6 +76,11 @@ describe('useThemeFileEditing', () => {
     await save('C:\\config\\themes\\mine.lut-theme');
     expect(custom.saveCustomTheme).toHaveBeenCalledWith(theme);
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('leaves a theme file saved in another window to that window', async () => {
+    await save('C:\\config\\themes\\mine.lut-theme', 'window-1');
+    expect(files.readThemeFile).not.toHaveBeenCalled();
   });
 
   it('ignores files that are not theme files', async () => {

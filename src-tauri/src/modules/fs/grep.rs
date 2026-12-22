@@ -162,12 +162,13 @@ fn search_tree(
 /// stops even though it is still occupying a blocking thread.
 #[tauri::command]
 pub async fn fs_grep_interactive(
+    webview: tauri::Webview,
     supersede: State<'_, Supersede>,
     pattern: String,
     root: String,
     max_results: Option<usize>,
 ) -> Result<GrepResponse, String> {
-    let ticket = supersede.begin(INTERACTIVE_KEY);
+    let ticket = supersede.begin_for(webview.label(), INTERACTIVE_KEY);
     blocking(move || run_grep_interactive(pattern, root, max_results, &|| ticket.is_superseded()))
         .await
 }

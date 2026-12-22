@@ -32,9 +32,9 @@ const tabs: Tab[] = [
 ];
 
 describe('resolveControlContext', () => {
-  it('targets the calling pane instead of ambient UI focus', () => {
-    expect(resolveControlContext(tabs, 20, 'active-space', 13)).toEqual({
-      window_id: 'main',
+  it('targets the calling pane in its own window instead of ambient UI focus', () => {
+    expect(resolveControlContext('window-2', tabs, 20, 'active-space', 13)).toEqual({
+      window_id: 'window-2',
       space_id: 'agent-space',
       tab_id: 10,
       pane_id: 13,
@@ -43,7 +43,7 @@ describe('resolveControlContext', () => {
   });
 
   it('falls back to the active context for an external CLI', () => {
-    expect(resolveControlContext(tabs, 20, 'active-space')).toEqual({
+    expect(resolveControlContext('main', tabs, 20, 'active-space')).toEqual({
       window_id: 'main',
       space_id: 'active-space',
       tab_id: 20,
@@ -53,6 +53,6 @@ describe('resolveControlContext', () => {
   });
 
   it('does not trust a stale caller pane id', () => {
-    expect(resolveControlContext(tabs, 20, 'active-space', 999).source).toBe('active');
+    expect(resolveControlContext('main', tabs, 20, 'active-space', 999).source).toBe('active');
   });
 });

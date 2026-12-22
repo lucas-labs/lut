@@ -70,6 +70,7 @@ const MAX_SEARCH_LIMIT: usize = 1000;
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn fs_search(
+    webview: tauri::Webview,
     index: State<'_, FileIndexState>,
     supersede: State<'_, Supersede>,
     root: String,
@@ -84,7 +85,9 @@ pub async fn fs_search(
         files_only: files_only.unwrap_or(false),
         with_indices: with_indices.unwrap_or(false),
     };
-    let ticket = request_key.as_deref().map(|key| supersede.begin(key));
+    let ticket = request_key
+        .as_deref()
+        .map(|key| supersede.begin_for(webview.label(), key));
     let index = index.inner().clone();
     blocking(move || {
         let cancelled = || ticket.as_ref().is_some_and(|t| t.is_superseded());
@@ -170,6 +173,7 @@ fn search_key(root_path: &Path, show_hidden: Option<bool>) -> IndexKey {
 /// the first real query does not pay for the walk.
 #[tauri::command]
 pub async fn fs_warm_index(
+    webview: tauri::Webview,
     index: State<'_, FileIndexState>,
     supersede: State<'_, Supersede>,
     root: String,
@@ -177,7 +181,9 @@ pub async fn fs_warm_index(
     request_key: Option<String>,
     cancel: Option<bool>,
 ) -> Result<(), String> {
-    let ticket = request_key.as_deref().map(|key| supersede.begin(key));
+    let ticket = request_key
+        .as_deref()
+        .map(|key| supersede.begin_for(webview.label(), key));
     if cancel.unwrap_or(false) {
         return Ok(());
     }

@@ -7,7 +7,13 @@ const native = vi.hoisted(() => ({
   unlisten: vi.fn(),
 }));
 
-vi.mock('@tauri-apps/api/event', () => ({ listen: native.listen }));
+// Per-window events are heard through this window's own listener.
+vi.mock('@tauri-apps/api/webviewWindow', () => ({
+  getCurrentWebviewWindow: () => ({
+    label: 'main',
+    listen: (...args: unknown[]) => native.listen(...args),
+  }),
+}));
 
 async function load() {
   vi.resetModules();
