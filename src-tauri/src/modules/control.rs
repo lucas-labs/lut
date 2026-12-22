@@ -363,8 +363,8 @@ fn serve_connection(
     };
     let response = if request.method == METHOD_HOOK {
         match authenticate(&request, state, host) {
-            Ok(Some(pty_id)) => {
-                agent_events::handle_bound(stream, &request, state.hooks(), host, pty_id)
+            Ok(Some(pane)) => {
+                agent_events::handle_bound(stream, &request, state.hooks(), host, pane.pty_id)
             }
             Ok(None) => unreachable!("hook authentication requires a pane credential"),
             Err(response) => response,
@@ -428,7 +428,7 @@ fn authenticate(
     request: &ControlRequest,
     state: &ControlState,
     host: &dyn AgentHost,
-) -> Result<Option<u32>, ControlResponse> {
+) -> Result<Option<PaneTarget>, ControlResponse> {
     if !valid_request_id(&request.id) {
         return Err(ControlResponse::failure(
             SERVER_RESPONSE_ID,
@@ -499,13 +499,13 @@ fn authenticate(
     {
         return Err(unauthorized());
     }
-    if host
+    let Some(target) = host
         .pane(pane)
-        .is_none_or(|p| p.pty_id != credential.pty_id)
-    {
+        .filter(|target| target.pty_id == credential.pty_id)
+    else {
         panes.remove(&pane);
         return Err(unauthorized());
-    }
+    };
     if request.method == METHOD_HOOK {
         if !credential.seen.insert(request.id.clone()) {
             return Err(ControlResponse::failure(
@@ -521,7 +521,7 @@ fn authenticate(
             }
         }
     }
-    Ok(Some(credential.pty_id))
+    Ok(Some(target))
 }
 
 fn route_request(
@@ -531,7 +531,7 @@ fn route_request(
 ) -> ControlResponse {
     let host = TauriAgentHost(app);
     let caller = match authenticate(&request, state, &host) {
-        Ok(pty) => pty.and_then(|pty| host.pane(pty)),
+        Ok(caller) => caller,
         Err(response) => return response,
     };
 
@@ -1358,12 +1358,15 @@ mod tests {
             assert!(authenticate(&request, &server.state, server.host.as_ref()).is_err());
             request.method = METHOD_HOOK.into();
             assert_eq!(
-                authenticate(&request, &server.state, server.host.as_ref()).unwrap(),
+                authenticate(&request, &server.state, server.host.as_ref())
+                    .unwrap()
+                    .map(|pane| pane.pty_id),
                 Some(9)
             );
             assert_eq!(
                 authenticate(&request, &server.state, server.host.as_ref())
-                    .unwrap_err()
+                    .err()
+                    .unwrap()
                     .error
                     .unwrap()
                     .code,
@@ -1379,7 +1382,9 @@ mod tests {
                 .activate_shell(&fresh, 10, server.host.as_ref());
             request.token = fresh.token;
             assert_eq!(
-                authenticate(&request, &server.state, server.host.as_ref()).unwrap(),
+                authenticate(&request, &server.state, server.host.as_ref())
+                    .unwrap()
+                    .map(|pane| pane.pty_id),
                 Some(10)
             );
             request.id = "hook-3".into();
@@ -1388,8 +1393,37 @@ mod tests {
             request.token = TOKEN.into();
             request.method = METHOD_PING.into();
             assert_eq!(
-                authenticate(&request, &server.state, server.host.as_ref()).unwrap(),
+                authenticate(&request, &server.state, server.host.as_ref())
+                    .unwrap()
+                    .map(|pane| pane.pty_id),
                 None
+            );
+        }
+
+        #[test]
+        fn a_pane_request_keeps_its_window_and_a_closed_pane_is_refused() {
+            let server = serve();
+            let request = ControlRequest {
+                protocol: PROTOCOL_VERSION,
+                id: "identify".into(),
+                token: server.token.clone(),
+                method: METHOD_IDENTIFY.into(),
+                params: json!({}),
+                caller: lut_control_protocol::CallerContext { pane_id: Some(3) },
+            };
+            let pane = authenticate(&request, &server.state, server.host.as_ref())
+                .unwrap()
+                .unwrap();
+            assert_eq!((&*pane.owner, pane.leaf), ("main", 3));
+            *server.host.live.lock().unwrap() = None;
+            assert_eq!(
+                authenticate(&request, &server.state, server.host.as_ref())
+                    .err()
+                    .unwrap()
+                    .error
+                    .unwrap()
+                    .code,
+                "unauthorized"
             );
         }
 
@@ -1473,7 +1507,8 @@ mod tests {
             };
             let pty = authenticate(&request, &server.state, server.host.as_ref())
                 .unwrap()
-                .unwrap();
+                .unwrap()
+                .pty_id;
             assert_eq!(pty, 9);
             server.host.live.lock().unwrap().as_mut().unwrap().pty_id = 10;
             let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();

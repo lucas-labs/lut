@@ -75,3 +75,53 @@ describe('useDocument when another window saves the file', () => {
     );
   });
 });
+
+describe('useDocument when edits start while the reload reads', () => {
+  it('warns instead of dropping the read in silence', async () => {
+    let finish: (value: unknown) => void = () => {};
+    mocks.invoke.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    act(() => current().savedElsewhere());
+    act(() => current().onChange('fn main() { todo!() }'));
+    await settle();
+    expect(mocks.toast.warning).not.toHaveBeenCalled();
+    await act(async () => finish({ kind: 'text', content: 'fn other() {}', size: 13, mtime: 2 }));
+    await settle();
+    expect(mocks.toast.warning).toHaveBeenCalledWith(
+      'File changed on disk',
+      expect.objectContaining({ id: 'save-conflict:C:\\p\\a.rs' }),
+    );
+    expect(current().doc).toMatchObject({ content: 'fn main() {}' });
+  });
+});
+
+describe('useDocument saving', () => {
+  const writes = () => mocks.invoke.mock.calls.filter(([command]) => command === 'fs_write_file');
+
+  it('sends the mtime it loaded, so the backend can withhold a write over a newer file', async () => {
+    mocks.invoke.mockResolvedValueOnce({ kind: 'written', mtime: 5 });
+    act(() => current().onChange('fn main() { todo!() }'));
+    await settle();
+    let saved = false;
+    await act(async () => {
+      saved = await current().save();
+    });
+    expect(saved).toBe(true);
+    expect(writes()[0][1]).toMatchObject({ expectedMtime: 1, source: 'editor' });
+  });
+
+  it('warns on a conflict, and Overwrite writes without the check', async () => {
+    mocks.invoke.mockResolvedValueOnce({ kind: 'conflict' });
+    act(() => current().onChange('fn main() { todo!() }'));
+    await settle();
+    let saved = true;
+    await act(async () => {
+      saved = await current().save();
+    });
+    expect(saved).toBe(false);
+    const [, options] = mocks.toast.warning.mock.calls[0];
+    mocks.invoke.mockResolvedValueOnce({ kind: 'written', mtime: 6 });
+    await act(async () => options.action.onClick());
+    await settle();
+    expect(writes()[1][1]).toMatchObject({ expectedMtime: null });
+  });
+});

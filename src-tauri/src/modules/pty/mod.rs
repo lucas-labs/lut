@@ -18,7 +18,7 @@ mod wire;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::thread;
 
 use portable_pty::PtySize;
@@ -59,6 +59,9 @@ pub struct PtyState {
     hub: Hub,
     /// Resolved from the app's config on the first `lut-pty` request.
     origins: OnceLock<gate::AllowedOrigins>,
+    /// How many times each window's terminals were closed (reload, close). A terminal that was
+    /// still starting then is not registered: nothing would be left to close it.
+    closings: Mutex<HashMap<String, u64>>,
 }
 
 impl Default for PtyState {
@@ -68,6 +71,7 @@ impl Default for PtyState {
             next_id: AtomicU32::new(1),
             hub: Hub::new(),
             origins: OnceLock::new(),
+            closings: Mutex::new(HashMap::new()),
         }
     }
 }
@@ -100,8 +104,35 @@ impl PtyState {
         })
     }
 
-    /// Removes from the registry every terminal the window `label` owns.
+    /// How many times the window `label`'s terminals were closed.
+    fn closings(&self, label: &str) -> u64 {
+        let closings = self.closings.lock().unwrap_or_else(|e| e.into_inner());
+        closings.get(label).copied().unwrap_or(0)
+    }
+
+    /// Registers a terminal that started, unless its window's terminals were closed since it
+    /// began (`closings` is the count it saw); then closes it and returns false.
+    fn publish(&self, id: u32, session: Arc<Session>, closings: u64) -> bool {
+        let mut sessions = self.sessions.write().unwrap();
+        if self.closings(&session.owner) != closings {
+            drop(sessions);
+            self.hub.submit(Command::Unregister { id });
+            reap(id, session, "window closed while it started");
+            return false;
+        }
+        sessions.insert(id, session);
+        true
+    }
+
+    /// Removes from the registry every terminal the window `label` owns. Counted first, so a
+    /// terminal still starting is closed when it finishes (`publish`).
     fn remove_owned(&self, label: &str) -> Vec<(u32, Arc<Session>)> {
+        *self
+            .closings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(label.to_string())
+            .or_default() += 1;
         let mut sessions = self.sessions.write().unwrap();
         let ids: Vec<u32> = sessions
             .iter()
@@ -289,6 +320,7 @@ pub async fn pty_open(
     colors: Option<TerminalColors>,
 ) -> Result<PtyOpened, LaunchError> {
     let id = state.next_id.fetch_add(1, Ordering::Relaxed);
+    let closings = state.closings(webview.label());
     let shell_control = control.inner().clone();
     let control_app = app.clone();
     let owner: Arc<str> = Arc::from(webview.label());
@@ -368,7 +400,9 @@ pub async fn pty_open(
             log::error!("pty_open failed: {e}");
             e
         })?;
-    state.sessions.write().unwrap().insert(id, session);
+    if !state.publish(id, session, closings) {
+        return Err(LaunchError::spawn_failed("the window closed or reloaded"));
+    }
     if let Some(env) = credential {
         control.activate_shell(
             &env,
@@ -812,6 +846,19 @@ mod launch_tests {
     }
 }
 
+#[cfg(test)]
+mod closing_tests {
+    use super::*;
+
+    #[test]
+    fn closing_a_windows_terminals_is_counted_for_that_window_only() {
+        let state = PtyState::default();
+        state.close_owner("window-1");
+        state.destroy_webview("window-1");
+        assert_eq!((state.closings("window-1"), state.closings("main")), (2, 0));
+    }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::session::{spawn_with, Host};
@@ -930,6 +977,26 @@ mod tests {
         assert!(state.sessions.read().unwrap().get(&1).is_none());
         assert!(state.sessions.read().unwrap().get(&2).is_some());
         assert!(!theirs.queue_closed());
+        if let Some(session) = state.take(2) {
+            reap(2, session, "test cleanup");
+        }
+    }
+
+    #[test]
+    fn a_terminal_that_finishes_starting_after_its_window_closed_is_closed() {
+        let state = Arc::new(PtyState::default());
+        let closings = state.closings("window-1");
+        let late = open(&state, 1, "window-1");
+        let session = state.take(1).unwrap();
+        state.close_owner("window-1");
+        assert!(!state.publish(1, session, closings));
+        assert!(state.sessions.read().unwrap().get(&1).is_none());
+        wait_for("the late terminal to close", || late.queue_closed());
+        // A terminal that started after the closing is registered.
+        let fresh = open(&state, 2, "window-1");
+        let session = state.take(2).unwrap();
+        assert!(state.publish(2, session, state.closings("window-1")));
+        drop(fresh);
         if let Some(session) = state.take(2) {
             reap(2, session, "test cleanup");
         }

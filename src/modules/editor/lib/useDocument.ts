@@ -11,7 +11,7 @@ type ReadResult =
   | { kind: 'binary'; size: number }
   | { kind: 'toolarge'; size: number; limit: number };
 
-type FileStat = { size: number; mtime: number; kind: string };
+type WriteResult = { kind: 'written'; mtime: number } | { kind: 'conflict' };
 
 /// Mirrors FORCE_MAX_READ_BYTES in src-tauri fs/file.rs.
 export const FORCE_READ_LIMIT = 50 * 1024 * 1024;
@@ -57,19 +57,27 @@ export function useDocument({ path, onDirtyChange }: Options) {
 
   const diskMtimeRef = useRef<number | null>(null);
 
-  const writeToDisk = useCallback(async () => {
-    const content = bufferRef.current;
-    const mtime = await invoke<number>('fs_write_file', {
-      path,
-      content: restoreEol(content, eolRef.current),
-      source: 'editor',
-    });
-    diskMtimeRef.current = mtime;
-    savedRef.current = content;
-    // Edits typed while the write was in flight must stay dirty.
-    setDirty(bufferRef.current !== content);
-    notifyDocumentSaved(path);
-  }, [path]);
+  // Writes the buffer unless the file changed on disk since `expectedMtime` (null writes anyway); false when withheld.
+  // The backend checks and writes in one step, so two windows saving at once cannot both pass.
+  const writeToDisk = useCallback(
+    async (expectedMtime: number | null): Promise<boolean> => {
+      const content = bufferRef.current;
+      const result = await invoke<WriteResult>('fs_write_file', {
+        path,
+        content: restoreEol(content, eolRef.current),
+        source: 'editor',
+        expectedMtime,
+      });
+      if (result.kind === 'conflict') return false;
+      diskMtimeRef.current = result.mtime;
+      savedRef.current = content;
+      // Edits typed while the write was in flight must stay dirty.
+      setDirty(bufferRef.current !== content);
+      notifyDocumentSaved(path);
+      return true;
+    },
+    [path],
+  );
 
   // Warns that the file changed on disk under unsaved edits, written by `by`; overwriting is an explicit user action
   // from the toast.
@@ -79,7 +87,7 @@ export function useDocument({ path, onDirtyChange }: Options) {
       toast.warning('File changed on disk', {
         id: `save-conflict:${path}`,
         description: `${name} was modified by ${by} while you had unsaved changes. Overwrite to keep your version.`,
-        action: { label: 'Overwrite', onClick: () => void writeToDisk() },
+        action: { label: 'Overwrite', onClick: () => void writeToDisk(null) },
       });
     },
     [path, writeToDisk],
@@ -88,19 +96,10 @@ export function useDocument({ path, onDirtyChange }: Options) {
   // False when the write was withheld because the file changed on disk
   // since load.
   const saveNow = useCallback(async (): Promise<boolean> => {
-    const known = diskMtimeRef.current;
-    if (known !== null) {
-      const stat = await invoke<FileStat>('fs_stat', {
-        path,
-      }).catch(() => null);
-      if (stat && stat.mtime !== known) {
-        warnConflict('another program');
-        return false;
-      }
-    }
-    await writeToDisk();
-    return true;
-  }, [path, writeToDisk, warnConflict]);
+    if (await writeToDisk(diskMtimeRef.current)) return true;
+    warnConflict('another program');
+    return false;
+  }, [writeToDisk, warnConflict]);
 
   // Notify parent of dirty transitions.
   const onDirtyChangeRef = useRef(onDirtyChange);
@@ -178,22 +177,31 @@ export function useDocument({ path, onDirtyChange }: Options) {
   }, [readFromDisk, adoptRead]);
 
   // Skipped while dirty: never clobber unsaved edits. Re-checked when the
-  // read resolves, since typing can start while it is in flight.
-  const reload = useCallback((): boolean => {
-    if (dirtyRef.current) return false;
-    void readFromDisk(forceRef.current)
-      .then((res) => {
-        if (!dirtyRef.current) adoptRead(res, true);
-      })
-      // Transient failures (e.g. ENOENT mid atomic-rename) must not replace
-      // a healthy buffer with an error screen.
-      .catch((e) => console.warn('[editor] reload failed', path, e));
-    return true;
-  }, [readFromDisk, adoptRead, path]);
+  // read resolves, since typing can start while it is in flight. `onSkipped`
+  // runs when either check skips it.
+  const reload = useCallback(
+    (onSkipped?: () => void): boolean => {
+      if (dirtyRef.current) {
+        onSkipped?.();
+        return false;
+      }
+      void readFromDisk(forceRef.current)
+        .then((res) => {
+          if (!dirtyRef.current) adoptRead(res, true);
+          else onSkipped?.();
+        })
+        // Transient failures (e.g. ENOENT mid atomic-rename) must not replace
+        // a healthy buffer with an error screen.
+        .catch((e) => console.warn('[editor] reload failed', path, e));
+      return true;
+    },
+    [readFromDisk, adoptRead, path],
+  );
 
-  // Another lut window saved this file: a clean buffer reloads, a dirty one warns now rather than on its next save.
+  // Another lut window saved this file: a clean buffer reloads, a dirty one warns now rather than on its next save,
+  // also when edits start while the reload reads.
   const savedElsewhere = useCallback(() => {
-    if (!reload()) warnConflict('another lut window');
+    reload(() => warnConflict('another lut window'));
   }, [reload, warnConflict]);
 
   const save = useCallback(async (): Promise<boolean> => {

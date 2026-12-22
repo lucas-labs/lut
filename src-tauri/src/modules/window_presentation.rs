@@ -93,15 +93,13 @@ impl WindowPresentationState {
     #[cfg(any(target_os = "macos", test))]
     fn apply(&self, label: &str, change: Change) -> Option<Changed> {
         let mut presentations = self.lock();
-        let sleeping = presentations.sleeping;
-        let snapshot =
-            presentations
-                .windows
-                .entry(label.to_string())
-                .or_insert(PresentationSnapshot {
-                    sleeping,
-                    ..PresentationSnapshot::default()
-                });
+        // A new window starts shown, as its terminals do natively; the machine's sleep then
+        // arrives as a change, so a window first seen asleep is hidden natively too.
+        let change = Change {
+            sleeping: Some(presentations.sleeping),
+            ..change
+        };
+        let snapshot = presentations.windows.entry(label.to_string()).or_default();
         let was_hidden = snapshot.hidden();
         snapshot.update(change).map(|next| Changed {
             label: label.to_string(),
@@ -373,8 +371,10 @@ mod tests {
         let mut labels: Vec<&str> = slept.iter().map(|c| c.label.as_str()).collect();
         labels.sort_unstable();
         assert_eq!(labels, ["main", "window-1"]);
-        // A window first seen while the machine sleeps starts asleep.
+        // A window first seen while the machine sleeps starts asleep, and is hidden natively.
         assert!(state.snapshot("window-2").sleeping);
+        let changed = state.apply("window-2", occluded(false)).unwrap();
+        assert!(!changed.was_hidden && changed.next.hidden());
 
         state.forget("main");
         assert!(!state.snapshot("main").occluded);
