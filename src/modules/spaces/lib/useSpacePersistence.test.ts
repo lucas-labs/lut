@@ -1,9 +1,18 @@
+// @vitest-environment happy-dom
+import { initialNavigationData, useNavigationStore } from '@/modules/navigation';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('./store', () => ({ saveState: vi.fn() }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { freshTerminalTab } = await import('./serialize');
-const { spaceWrites } = await import('./useSpacePersistence');
+vi.mock('@tauri-apps/api/core', async () => (await import('./fakeSpacesBackend')).tauriCore);
+vi.mock('@tauri-apps/api/event', async () => (await import('./fakeSpacesBackend')).tauriEvent);
+
+const { loadSpaces, spacesBackend } = await import('./fakeSpacesBackend');
+const { freshTerminalTab, serializeTabs } = await import('./serialize');
+const { spaceWrites, useSpacePersistence } = await import('./useSpacePersistence');
+const { useSpaces } = await import('./useSpaces');
 type LastWrite = import('./useSpacePersistence').LastWrite;
 type SpaceMeta = import('./store').SpaceMeta;
 
@@ -97,5 +106,32 @@ describe('spaceWrites', () => {
       last,
     );
     expect(writes).toEqual([{ spaceId: 'a', state: { tabs: [], activeTabIndex: 0 } }]);
+  });
+});
+
+describe('useSpacePersistence', () => {
+  it('writes only the Spaces whose tabs changed in this window', async () => {
+    vi.useFakeTimers();
+    const tabs = [tab('a', 'C:/a'), tab('b', 'C:/b')];
+    const states = Object.fromEntries(
+      ['a', 'b'].map((id) => [
+        `state:${id}`,
+        { tabs: serializeTabs(tabs.filter((t) => t.spaceId === id)), activeTabIndex: 0 },
+      ]),
+    );
+    await loadSpaces({ spaces: [space('a'), space('b')], ...states });
+    useSpaces.getState().hydrate([space('a'), space('b')], 'a', { a: 0, b: 0 });
+    useNavigationStore.setState({ ...initialNavigationData(), tabs, activeId: tabs[0].id });
+    const Persist = () => {
+      useSpacePersistence({ activeSpaceId: 'a', enabled: true });
+      return null;
+    };
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(createElement(Persist)));
+    act(() => useNavigationStore.getState().newTabInSpace('a', 'C:/a2'));
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    act(() => root.unmount());
+    vi.useRealTimers();
+    expect(spacesBackend.applied.flat().map((op) => ('id' in op ? op.id : op.op))).toEqual(['a']);
   });
 });

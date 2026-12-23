@@ -20,10 +20,10 @@ export type BrokenTab = {
 export type ParsedSpaces = LoadedSpaces & { brokenTabs: BrokenTab[] };
 
 /** The store's keys: the Space list, the groups, the active group, and each Space's saved state. */
-export const SPACES_KEY = 'spaces';
-export const GROUPS_KEY = 'groups';
-export const ACTIVE_GROUP_KEY = 'activeGroupId';
-export const stateKey = (id: string) => `state:${id}`;
+const SPACES_KEY = 'spaces';
+const GROUPS_KEY = 'groups';
+const ACTIVE_GROUP_KEY = 'activeGroupId';
+const stateKey = (id: string) => `state:${id}`;
 
 const splitDir = oneOf<SplitDir>(['row', 'col']);
 
@@ -125,7 +125,8 @@ function space(value: unknown, path: string): SpaceMeta {
     id: text(raw.id, `${path}.id`),
     name: text(raw.name, `${path}.name`),
     groupId: optional(raw.groupId, `${path}.groupId`, text) ?? DEFAULT_GROUP_ID,
-    root: raw.root === null ? null : text(raw.root, `${path}.root`),
+    // A Space with no root has it null, or left out: a change that removes it leaves it out.
+    root: raw.root === null || raw.root === undefined ? null : text(raw.root, `${path}.root`),
     toolsFollow:
       optional(raw.toolsFollow, `${path}.toolsFollow`, toolsFollow) ?? TOOLS_FOLLOW_DEFAULT,
     ...(color !== undefined && { color }),

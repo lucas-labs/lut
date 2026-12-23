@@ -6,22 +6,20 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { freshTerminalTab } from './serialize';
 
-const store = vi.hoisted(() => ({
-  saveSpacesList: vi.fn(async (_spaces: unknown) => {}),
-  saveGroups: vi.fn(async (_id: unknown) => {}),
-  saveActiveGroupId: vi.fn(async (_id: unknown) => {}),
-  saveState: vi.fn(async (_id: string, _state: unknown) => {}),
-  deleteSpaceData: vi.fn(async () => {}),
-  canSaveSpaces: vi.fn(() => true),
-  flushSpacesStore: vi.fn(async () => {}),
+vi.mock('@tauri-apps/api/core', async () => (await import('./fakeSpacesBackend')).tauriCore);
+vi.mock('@tauri-apps/api/event', async () => (await import('./fakeSpacesBackend')).tauriEvent);
+vi.mock('./store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./store')>()),
+  newSpaceId: () => 'sp-new',
 }));
-vi.mock('./store', () => ({ ...store, newSpaceId: () => 'sp-new' }));
 const authorize = vi.hoisted(() => ({ gate: null as Promise<void> | null }));
 vi.mock('@/modules/workspace', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/modules/workspace')>()),
   workspaceNative: { workspaceAuthorize: async () => authorize.gate ?? undefined },
 }));
 
+const { savedGroups, savedSpaces, spacesBackend, stateSaves } = await import('./fakeSpacesBackend');
+const { loadAll } = await import('./store');
 const { archiveGroup, archiveSpace, unarchiveGroup, unarchiveSpace } = await import('./archive');
 const { useSpaces } = await import('./useSpaces');
 const { seedActiveTab, writtenActiveTab } = await import('./useSpacePersistence');
@@ -37,18 +35,37 @@ const base = {
   updatedAt: 0,
 };
 
-beforeEach(() => {
-  vi.clearAllMocks();
+type SpaceMeta = import('./store').SpaceMeta;
+type SpaceGroup = import('./store').SpaceGroup;
+type ArchivedSpaces = import('./useSpaces').ArchivedSpaces;
+
+/** Starts with these Spaces saved, the ephemeral one shown in this window only. */
+async function start(
+  spaces: SpaceMeta[],
+  activeId: string,
+  archived: ArchivedSpaces = { spaces: [], states: new Map() },
+  groups: SpaceGroup[] = [{ id: 'default', name: 'Default' }],
+  blocked = false,
+) {
+  spacesBackend.reset({
+    spaces: [...spaces.filter((s) => !s.ephemeral), ...archived.spaces],
+    groups,
+  });
+  spacesBackend.blocked = blocked;
+  await loadAll();
+  useSpaces.getState().hydrate(spaces, activeId, {}, archived, groups);
+}
+
+const threeSpaces = (): SpaceMeta[] => [
+  { ...base, id: 'eph', name: 'Scratch', ephemeral: { name: 'Scratch' } },
+  { ...base, id: 'a', name: 'A' },
+  { ...base, id: 'b', name: 'B' },
+];
+
+beforeEach(async () => {
   dirty.clear();
   authorize.gate = null;
-  useSpaces.getState().hydrate(
-    [
-      { ...base, id: 'eph', name: 'Scratch', ephemeral: { name: 'Scratch' } },
-      { ...base, id: 'a', name: 'A' },
-      { ...base, id: 'b', name: 'B' },
-    ],
-    'b',
-  );
+  await start(threeSpaces(), 'b');
   const tabs = [
     freshTerminalTab('a', 'C:/a', allocId),
     freshTerminalTab('b', 'C:/b1', allocId),
@@ -67,25 +84,45 @@ const listed = () => useSpaces.getState().spaces.map((s) => s.id);
 const dirty = new Set<number>();
 registerDirtyContentProvider((tab) => dirty.has(tab.id));
 const archivedIds = () => useSpaces.getState().archived.spaces.map((s) => s.id);
-const lastSavedList = () =>
-  store.saveSpacesList.mock.lastCall?.[0] as { id: string; archived?: true }[];
+const savedMarks = () => savedSpaces().map((s) => [s.id, s.archived]);
+/** Refuses the next batch, as a failed write would. */
+const failNextWrite = () =>
+  spacesBackend.beforeApply.push(() => {
+    throw new Error('disk full');
+  });
+/** Fails the next flush, running `meanwhile` first. */
+const failNextFlush = (meanwhile = () => {}) =>
+  spacesBackend.beforeFlush.push(() => {
+    meanwhile();
+    throw new Error('disk full');
+  });
+/** Holds the next flush until the returned function is called. */
+function holdNextFlush(): () => void {
+  let release = () => {};
+  spacesBackend.beforeFlush.push(() => new Promise<void>((resolve) => (release = resolve)));
+  return () => release();
+}
 
 describe('archiving a Space', () => {
   it('saves its state, keeps it marked in the saved list, and closes its tabs', async () => {
     await expect(archiveSpace('b')).resolves.toBe('archived');
-    expect(store.saveState).toHaveBeenCalledWith('b', {
-      tabs: [
-        expect.objectContaining({ kind: 'terminal' }),
-        expect.objectContaining({ kind: 'terminal' }),
-      ],
-      activeTabIndex: 1,
-    });
-    expect(lastSavedList().map((s) => [s.id, s.archived])).toEqual([
-      ['eph', undefined],
+    expect(stateSaves()).toEqual([
+      {
+        id: 'b',
+        state: {
+          tabs: [
+            expect.objectContaining({ kind: 'terminal' }),
+            expect.objectContaining({ kind: 'terminal' }),
+          ],
+          activeTabIndex: 1,
+        },
+      },
+    ]);
+    expect(savedMarks()).toEqual([
       ['a', undefined],
       ['b', true],
     ]);
-    expect(store.flushSpacesStore).toHaveBeenCalled();
+    expect(spacesBackend.flushes).toBe(1);
     expect(listed()).toEqual(['eph', 'a']);
     expect(archivedIds()).toEqual(['b']);
     expect(nav().tabs.map((t) => t.spaceId)).toEqual(['a']);
@@ -94,66 +131,63 @@ describe('archiving a Space', () => {
   it('makes another Space active when it was the active one', async () => {
     await archiveSpace('b');
     expect(useSpaces.getState().activeId).toBe('eph');
-    expect(store.saveGroups).not.toHaveBeenCalled();
+    expect(savedGroups()[0].activeId).toBeUndefined();
   });
 
   it('refuses the ephemeral Space and the last Space', async () => {
     await expect(archiveSpace('eph')).resolves.toBe('failed');
-    useSpaces.getState().hydrate([{ ...base, id: 'b', name: 'B' }], 'b');
+    await start([{ ...base, id: 'b', name: 'B' }], 'b');
     await expect(archiveSpace('b')).resolves.toBe('failed');
     expect(nav().tabs).toHaveLength(3);
-    expect(store.saveState).not.toHaveBeenCalled();
+    expect(stateSaves()).toEqual([]);
   });
 
   it('keeps the saved active tab of a Space that is not the active one', async () => {
     useSpaces.getState().setActive('a');
     seedActiveTab('b', 1);
     await archiveSpace('b');
-    expect(store.saveState).toHaveBeenCalledWith(
-      'b',
-      expect.objectContaining({ activeTabIndex: 1 }),
-    );
+    expect(stateSaves()[0]).toMatchObject({ id: 'b', state: { activeTabIndex: 1 } });
   });
 
   it('leaves the Space and its tabs when its state cannot be saved', async () => {
-    store.saveState.mockRejectedValueOnce(new Error('disk full'));
+    failNextWrite();
     await expect(archiveSpace('b')).resolves.toBe('failed');
     expect(listed()).toEqual(['eph', 'a', 'b']);
     expect(archivedIds()).toEqual([]);
     expect(nav().tabs).toHaveLength(3);
-    expect(store.saveSpacesList).not.toHaveBeenCalled();
+    expect(spacesBackend.applied).toEqual([]);
   });
 
   it('puts the Space back, listed and active, when the list cannot be written', async () => {
-    store.flushSpacesStore.mockRejectedValueOnce(new Error('disk full'));
+    failNextFlush();
     await expect(archiveSpace('b')).resolves.toBe('failed');
     expect(listed()).toEqual(['eph', 'a', 'b']);
     expect(archivedIds()).toEqual([]);
     expect(useSpaces.getState().activeId).toBe('b');
     expect(nav().tabs).toHaveLength(3);
-    expect(lastSavedList().map((s) => [s.id, s.archived])).toEqual([
-      ['eph', undefined],
-      ['a', undefined],
-      ['b', undefined],
-    ]);
+    await vi.waitFor(() =>
+      expect(savedMarks()).toEqual([
+        ['a', undefined],
+        ['b', undefined],
+      ]),
+    );
   });
 
   it('saves again when a tab moves into the Space during the save, and closes it saved', async () => {
-    store.saveState.mockImplementationOnce(async () => {
+    spacesBackend.beforeApply.push(() => {
       nav().newTabInSpace('b', 'C:/b3');
     });
     await expect(archiveSpace('b')).resolves.toBe('archived');
-    expect(store.saveState).toHaveBeenCalledTimes(2);
-    expect((store.saveState.mock.lastCall?.[1] as { tabs: unknown[] }).tabs).toHaveLength(3);
+    expect(stateSaves()).toHaveLength(2);
+    expect(stateSaves()[1].state.tabs).toHaveLength(3);
     expect(useSpaces.getState().archived.states.get('b')?.tabs).toHaveLength(3);
     expect(nav().tabs.map((t) => t.spaceId)).toEqual(['a']);
   });
 
   it('keeps Spaces created and choices made while the list was written when it fails', async () => {
-    store.flushSpacesStore.mockImplementationOnce(async () => {
+    failNextFlush(() => {
       useSpaces.getState().create({ name: 'C', root: null });
       useSpaces.getState().setActive('a');
-      throw new Error('disk full');
     });
     await expect(archiveSpace('b')).resolves.toBe('failed');
     expect(listed()).toEqual(['eph', 'a', 'b', 'sp-new']);
@@ -163,10 +197,7 @@ describe('archiving a Space', () => {
   });
 
   it('refuses to unarchive the Space until its archive ends', async () => {
-    let release = () => {};
-    store.flushSpacesStore.mockImplementationOnce(
-      () => new Promise<void>((resolve) => (release = resolve)),
-    );
+    const release = holdNextFlush();
     const archiving = archiveSpace('b');
     await vi.waitFor(() => expect(archivedIds()).toEqual(['b']));
     await expect(unarchiveSpace('b')).resolves.toBe(false);
@@ -187,7 +218,7 @@ describe('archiving a Space', () => {
   });
 
   it('lists the Space again when an editor is changed while the list is written', async () => {
-    store.flushSpacesStore.mockImplementationOnce(async () => {
+    spacesBackend.beforeFlush.push(() => {
       dirty.add(nav().tabs[1].id);
     });
     await expect(archiveSpace('b')).resolves.toBe('unconfirmed');
@@ -209,7 +240,7 @@ describe('archiving a Space', () => {
   });
 
   it('refuses when lut saves nothing this session, keeping the Space and its tabs', async () => {
-    store.canSaveSpaces.mockReturnValueOnce(false);
+    await start(threeSpaces(), 'b', undefined, undefined, true);
     await expect(archiveSpace('b')).resolves.toBe('failed');
     expect(listed()).toEqual(['eph', 'a', 'b']);
     expect(nav().tabs).toHaveLength(3);
@@ -225,7 +256,7 @@ describe('unarchiving a Space', () => {
     expect(useSpaces.getState().activeId).toBe('b');
     const restored = nav().tabs.filter((t) => t.spaceId === 'a');
     expect(restored).toEqual([expect.objectContaining({ kind: 'terminal', cwd: 'C:/a' })]);
-    expect(lastSavedList().every((s) => s.archived === undefined)).toBe(true);
+    expect(savedSpaces().every((s) => s.archived === undefined)).toBe(true);
   });
 
   it('keeps its saved active tab for the next save', async () => {
@@ -237,7 +268,7 @@ describe('unarchiving a Space', () => {
 
   it('stops when the Space is archived again before its restore finishes, leaving its saved state', async () => {
     await archiveSpace('a');
-    store.saveState.mockClear();
+    const saves = stateSaves().length;
     let release = () => {};
     authorize.gate = new Promise((resolve) => {
       release = resolve;
@@ -249,7 +280,7 @@ describe('unarchiving a Space', () => {
     expect(archivedIds()).toEqual(['a']);
     expect(useSpaces.getState().archived.states.get('a')?.tabs).toHaveLength(1);
     expect(nav().tabs.some((t) => t.spaceId === 'a')).toBe(false);
-    expect(store.saveState).not.toHaveBeenCalled();
+    expect(stateSaves()).toHaveLength(saves);
   });
 
   it('does nothing for a Space that is not archived', async () => {
@@ -265,9 +296,9 @@ describe('archiving a Space group', () => {
   ];
   const leave = vi.fn((_groupId: string) => useSpaces.getState().setActive('a'));
 
-  beforeEach(() => {
+  beforeEach(async () => {
     leave.mockClear();
-    useSpaces.getState().hydrate(
+    await start(
       [
         { ...base, id: 'a', name: 'A' },
         { ...base, id: 'w1', name: 'W1', groupId: 'work' },
@@ -275,7 +306,6 @@ describe('archiving a Space group', () => {
         { ...base, id: 'w2', name: 'W2', groupId: 'work' },
       ],
       'a',
-      {},
       {
         spaces: [{ ...base, id: 'old', name: 'Old', groupId: 'work', archived: true }],
         states: new Map(),
@@ -300,18 +330,18 @@ describe('archiving a Space group', () => {
 
   it('archives the saved Spaces unmarked with the group, closing their tabs and the ephemeral Space', async () => {
     await expect(archiveGroup('work', leave)).resolves.toBe('archived');
-    expect(store.saveState.mock.calls.map(([id]) => id)).toEqual(['w1', 'w2']);
+    expect(stateSaves().map(({ id }) => id)).toEqual(['w1', 'w2']);
     expect(listed()).toEqual(['a']);
     expect(useSpaces.getState().archived.spaces.map((s) => [s.id, s.archived])).toEqual([
-      ['old', true],
       ['w1', undefined],
       ['w2', undefined],
+      ['old', true],
     ]);
     expect(groupMarks()).toEqual([
       ['default', undefined],
       ['work', true],
     ]);
-    expect(store.saveGroups).toHaveBeenLastCalledWith(useSpaces.getState().groups);
+    expect(savedGroups()[1]).toMatchObject({ id: 'work', archived: true });
     expect(nav().tabs.map((t) => t.spaceId)).toEqual(['a']);
     expect(leave).not.toHaveBeenCalled();
   });
@@ -331,7 +361,7 @@ describe('archiving a Space group', () => {
   });
 
   it('leaves the group, its Spaces and their tabs when a state cannot be saved', async () => {
-    store.saveState.mockRejectedValueOnce(new Error('disk full'));
+    failNextWrite();
     await expect(archiveGroup('work', leave)).resolves.toBe('failed');
     expect(listed()).toEqual(['a', 'w1', 'eph', 'w2']);
     expect(groupMarks()[1]).toEqual(['work', undefined]);
@@ -339,7 +369,7 @@ describe('archiving a Space group', () => {
   });
 
   it('puts the group and its Spaces back when the list cannot be written', async () => {
-    store.flushSpacesStore.mockRejectedValueOnce(new Error('disk full'));
+    failNextFlush();
     await expect(archiveGroup('work', leave)).resolves.toBe('failed');
     expect(listed().sort()).toEqual(['a', 'eph', 'w1', 'w2']);
     expect(archivedIds()).toEqual(['old']);
@@ -359,23 +389,20 @@ describe('archiving a Space group', () => {
   });
 
   it('saves a Space again when a tab opens in it while another Space is written', async () => {
-    store.saveState.mockImplementation(async (id: string) => {
-      if (id === 'w2' && nav().tabs.filter((t) => t.spaceId === 'w1').length === 1)
+    const openInW1 = (ops: { op: string; id?: string }[]) => {
+      if (ops[0].id === 'w2' && nav().tabs.filter((t) => t.spaceId === 'w1').length === 1)
         nav().newTabInSpace('w1');
-    });
+    };
+    spacesBackend.beforeApply.push(openInW1, openInW1, openInW1);
     await expect(archiveGroup('work', leave)).resolves.toBe('archived');
-    store.saveState.mockImplementation(async () => {});
-    const w1Saves = store.saveState.mock.calls.filter(([id]) => id === 'w1');
+    const w1Saves = stateSaves().filter(({ id }) => id === 'w1');
     expect(w1Saves).toHaveLength(2);
-    expect((w1Saves[1][1] as { tabs: unknown[] }).tabs).toHaveLength(2);
+    expect(w1Saves[1].state.tabs).toHaveLength(2);
     expect(nav().tabs.map((t) => t.spaceId)).toEqual(['a']);
   });
 
   it('refuses to unarchive the group until its archive ends', async () => {
-    let release = () => {};
-    store.flushSpacesStore.mockImplementationOnce(
-      () => new Promise<void>((resolve) => (release = resolve)),
-    );
+    const release = holdNextFlush();
     const archiving = archiveGroup('work', leave);
     await vi.waitFor(() => expect(groupMarks()[1]).toEqual(['work', true]));
     await expect(unarchiveGroup('work')).resolves.toBe(false);
@@ -387,23 +414,18 @@ describe('archiving a Space group', () => {
 
   it('refuses to archive or unarchive one of its Spaces until its archive ends', async () => {
     let release = () => {};
-    store.saveState.mockImplementationOnce(
-      () => new Promise<void>((resolve) => (release = resolve)),
-    );
+    spacesBackend.beforeApply.push(() => new Promise<void>((resolve) => (release = resolve)));
     const archiving = archiveGroup('work', leave);
     await expect(archiveSpace('w2')).resolves.toBe('failed');
     await expect(unarchiveSpace('old')).resolves.toBe(false);
+    await vi.waitFor(() => expect(spacesBackend.beforeApply).toEqual([]));
     release();
     await expect(archiving).resolves.toBe('archived');
-    expect(
-      store.saveState.mock.calls.every(
-        ([, state]) => (state as { tabs: unknown[] }).tabs.length > 0,
-      ),
-    ).toBe(true);
+    expect(stateSaves().every(({ state }) => state.tabs.length > 0)).toBe(true);
   });
 
   it('lists the group again when an editor is changed while the list is written', async () => {
-    store.flushSpacesStore.mockImplementationOnce(async () => {
+    spacesBackend.beforeFlush.push(() => {
       dirty.add(nav().tabs.find((t) => t.spaceId === 'w1')?.id ?? -1);
     });
     await expect(archiveGroup('work', leave)).resolves.toBe('unconfirmed');
@@ -424,14 +446,13 @@ describe('archiving a Space group', () => {
 
   it('goes back to the group when the list cannot be written, unless another Space was chosen meanwhile', async () => {
     useSpaces.getState().setActive('w2');
-    store.flushSpacesStore.mockRejectedValueOnce(new Error('disk full'));
+    failNextFlush();
     await expect(archiveGroup('work', leave)).resolves.toBe('failed');
     expect(useSpaces.getState().activeId).toBe('w2');
 
-    store.flushSpacesStore.mockImplementationOnce(async () => {
+    failNextFlush(() => {
       useSpaces.getState().create({ name: 'C', root: null });
       useSpaces.getState().setActive('sp-new');
-      throw new Error('disk full');
     });
     await expect(archiveGroup('work', leave)).resolves.toBe('failed');
     expect(useSpaces.getState().activeId).toBe('sp-new');

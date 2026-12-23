@@ -3,7 +3,7 @@ import type { Tab } from '@/modules/tabs';
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { isSerializableTab, serializeTabs } from './serialize';
-import { saveState, type SpaceMeta, type SpaceState } from './store';
+import { sendSpaces, type SpaceMeta, type SpaceState } from './store';
 import { useSpaces } from './useSpaces';
 
 const DEBOUNCE_MS = 3000;
@@ -77,22 +77,21 @@ export function useSpacePersistence({ activeSpaceId, enabled }: Params) {
   const seeded = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Seed each space's last-known active index from disk so the first flush
-  // preserves it for spaces the user never opens (empty json forces one write
-  // with the correct index rather than clobbering it to 0). Declared before the
-  // effects that flush, so it runs first.
+  // Seed each saved Space's tabs and active index as restored, so the first flush writes only the Spaces whose
+  // tabs changed in this window. Declared before the effects that flush, so it runs first.
   useEffect(() => {
     if (!enabled || seeded.current) return;
     seeded.current = true;
+    const { tabs: restored } = useNavigationStore.getState();
     for (const [id, idx] of Object.entries(useSpaces.getState().initialActiveIndex)) {
-      seedActiveTab(id, idx);
+      const json = JSON.stringify(serializeTabs(restored.filter((t) => t.spaceId === id)));
+      lastWrites.set(id, { json, activeTabIndex: idx });
     }
   }, [enabled]);
 
   const flush = useCallback((snap: Snapshot) => {
-    for (const { spaceId, state } of spaceWrites(snap, useSpaces.getState().spaces, lastWrites)) {
-      void saveState(spaceId, state);
-    }
+    const writes = spaceWrites(snap, useSpaces.getState().spaces, lastWrites);
+    sendSpaces(writes.map(({ spaceId, state }) => ({ op: 'setState', id: spaceId, state })));
   }, []);
 
   useEffect(() => {

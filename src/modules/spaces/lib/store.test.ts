@@ -1,42 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The store and its write guard live at module level, so each test imports a fresh copy, after the mocks.
-const disk = vi.hoisted(() => ({
-  entries: [] as [string, unknown][],
-  calls: [] as string[],
-  values: new Map<string, unknown>(),
-}));
-const native = vi.hoisted(() => ({
-  open: null as { backupPath: string; reason: string } | null,
-  moveAside: { backupPath: '/data/lut-spaces.corrupt-1.json', reason: '' },
-  copyAside: { backupPath: '/data/lut-spaces.corrupt-3.json', reason: '' },
-}));
+vi.mock('@tauri-apps/api/core', async () => (await import('./fakeSpacesBackend')).tauriCore);
+vi.mock('@tauri-apps/api/event', async () => (await import('./fakeSpacesBackend')).tauriEvent);
 
-vi.mock('@tauri-apps/plugin-store', () => ({
-  LazyStore: class {
-    entries = async () => {
-      disk.calls.push('entries');
-      return disk.entries;
-    };
-    set = async (key: string, value: unknown) => {
-      disk.calls.push(`set ${key}`);
-      disk.values.set(key, value);
-    };
-    delete = async (key: string) => void disk.calls.push(`delete ${key}`);
-    clear = async () => void disk.calls.push('clear');
-    save = async () => void disk.calls.push('save');
-  },
-}));
-vi.mock('@tauri-apps/api/core', () => ({
-  invoke: async (command: string, args?: { reason: string }) => {
-    disk.calls.push(command);
-    if (command === 'spaces_store_open') return native.open;
-    const result = command === 'spaces_store_copy_aside' ? native.copyAside : native.moveAside;
-    return { ...result, reason: args?.reason };
-  },
-}));
-
-const loadStore = () => import('./store');
+const { spacesBackend } = await import('./fakeSpacesBackend');
+const store = await import('./store');
 
 const space = {
   id: 'a',
@@ -47,86 +15,66 @@ const space = {
   createdAt: 1,
   updatedAt: 1,
 };
+const brokenTab = { tabs: [{ kind: 'browser' }], activeTabIndex: 0 };
 
-async function writeEverything(store: Awaited<ReturnType<typeof loadStore>>) {
-  disk.calls = [];
-  await store.saveSpacesList([]);
-  await store.saveActiveGroupId('default');
-  await store.saveState('a', { tabs: [], activeTabIndex: 0 });
-  await store.deleteSpaceData('a');
-  return disk.calls;
+const rename = (name: string) => [
+  { op: 'patch' as const, list: 'spaces' as const, id: 'a', fields: { name } },
+];
+
+/** Whether a flush reaches the backend: nothing is written while saving is blocked. */
+async function flushes(): Promise<boolean> {
+  const before = spacesBackend.flushes;
+  await store.flushSpacesStore();
+  return spacesBackend.flushes > before;
 }
 
-beforeEach(() => {
-  vi.resetModules();
-  disk.entries = [];
-  disk.calls = [];
-  disk.values.clear();
-  native.open = null;
-  native.moveAside = { backupPath: '/data/lut-spaces.corrupt-1.json', reason: '' };
-  native.copyAside = { backupPath: '/data/lut-spaces.corrupt-3.json', reason: '' };
-});
+beforeEach(() => spacesBackend.reset());
 
 describe('loadAll', () => {
-  it('has native check the file before the store plugin reads it, and loads a valid store', async () => {
-    disk.entries = [
-      ['spaces', [space]],
-      ['activeGroupId', 'default'],
-    ];
-    const store = await loadStore();
+  it('loads a valid document', async () => {
+    spacesBackend.reset({ spaces: [space], activeGroupId: 'default' });
     const load = await store.loadAll();
-
-    expect(disk.calls).toEqual(['spaces_store_open', 'entries']);
     expect(load.data.spaces).toEqual([space]);
     expect(load.data.activeGroupId).toBe('default');
     expect(load.data.groups).toEqual([{ id: 'default', name: 'Default' }]);
+    expect(load.revision).toBe(0);
     expect(load.recovered).toBeNull();
     expect(load.brokenTabsCopy).toBeNull();
-    expect(await writeEverything(store)).toHaveLength(4);
+    expect(store.canSaveSpaces()).toBe(true);
+    expect(await flushes()).toBe(true);
   });
 
-  it('keeps a copy of a file with broken tabs before saving over them', async () => {
-    disk.entries = [
-      ['spaces', [space]],
-      ['state:a', { tabs: [{ kind: 'browser' }], activeTabIndex: 0 }],
-    ];
-    const store = await loadStore();
+  it('has a copy of a file with broken tabs kept before saving over them', async () => {
+    spacesBackend.reset({ spaces: [space], 'state:a': brokenTab });
     const load = await store.loadAll();
-
-    expect(disk.calls).toEqual(['spaces_store_open', 'entries', 'spaces_store_copy_aside']);
     expect(load.brokenTabs).toHaveLength(1);
     expect(load.brokenTabsCopy).toEqual({
-      backupPath: '/data/lut-spaces.corrupt-3.json',
+      backupPath: '/data/lut-spaces.corrupt-2.json',
       reason: '1 saved tab could not be restored',
     });
-    expect(await writeEverything(store)).toHaveLength(4);
+    expect(store.canSaveSpaces()).toBe(true);
+  });
+
+  it('reports broken tabs in the first window only', async () => {
+    spacesBackend.reset({ spaces: [space], 'state:a': brokenTab });
+    await store.loadAll();
+    const second = await store.loadAll();
+    expect(second.brokenTabs).toEqual([]);
+    expect(second.brokenTabsCopy).toBeNull();
   });
 
   it('saves nothing when a file with broken tabs could not be copied', async () => {
-    disk.entries = [
-      ['spaces', [space]],
-      ['state:a', { tabs: [{ kind: 'browser' }], activeTabIndex: 0 }],
-    ];
-    native.copyAside = { backupPath: '', reason: '' };
-    const store = await loadStore();
+    spacesBackend.reset({ spaces: [space], 'state:a': brokenTab });
+    spacesBackend.copyAside = { backupPath: '', reason: '' };
     const load = await store.loadAll();
-
     expect(load.brokenTabsCopy?.backupPath).toBe('');
-    expect(await writeEverything(store)).toEqual([]);
+    expect(store.canSaveSpaces()).toBe(false);
+    expect(await flushes()).toBe(false);
   });
 
-  it('moves a store of the wrong shape aside, empties it and loads the defaults', async () => {
-    disk.entries = [['spaces', [{ ...space, name: 7 }]]];
-    const store = await loadStore();
+  it('has a document of the wrong shape moved aside and loads the defaults', async () => {
+    spacesBackend.reset({ spaces: [{ ...space, name: 7 }] });
     const load = await store.loadAll();
-
-    expect(disk.calls).toEqual([
-      'spaces_store_open',
-      'entries',
-      'spaces_store_move_aside',
-      'clear',
-      'save',
-    ]);
     expect(load.data).toEqual({
       spaces: [],
       groups: [{ id: 'default', name: 'Default' }],
@@ -137,46 +85,103 @@ describe('loadAll', () => {
       backupPath: '/data/lut-spaces.corrupt-1.json',
       reason: 'Unexpected saved Spaces data at spaces[0].name',
     });
-    expect(await writeEverything(store)).toHaveLength(4);
+    expect(load.revision).toBe(1);
+    expect(store.spacesDoc()).toEqual({});
+    expect(store.canSaveSpaces()).toBe(true);
   });
 
-  it('reports a file native moved aside, and saves the defaults over it', async () => {
-    native.open = { backupPath: '/data/lut-spaces.corrupt-2.json', reason: 'EOF while parsing' };
-    const store = await loadStore();
+  it('reports a file the backend moved aside', async () => {
+    spacesBackend.notice = { backupPath: '/data/lut-spaces.corrupt-3.json', reason: 'EOF' };
     const load = await store.loadAll();
-
     expect(load.data.spaces).toEqual([]);
-    expect(load.recovered).toEqual(native.open);
-    expect(await writeEverything(store)).toHaveLength(4);
+    expect(load.recovered).toEqual({
+      backupPath: '/data/lut-spaces.corrupt-3.json',
+      reason: 'EOF',
+    });
+    expect((await store.loadAll()).recovered).toBeNull();
   });
 
   it('saves nothing when the file could not be read and was left in place', async () => {
-    native.open = { backupPath: '', reason: 'could not read lut-spaces.json: denied' };
-    const store = await loadStore();
+    spacesBackend.blocked = true;
+    spacesBackend.notice = { backupPath: '', reason: 'could not read lut-spaces.json: denied' };
     const load = await store.loadAll();
-
-    expect(load.recovered).toEqual(native.open);
-    expect(await writeEverything(store)).toEqual([]);
+    expect(load.recovered?.backupPath).toBe('');
+    expect(store.canSaveSpaces()).toBe(false);
+    expect(await flushes()).toBe(false);
   });
 
-  it('saves nothing when a store of the wrong shape could not be moved aside', async () => {
-    disk.entries = [['spaces', 'not a list']];
-    native.moveAside = { backupPath: '', reason: '' };
-    const store = await loadStore();
+  it('saves nothing when a document of the wrong shape could not be moved aside', async () => {
+    spacesBackend.reset({ spaces: 'not a list' });
+    spacesBackend.moveAside = { backupPath: '', reason: '' };
     const load = await store.loadAll();
-
-    expect(disk.calls).not.toContain('clear');
     expect(load.recovered?.backupPath).toBe('');
     expect(load.data.spaces).toEqual([]);
-    expect(await writeEverything(store)).toEqual([]);
+    expect(store.canSaveSpaces()).toBe(false);
   });
 });
 
-describe('the ephemeral Space', () => {
-  it('is left out of the saved Space list', async () => {
-    const store = await loadStore();
-    const ephemeral = { ...space, id: 'eph', name: 'Ephemeral', ephemeral: { name: 'Ephemeral' } };
-    await store.saveSpacesList([ephemeral, space]);
-    expect(disk.values.get('spaces')).toEqual([space]);
+describe('changes to the Spaces document', () => {
+  beforeEach(async () => {
+    spacesBackend.reset({ spaces: [space] });
+    await store.loadAll();
+  });
+
+  const name = () => (store.spacesDoc().spaces as { name: string }[])[0].name;
+
+  it('shows a batch at once and sends it to the backend', async () => {
+    const seen: unknown[] = [];
+    const stop = store.onSpacesDocChange((doc) => seen.push(doc));
+    const sent = store.commitSpaces(rename('B'));
+    expect(name()).toBe('B');
+    await sent;
+    stop();
+    expect(spacesBackend.applied).toEqual([rename('B')]);
+    expect(seen.length).toBeGreaterThan(0);
+  });
+
+  it('applies the batches of other windows', () => {
+    spacesBackend.applyFrom('window-2', rename('Theirs'));
+    expect(name()).toBe('Theirs');
+  });
+
+  it('keeps its own pending batch over a change that landed before it', async () => {
+    spacesBackend.holding = true;
+    const sent = store.commitSpaces(rename('Mine'));
+    spacesBackend.applyFrom('window-2', rename('Theirs'));
+    expect(name()).toBe('Mine');
+    spacesBackend.release();
+    await sent;
+    expect(name()).toBe('Mine');
+    expect((spacesBackend.doc.spaces as { name: string }[])[0].name).toBe('Mine');
+  });
+
+  it('takes a change that landed after its own', async () => {
+    await store.commitSpaces(rename('Mine'));
+    spacesBackend.applyFrom('window-2', rename('Theirs'));
+    expect(name()).toBe('Theirs');
+  });
+
+  it('drops a batch the backend refuses', async () => {
+    spacesBackend.refuse = 'refused';
+    await expect(store.commitSpaces(rename('Mine'))).rejects.toBe('refused');
+    expect(name()).toBe('A');
+  });
+
+  it('refuses a batch based on a revision that moved on', async () => {
+    spacesBackend.applyFrom('window-2', rename('Theirs'));
+    const error = await store.commitSpaces(rename('Mine'), 0).catch((e: unknown) => e);
+    expect(store.isStale(error)).toBe(true);
+    expect(name()).toBe('Theirs');
+  });
+
+  it('flushes after the batches it sent', async () => {
+    spacesBackend.holding = true;
+    void store.commitSpaces(rename('Mine'));
+    const flushed = store.flushSpacesStore();
+    expect(spacesBackend.flushes).toBe(0);
+    spacesBackend.release();
+    await flushed;
+    expect(spacesBackend.applied).toHaveLength(1);
+    expect(spacesBackend.flushes).toBe(1);
   });
 });

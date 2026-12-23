@@ -9,13 +9,15 @@
 //!   that owns the terminal;
 //! - `lut:window-presentation`: each window's occlusion, sleep and live resize (macOS);
 //! - `lut:open-file`: files opened from Finder, sent to the last focused window;
-//! - `lut:settings-tab`: sent to Settings.
+//! - `lut:settings-tab`: sent to Settings;
+//! - `lut:spaces-request`: a Spaces request from Settings, sent to its host window, and
+//!   `lut:spaces-list`: the host's list, sent to Settings.
 //!
 //! These stay app-wide on purpose, because every window shows the same thing:
 //! `lut://prefs-changed`, `lut://custom-themes-changed`, `lut:profiles-changed`,
-//! `lut:git-changed`, `fs:changed` and `fs:file-written` (which names the window that saved).
-//! The messages between Settings and the terminal windows (`lut:spaces-*`, `lut:space-*`,
-//! `lut:updates-*`, `lut://theme-edit`) are still broadcasts.
+//! `lut://spaces-changed`, `lut:git-changed`, `fs:changed` and `fs:file-written` (which names
+//! the window that saved). The other messages between Settings and the terminal windows
+//! (`lut:updates-*`, `lut://theme-edit`) are still broadcasts.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;

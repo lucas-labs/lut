@@ -4,9 +4,9 @@ import { activeGroupOf, canRemoveGroup, spacesIn } from './groups';
 import { hydrateTabs } from './serialize';
 import {
   canSaveSpaces,
+  commitSpaces,
   flushSpacesStore,
-  saveSpacesList,
-  saveState,
+  sendSpaces,
   type SpaceState,
 } from './store';
 import { seedActiveTab, spaceWrites, writtenActiveTab } from './useSpacePersistence';
@@ -107,7 +107,7 @@ async function saveSteady(
   let state = stateNow(id);
   for (;;) {
     try {
-      await saveState(id, state);
+      await commitSpaces([{ op: 'setState', id, state }]);
     } catch (error) {
       toast.error(failed, { description: String(error) });
       return null;
@@ -137,9 +137,8 @@ async function archiveSaved(
   const closing = new Set([id]);
   if (unsavedTabs(closing, acknowledged)) return 'unconfirmed';
   const before = useSpaces.getState();
-  const index = before.spaces.findIndex((s) => s.id === id);
   const nextSpaceId = before.archive(id, state);
-  const undo = () => undoArchive(id, index, before.activeId === id ? nextSpaceId : null);
+  const undo = () => undoArchive(id, before.activeId === id ? nextSpaceId : null);
   try {
     await flushSpacesStore();
   } catch (error) {
@@ -157,21 +156,13 @@ async function archiveSaved(
 }
 
 /**
- * Lists the archived Space again at `index`, keeping other changes made since, and saves the list.
- * Makes it active again if it was and the Space chosen after it, `nextSpaceId`, still is.
+ * Lists the archived Space again in its place, keeping other changes made since. Makes it active again if it was and
+ * the Space chosen after it, `nextSpaceId`, still is.
  */
-function undoArchive(id: string, index: number, nextSpaceId: string | null): void {
+function undoArchive(id: string, nextSpaceId: string | null): void {
   const now = useSpaces.getState();
-  const found = now.archived.spaces.find((s) => s.id === id);
-  if (!found) return;
-  const { archived: _archived, ...space } = found;
-  const spaces = [...now.spaces];
-  spaces.splice(Math.min(index, spaces.length), 0, space);
-  const states = new Map(now.archived.states);
-  states.delete(id);
-  const archived = { spaces: now.archived.spaces.filter((s) => s.id !== id), states };
-  useSpaces.setState({ spaces, archived });
-  void saveSpacesList([...spaces, ...archived.spaces]);
+  if (!now.archived.spaces.some((s) => s.id === id)) return;
+  sendSpaces([{ op: 'patch', list: 'spaces', id, fields: { archived: null } }]);
   if (nextSpaceId !== null && now.activeId === nextSpaceId) useSpaces.getState().setActive(id);
 }
 
@@ -240,9 +231,7 @@ export async function archiveGroup(
 
 /** Lists the group again with the Spaces archived with it. */
 function undoGroupArchive(groupId: string): void {
-  for (const id of useSpaces.getState().unarchiveGroup(groupId)) {
-    useSpaces.getState().unarchive(id);
-  }
+  useSpaces.getState().unarchiveGroup(groupId);
 }
 
 /**
@@ -313,12 +302,29 @@ async function archiveGroupSaved(
 }
 
 /**
- * Unarchives a group and restores the Spaces archived with it. Returns false if it isn't archived, or is still being
- * archived.
+ * Unarchives a group and restores the tabs of the Spaces archived with it. Returns false if it isn't archived, or is
+ * still being archived.
  */
 export async function unarchiveGroup(groupId: string): Promise<boolean> {
-  if (archivingGroups.has(groupId)) return false;
-  if (!useSpaces.getState().groups.some((g) => g.id === groupId && g.archived)) return false;
-  for (const id of useSpaces.getState().unarchiveGroup(groupId)) await unarchiveSpace(id);
+  const isArchived = () => useSpaces.getState().groups.some((g) => g.id === groupId && g.archived);
+  if (archivingGroups.has(groupId) || !isArchived()) return false;
+  const { archived } = useSpaces.getState();
+  const back = archived.spaces.filter((s) => s.groupId === groupId && !s.archived);
+  const restored = back.flatMap((space) => {
+    const saved = archived.states.get(space.id);
+    return saved ? hydrateTabs(saved.tabs, space.id, nav().allocId) : [];
+  });
+  await authorizeDirs(restored, back);
+  if (archivingGroups.has(groupId) || !isArchived()) return false;
+  useSpaces.getState().unarchiveGroup(groupId);
+  for (const space of back)
+    seedActiveTab(space.id, archived.states.get(space.id)?.activeTabIndex ?? 0);
+  const { tabs, activeId, replaceTabs } = nav();
+  replaceTabs([...tabs, ...restored], activeId);
+  try {
+    await flushSpacesStore();
+  } catch (error) {
+    console.error('[lut] could not save the unarchived Space group:', error);
+  }
   return true;
 }

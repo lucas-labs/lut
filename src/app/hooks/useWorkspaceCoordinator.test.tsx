@@ -18,13 +18,12 @@ const fake = vi.hoisted(() => ({
 }));
 
 vi.mock('@/modules/terminal/lib/terminalSessionApi', () => ({ disposeSession: vi.fn() }));
-vi.mock('@/modules/spaces/lib/store', () => ({
+vi.mock('@tauri-apps/api/core', async () => (await import('@/modules/spaces/lib/fakeSpacesBackend')).tauriCore);
+vi.mock('@tauri-apps/api/event', async () => (await import('@/modules/spaces/lib/fakeSpacesBackend')).tauriEvent);
+vi.mock('@/modules/spaces/lib/store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/modules/spaces/lib/store')>()),
   newSpaceId: () => `new-${++fake.nextSpace}`,
   newGroupId: () => 'gr-new',
-  saveSpacesList: vi.fn(async () => {}),
-  saveGroups: vi.fn(async () => {}),
-  saveActiveGroupId: vi.fn(async () => {}),
-  deleteSpaceData: vi.fn(async () => {}),
 }));
 vi.mock('@/modules/settings/preferences', () => ({
   usePreferencesStore: { getState: () => ({ ephemeralSpace: fake.ephemeral }) },
@@ -43,6 +42,7 @@ vi.mock('./useHostDirs', () => ({
   useHostDirs: () => ({ home: '/home', launchCwd: '/home', launchCwdResolved: true }),
 }));
 
+const { showSpaces } = await import('@/modules/spaces/lib/fakeSpacesBackend');
 const { useWorkspaceCoordinator } = await import('./useWorkspaceCoordinator');
 
 type Coordinator = ReturnType<typeof useWorkspaceCoordinator>;
@@ -89,7 +89,7 @@ function render(activeCwd: string | null = '/work') {
 /**
  * Spaces `a` (root /a) and `b` (root /b), `a` active; tab 1 in `a`, tabs 3 and 5 in `b`, tab 1 active.
  */
-beforeEach(() => {
+beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   fake.nextSpace = 0;
   fake.ephemeral.enabled = false;
@@ -102,7 +102,7 @@ beforeEach(() => {
     createdAt: 0,
     updatedAt: 0,
   });
-  useSpaces.getState().hydrate([space('a', '/a'), space('b', '/b')], 'a');
+  await showSpaces([space('a', '/a'), space('b', '/b')], 'a');
   useNavigationStore.setState({
     ...initialNavigationData(),
     tabs: [terminal(1, 'a'), terminal(3, 'b'), terminal(5, 'b')],
@@ -259,9 +259,9 @@ describe('useWorkspaceCoordinator', () => {
       updatedAt: 0,
     });
 
-    beforeEach(() => {
+    beforeEach(async () => {
       const { spaces } = useSpaces.getState();
-      useSpaces.getState().hydrate([...spaces, work('w1'), work('w2')], 'a', {}, undefined, [
+      await showSpaces([...spaces, work('w1'), work('w2')], 'a', {}, undefined, [
         { id: 'default', name: 'Default' },
         { id: 'work', name: 'Work' },
       ]);
