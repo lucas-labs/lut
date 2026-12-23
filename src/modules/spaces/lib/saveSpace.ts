@@ -1,6 +1,6 @@
 import { useNavigationStore } from '@/modules/navigation';
 import { toast } from 'sonner';
-import { canSaveSpaces, saveState } from './store';
+import { canSaveSpaces, commitSpaces } from './store';
 import { spaceWrites } from './useSpacePersistence';
 import { useSpaces } from './useSpaces';
 
@@ -44,8 +44,10 @@ async function save(id: string): Promise<boolean> {
     activeSpaceId: activeSpaceId ?? id,
   };
   try {
-    for (const write of spaceWrites(snap, list, new Map()))
-      await saveState(write.spaceId, write.state);
+    const writes = spaceWrites(snap, list, new Map());
+    await commitSpaces(
+      writes.map(({ spaceId, state }) => ({ op: 'setState', id: spaceId, state })),
+    );
     await useSpaces.getState().save(id);
   } catch (error) {
     toast.error('Could not save the Space', { description: String(error) });

@@ -4,21 +4,15 @@ import { initialNavigationData, registerTabPresenter, type Tab, useNavigationSto
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { showSpaces } from './lib/fakeSpacesBackend';
 import { useSpaces } from './lib/useSpaces';
 import { spaceInitial } from './SpaceIcon';
 import { SpacesView } from './SpacesView';
 
 type SpacesViewProps = Parameters<typeof SpacesView>[0];
 
-vi.mock('./lib/store', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./lib/store')>()),
-  saveSpacesList: vi.fn(async () => {}),
-  saveGroups: vi.fn(async () => {}),
-  saveActiveGroupId: vi.fn(async () => {}),
-  saveState: vi.fn(async () => {}),
-  deleteSpaceData: vi.fn(async () => {}),
-  flushSpacesStore: vi.fn(async () => {}),
-}));
+vi.mock('@tauri-apps/api/core', async () => (await import('./lib/fakeSpacesBackend')).tauriCore);
+vi.mock('@tauri-apps/api/event', async () => (await import('./lib/fakeSpacesBackend')).tauriEvent);
 
 const EPHEMERAL_SPACE_ID = 'ephemeral';
 const openSettingsWindow = vi.hoisted(() => vi.fn(async () => {}));
@@ -45,9 +39,9 @@ beforeAll(() => {
   HTMLElement.prototype.releasePointerCapture ??= () => {};
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
-  useSpaces.getState().hydrate(
+  await showSpaces(
     [
       {
         id: 'a',
@@ -127,7 +121,7 @@ describe('SpacesView', () => {
   it("lists the active Space group's Spaces only, titled with its name, and follows the active Space", async () => {
     const { spaces } = useSpaces.getState();
     const work = { ...spaces[1], id: 'w', name: 'Work space', groupId: 'work' };
-    useSpaces.getState().hydrate([...spaces, work], 'a', {}, undefined, [
+    await showSpaces([...spaces, work], 'a', {}, undefined, [
       { id: 'default', name: 'Default' },
       { id: 'work', name: 'Work' },
     ]);
@@ -248,7 +242,7 @@ describe('SpacesView', () => {
     expect(props.onArchiveSpace).toHaveBeenCalledWith('b');
     await openMenu(EPHEMERAL_SPACE_ID);
     expect(menuItem('Archive space')).toBeUndefined();
-    act(() => useSpaces.getState().hydrate([useSpaces.getState().spaces[0]], 'a'));
+    await act(async () => showSpaces([useSpaces.getState().spaces[0]], 'a'));
     await openMenu('a');
     expect(menuItem('Archive space')).toBeUndefined();
   });
@@ -498,7 +492,7 @@ describe('SpacesView on the compact sidebar', () => {
 
 describe('SpacesView on the compact sidebar with many spaces', () => {
   it('scrolls the 15 spaces on its own, with no scrollbar, and keeps the active one in view', async () => {
-    useSpaces.getState().hydrate(
+    await showSpaces(
       Array.from({ length: 15 }, (_, i) => ({
         id: `s${i}`,
         name: `Space ${i}`,
@@ -527,7 +521,7 @@ describe('SpacesView on the compact sidebar with many spaces', () => {
   });
 
   it('keeps the active one in view on a widened rail too', async () => {
-    useSpaces.getState().hydrate(
+    await showSpaces(
       Array.from({ length: 15 }, (_, i) => ({
         id: `s${i}`,
         name: `Space ${i}`,

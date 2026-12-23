@@ -1,27 +1,56 @@
 import type { Tab } from '@/modules/navigation';
 import { isLeaf, type PaneNode, setSplitRatios, splitNode } from '@/modules/terminal/lib/panes';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SpacesOp } from './doc';
 
 // The saved file outlives the modules: each session imports fresh copies of the store, the
 // navigation and the Spaces, as a restart would, and reads back what the last one wrote.
-const disk = vi.hoisted(() => ({ values: new Map<string, unknown>() }));
+const disk = vi.hoisted(() => ({
+  doc: {} as Record<string, unknown>,
+  revision: 0,
+  handlers: new Set<(event: { payload: unknown }) => void>(),
+}));
 const env = vi.hoisted(() => ({
   ephemeral: { enabled: false, startIn: 'ephemeral' as 'ephemeral' | 'lastSpace' },
 }));
 
-vi.mock('@tauri-apps/plugin-store', () => ({
-  LazyStore: class {
-    entries = async () => structuredClone([...disk.values]);
-    set = async (key: string, value: unknown) => void disk.values.set(key, structuredClone(value));
-    delete = async (key: string) => void disk.values.delete(key);
-    clear = async () => disk.values.clear();
-    save = async () => undefined;
-  },
-}));
-vi.mock('@tauri-apps/api/core', () => ({
-  invoke: async (command: string) => {
-    if (command === 'spaces_store_open') return null;
-    throw new Error(`unexpected command ${command}`);
+// The backend's copy of the Spaces, which outlives a session as the saved file does.
+vi.mock('@tauri-apps/api/core', async () => {
+  const { applyOps } = await import('./doc');
+  return {
+    invoke: async (command: string, args: { batch: string; ops: SpacesOp[] }) => {
+      switch (command) {
+        case 'spaces_load':
+          return {
+            doc: structuredClone(disk.doc),
+            revision: disk.revision,
+            blocked: false,
+            notice: null,
+          };
+        case 'spaces_apply': {
+          disk.doc = applyOps(disk.doc, structuredClone(args.ops));
+          disk.revision += 1;
+          const payload = {
+            revision: disk.revision,
+            origin: 'main',
+            batch: args.batch,
+            ops: args.ops,
+          };
+          for (const handler of disk.handlers) handler({ payload });
+          return disk.revision;
+        }
+        case 'spaces_flush':
+          return undefined;
+        default:
+          throw new Error(`unexpected command ${command}`);
+      }
+    },
+  };
+});
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: async (_event: string, handler: (event: { payload: unknown }) => void) => {
+    disk.handlers.add(handler);
+    return () => disk.handlers.delete(handler);
   },
 }));
 vi.mock('@/modules/settings/preferences', () => ({
@@ -183,12 +212,14 @@ async function saveFirstSession() {
   s.useSpaces.getState().hydrate([meta('a'), meta('b')], 'a');
   const tabs = savedTabs();
   s.setNav({ tabs, activeId: 11, activeSpaceId: 'a' });
-  await s.store.saveSpacesList(s.useSpaces.getState().spaces);
-  await s.store.saveActiveGroupId('default');
   const snap = { tabs, activeId: 11, activeSpaceId: 'a' };
-  for (const { spaceId, state } of s.spaceWrites(snap, s.useSpaces.getState().spaces, new Map())) {
-    await s.store.saveState(spaceId, state);
-  }
+  const writes = s.spaceWrites(snap, s.useSpaces.getState().spaces, new Map());
+  await s.store.commitSpaces([
+    { op: 'insert', list: 'spaces', item: meta('a') },
+    { op: 'insert', list: 'spaces', item: meta('b') },
+    { op: 'set', key: 'activeGroupId', value: 'default' },
+    ...writes.map(({ spaceId, state }): SpacesOp => ({ op: 'setState', id: spaceId, state })),
+  ]);
   return s;
 }
 
@@ -198,7 +229,9 @@ beforeAll(async () => {
 }, 30_000);
 
 beforeEach(() => {
-  disk.values.clear();
+  disk.doc = {};
+  disk.revision = 0;
+  disk.handlers.clear();
   env.ephemeral = { enabled: false, startIn: 'ephemeral' };
 });
 

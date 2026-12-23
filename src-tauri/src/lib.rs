@@ -325,6 +325,7 @@ pub fn run() {
         .manage(pty::PtyState::default())
         .manage(modules::window_presentation::WindowPresentationState::default())
         .manage(windows::FocusedWindows::default())
+        .manage(modules::spaces::SpacesStore::default())
         .manage(control_state)
         .manage(fs::watch::FsWatchState::default())
         .manage(fs::assets::AssetGrants::default())
@@ -346,9 +347,13 @@ pub fn run() {
             modules::updates::updates_check,
             modules::updates::updates_restart,
             modules::profiles::store::profiles_take_load_error,
-            modules::spaces::spaces_store_open,
-            modules::spaces::spaces_store_move_aside,
-            modules::spaces::spaces_store_copy_aside,
+            modules::spaces::spaces_load,
+            modules::spaces::spaces_move_aside,
+            modules::spaces::spaces_copy_aside,
+            modules::spaces::spaces_apply,
+            modules::spaces::spaces_flush,
+            modules::spaces::spaces_request,
+            modules::spaces::spaces_settings_list,
             modules::profiles::commands::profiles_list,
             modules::profiles::commands::profiles_get,
             modules::profiles::commands::profiles_save,
@@ -481,6 +486,9 @@ pub fn run() {
                     if let Some(focus) = app.try_state::<windows::FocusedWindows>() {
                         focus.forget(&label);
                     }
+                    if let Some(spaces) = app.try_state::<modules::spaces::SpacesStore>() {
+                        spaces.forget_window(&label);
+                    }
                     if let Some(state) =
                         app.try_state::<modules::window_presentation::WindowPresentationState>()
                     {
@@ -500,6 +508,7 @@ pub fn run() {
                     if let Some(state) = app.try_state::<control::ControlState>() {
                         state.shutdown();
                     }
+                    modules::spaces::save_now(app);
                 }
                 // macOS delivers "Open With" files here, not as argv (cold and
                 // warm start, several at once). Seed the drain-once state and

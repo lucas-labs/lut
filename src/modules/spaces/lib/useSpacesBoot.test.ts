@@ -16,6 +16,8 @@ const fake = vi.hoisted(() => ({
   groups: null as { id: string; name: string; archived?: true; activeId?: string }[] | null,
   activeGroupId: null as string | null,
   launchArgDir: undefined as string | undefined,
+  /** Runs when boot authorizes a folder, as another window's change would land meanwhile. */
+  beforeAuthorize: null as (() => void) | null,
   prefs: {
     init: async () => undefined,
     ephemeralSpace: {
@@ -27,27 +29,12 @@ const fake = vi.hoisted(() => ({
       toolsFollow: 'pane' as const,
     },
   },
-  savedLists: [] as unknown[],
 }));
 
-vi.mock('./store', () => ({
-  loadAll: async () => ({
-    data: {
-      spaces: fake.saved,
-      groups: fake.groups ?? [
-        { id: 'default', name: 'Default', ...(fake.activeId && { activeId: fake.activeId }) },
-      ],
-      activeGroupId: fake.activeGroupId,
-      states: fake.states,
-    },
-    recovered: null,
-    brokenTabs: [],
-    brokenTabsCopy: null,
-  }),
-  saveSpacesList: async (spaces: unknown) => void fake.savedLists.push(spaces),
-  saveGroups: async () => undefined,
-  saveActiveGroupId: async () => undefined,
-  deleteSpaceData: async () => undefined,
+vi.mock('@tauri-apps/api/core', async () => (await import('./fakeSpacesBackend')).tauriCore);
+vi.mock('@tauri-apps/api/event', async () => (await import('./fakeSpacesBackend')).tauriEvent);
+vi.mock('./store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./store')>()),
   newSpaceId: () => 'sp-new',
   newGroupId: () => 'gr-new',
 }));
@@ -58,9 +45,16 @@ vi.mock('@/modules/settings/preferences', () => ({
 }));
 vi.mock('@/modules/workspace', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/modules/workspace')>()),
-  workspaceNative: { workspaceAuthorize: async () => undefined },
+  workspaceNative: {
+    workspaceAuthorize: async () => {
+      const before = fake.beforeAuthorize;
+      fake.beforeAuthorize = null;
+      before?.();
+    },
+  },
 }));
 
+const { savedGroups, savedSpaces, spacesBackend } = await import('./fakeSpacesBackend');
 const { bootSpaces } = await import('./useSpacesBoot');
 const { useSpaces } = await import('./useSpaces');
 const { initialNavigationData, useNavigationStore } = await import('@/modules/navigation');
@@ -80,7 +74,20 @@ const savedTerminal = (cwd: string) => ({
   tree: { kind: 'leaf', cwd },
 });
 
-async function boot() {
+/** The saved document the fake's fields describe. */
+function savedDoc(): Record<string, unknown> {
+  return {
+    spaces: fake.saved,
+    groups: fake.groups ?? [
+      { id: 'default', name: 'Default', ...(fake.activeId && { activeId: fake.activeId }) },
+    ],
+    ...(fake.activeGroupId && { activeGroupId: fake.activeGroupId }),
+    ...Object.fromEntries([...fake.states].map(([id, state]) => [`state:${id}`, state])),
+  };
+}
+
+async function boot(doc = savedDoc()) {
+  spacesBackend.reset(doc);
   await bootSpaces({ launchCwd: '/launch', home: '/home' });
   const nav = useNavigationStore.getState();
   return {
@@ -91,6 +98,7 @@ async function boot() {
 }
 
 beforeEach(() => {
+  fake.beforeAuthorize = null;
   fake.saved = [];
   fake.states = new Map();
   fake.activeId = null;
@@ -105,7 +113,6 @@ beforeEach(() => {
     root: '',
     toolsFollow: 'pane' as const,
   };
-  fake.savedLists = [];
   useSpaces.setState({ spaces: [], activeId: null, hydrated: false, initialActiveIndex: {} });
   useNavigationStore.setState(initialNavigationData());
 });
@@ -117,7 +124,7 @@ describe('booting with the ephemeral Space on', () => {
     expect(spaces.activeId).toBe('sp-new');
     expect(tabs).toHaveLength(1);
     expect(activeTab?.spaceId).toBe('sp-new');
-    expect(fake.savedLists).toEqual([]);
+    expect(spacesBackend.applied).toEqual([]);
   });
 
   it('puts it first and active, before the restored Spaces', async () => {
@@ -172,7 +179,7 @@ describe('booting with the ephemeral Space on, starting in the last Space', () =
     const { spaces, activeTab } = await boot();
     expect(spaces.activeId).toBe('sp-new');
     expect(activeTab?.spaceId).toBe('sp-new');
-    expect(fake.savedLists).toEqual([]);
+    expect(spacesBackend.applied).toEqual([]);
   });
 
   it('makes the ephemeral Space active when lut is opened with a folder', async () => {
@@ -191,7 +198,7 @@ describe('booting with the ephemeral Space off', () => {
     let booted = await boot();
     expect(booted.spaces.spaces.map((s) => s.id)).toEqual(['sp-new']);
     expect(booted.activeTab).toMatchObject({ spaceId: 'sp-new', cwd: 'C:/launch' });
-    expect(fake.savedLists).toEqual([]);
+    expect(spacesBackend.applied).toEqual([]);
 
     useNavigationStore.setState(initialNavigationData());
     fake.saved = [savedSpace('a')];
@@ -206,7 +213,8 @@ describe('booting with the ephemeral Space off', () => {
     fake.prefs.ephemeralSpace.enabled = false;
     const { spaces } = await boot();
     expect(spaces.spaces.map((s) => s.name)).toEqual(['Default']);
-    expect(fake.savedLists).toHaveLength(1);
+    expect(savedSpaces().map((s) => s.name)).toEqual(['Default']);
+    expect(savedGroups()).toEqual([{ id: 'default', name: 'Default', activeId: 'default' }]);
   });
 
   it('restores the saved Spaces without it', async () => {
@@ -276,9 +284,7 @@ describe('booting with archived Spaces', () => {
     fake.saved = [{ ...savedSpace('b'), archived: true }];
     const { spaces } = await boot();
     expect(spaces.spaces.map((s) => s.name)).toEqual(['Default']);
-    expect(fake.savedLists).toEqual([
-      [expect.objectContaining({ name: 'Default' }), fake.saved[0]],
-    ]);
+    expect(savedSpaces()).toEqual([expect.objectContaining({ name: 'Default' }), fake.saved[0]]);
   });
 });
 
@@ -345,5 +351,80 @@ describe('booting with Space groups', () => {
     ]);
     expect(spaces.activeId).toBe('sp-new');
     expect(activeTab).toMatchObject({ spaceId: 'sp-new', cwd: '/launch' });
+  });
+});
+
+describe('booting beside another window', () => {
+  it('saves the Default group and the Spaces it holds when the file has none', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    await boot({ spaces: [savedSpace('a'), { ...savedSpace('b'), groupId: 'gone' }] });
+    expect(savedGroups()).toEqual([{ id: 'default', name: 'Default' }]);
+    expect(savedSpaces().map((s) => [s.id, s.groupId])).toEqual([
+      ['a', 'default'],
+      ['b', 'default'],
+    ]);
+  });
+
+  it('reads the Spaces again when another window saved them first, and makes nothing twice', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    spacesBackend.reset({});
+    // The other window makes "Default" right after this one read the Spaces.
+    spacesBackend.afterLoad = () =>
+      spacesBackend.applyFrom('window-2', [
+        { op: 'insert', list: 'groups', item: { id: 'default', name: 'Default' } },
+        { op: 'insert', list: 'spaces', item: { ...savedSpace('default'), name: 'Default' } },
+      ]);
+    await bootSpaces({ launchCwd: '/launch', home: '/home' });
+    expect(savedSpaces().map((s) => s.id)).toEqual(['default']);
+    expect(savedGroups().map((g) => g.id)).toEqual(['default']);
+    expect(useSpaces.getState()).toMatchObject({ hydrated: true, activeId: 'default' });
+    expect(useSpaces.getState().spaces.map((s) => s.id)).toEqual(['default']);
+  });
+
+  it('reads the Spaces again when another window changed them, even with nothing to save', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    spacesBackend.reset({
+      spaces: [savedSpace('a'), savedSpace('b')],
+      groups: [{ id: 'default', name: 'Default', activeId: 'b' }],
+    });
+    spacesBackend.afterLoad = () =>
+      spacesBackend.applyFrom('window-2', [
+        { op: 'remove', list: 'spaces', id: 'b' },
+        { op: 'patch', list: 'groups', id: 'default', fields: { activeId: 'a' } },
+      ]);
+    await bootSpaces({ launchCwd: '/launch', home: '/home' });
+    expect(useSpaces.getState()).toMatchObject({ hydrated: true, activeId: 'a' });
+    expect(useSpaces.getState().spaces.map((s) => s.id)).toEqual(['a']);
+  });
+
+  it('reads the Spaces again when another window moved the file aside first', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    spacesBackend.reset({ spaces: 'broken' });
+    spacesBackend.moveAside = null;
+    // The other window moved it aside, then saved its first Space.
+    spacesBackend.afterLoad = () => {
+      spacesBackend.doc = {
+        groups: [{ id: 'default', name: 'Default' }],
+        spaces: [{ ...savedSpace('default'), name: 'Default' }],
+      };
+      spacesBackend.revision += 2;
+    };
+    await bootSpaces({ launchCwd: '/launch', home: '/home' });
+    expect(savedSpaces().map((s) => s.id)).toEqual(['default']);
+    expect(useSpaces.getState()).toMatchObject({ hydrated: true, activeId: 'default' });
+  });
+
+  it('shows a change another window made while the folders were authorized', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    spacesBackend.reset({
+      spaces: [{ ...savedSpace('a'), root: '/a' }],
+      groups: [{ id: 'default', name: 'Default' }],
+    });
+    fake.beforeAuthorize = () =>
+      spacesBackend.applyFrom('window-2', [
+        { op: 'patch', list: 'spaces', id: 'a', fields: { name: 'Renamed' } },
+      ]);
+    await bootSpaces({ launchCwd: '/launch', home: '/home' });
+    expect(useSpaces.getState().spaces[0]).toMatchObject({ id: 'a', name: 'Renamed' });
   });
 });

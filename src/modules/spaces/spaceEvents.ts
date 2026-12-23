@@ -1,6 +1,8 @@
 import { isIconValue } from '@/modules/icons';
 import { normalizeHostPath, workspaceNative } from '@/modules/workspace';
-import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { invoke } from '@tauri-apps/api/core';
+import type { UnlistenFn } from '@tauri-apps/api/event';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { useEffect, useState } from 'react';
 import { isArchivingGroup, unarchiveGroup, unarchiveSpace } from './lib/archive';
 import { isEphemeralSpace } from './lib/ephemeral';
@@ -9,21 +11,41 @@ import type { SpaceGroup, SpaceMeta } from './lib/store';
 import { isToolsFollow, type ToolsFollow } from './lib/toolsFollow';
 import { canArchive, useSpaces } from './lib/useSpaces';
 
-// This module carries the Spaces between windows: only the main window writes `lut-spaces.json`, and the Settings
-// window reads and changes the Spaces through these events.
+// This module carries Settings' Spaces requests. The backend sends each one to a single terminal window, Settings'
+// host, which applies it with the same checks as its sidebar (archiving and deleting close that window's tabs);
+// the host sends Settings its list.
 
+/** A request from Settings, sent to its host window. */
+const REQUEST_EVENT = 'lut:spaces-request';
+/** The host window's list, sent to Settings. */
 const LIST_EVENT = 'lut:spaces-list';
-const LIST_REQUEST_EVENT = 'lut:spaces-request';
-const EDIT_EVENT = 'lut:space-edit';
-const UNARCHIVE_EVENT = 'lut:space-unarchive';
-const ARCHIVE_EVENT = 'lut:space-archive';
-const DELETE_EVENT = 'lut:space-delete';
-const GROUP_CREATE_EVENT = 'lut:space-group-create';
-const GROUP_EDIT_EVENT = 'lut:space-group-edit';
-const GROUP_REORDER_EVENT = 'lut:space-group-reorder';
-const GROUP_ARCHIVE_EVENT = 'lut:space-group-archive';
-const GROUP_UNARCHIVE_EVENT = 'lut:space-group-unarchive';
-const GROUP_DELETE_EVENT = 'lut:space-group-delete';
+
+type SpacesRequest =
+  | { kind: 'list' }
+  | { kind: 'edit'; edit: SpaceEdit }
+  | { kind: 'archive' | 'unarchive' | 'delete'; id: string }
+  | { kind: 'groupCreate'; name: string }
+  | { kind: 'groupEdit'; edit: GroupEdit }
+  | { kind: 'groupReorder'; ids: string[] }
+  | { kind: 'groupArchive' | 'groupUnarchive' | 'groupDelete'; id: string };
+
+/** Sends a request from Settings to its host window. */
+function request(req: SpacesRequest): Promise<void> {
+  return invoke('spaces_request', { request: req });
+}
+
+/** Calls `handle` with each request from Settings that reaches this window. Returns the unlisten promise. */
+function listenRequests(handle: (req: Partial<SpacesRequest> & Record<string, unknown>) => void) {
+  return getCurrentWebviewWindow().listen<Partial<SpacesRequest> & Record<string, unknown>>(
+    REQUEST_EVENT,
+    (event) => {
+      if (typeof event.payload === 'object' && event.payload !== null) handle(event.payload);
+    },
+  );
+}
+
+/** Returns the request's Space or group id, when it is text. */
+const requestId = (req: Record<string, unknown>) => (typeof req.id === 'string' ? req.id : null);
 
 /** What Settings › Spaces lists: the saved Spaces, then the archived ones, and the groups they belong to. */
 export type SavedSpaces = {
@@ -121,7 +143,7 @@ function applyGroupEdit(edit: GroupEdit | undefined): void {
   else if (isIconValue(edit.patch.icon)) state.setGroupIcon(id, edit.patch.icon);
 }
 
-/** What the main window does for Settings' deletes, which close tabs. */
+/** What Settings' host window does for its deletes, which close tabs. */
 type BridgeActions = {
   deleteSpace: (id: string) => void;
   deleteGroup: (id: string) => void;
@@ -131,41 +153,58 @@ type BridgeActions = {
 const groupName = (value: unknown) =>
   typeof value === 'string' && value.trim() ? value.trim() : null;
 
+/** Sends Settings this window's list; the backend passes it on only from Settings' host. */
+function sendList(): void {
+  invoke('spaces_settings_list', { list: savedSpaces() }).catch((error: unknown) => {
+    console.warn('[lut] could not send Settings the Spaces:', error);
+  });
+}
+
 /**
- * Sends the saved Spaces on each change and applies the requests from Settings. Never deletes the active group's
- * last Space, nor the last group.
+ * Applies the requests from Settings that reach this window, and sends Settings the saved Spaces on each change.
+ * Never deletes the active group's last Space, nor the last group.
  */
 export function bridgeSpaceEvents({ deleteSpace, deleteGroup }: BridgeActions): () => void {
-  const pending: Promise<UnlistenFn>[] = [
-    listen(LIST_REQUEST_EVENT, () => void emit(LIST_EVENT, savedSpaces())),
-    listen<SpaceEdit>(EDIT_EVENT, (event) => applySpaceEdit(event.payload)),
-    listen<string>(UNARCHIVE_EVENT, (event) => {
-      if (typeof event.payload === 'string') void unarchiveSpace(event.payload);
-    }),
-    listen<string>(DELETE_EVENT, (event) => {
-      const id = event.payload;
-      const state = useSpaces.getState();
-      if (state.archived.spaces.some((s) => s.id === id) || canArchive(state, id)) deleteSpace(id);
-    }),
-    listen<string>(GROUP_CREATE_EVENT, (event) => {
-      const name = groupName(event.payload);
-      if (name) useSpaces.getState().createGroup(name);
-    }),
-    listen<GroupEdit>(GROUP_EDIT_EVENT, (event) => applyGroupEdit(event.payload)),
-    listen<string[]>(GROUP_REORDER_EVENT, (event) => {
-      if (Array.isArray(event.payload))
-        useSpaces.getState().reorderGroups(event.payload.filter((id) => typeof id === 'string'));
-    }),
-    listen<string>(GROUP_UNARCHIVE_EVENT, (event) => {
-      if (typeof event.payload === 'string') void unarchiveGroup(event.payload);
-    }),
-    listen<string>(GROUP_DELETE_EVENT, (event) => {
-      const id = event.payload;
-      const { groups } = useSpaces.getState();
-      if (groups.some((g) => g.id === id && g.archived) || canRemoveGroup(groups, id))
-        deleteGroup(id);
-    }),
-  ];
+  const pending: Promise<UnlistenFn> = listenRequests((req) => {
+    const id = requestId(req);
+    const state = useSpaces.getState();
+    switch (req.kind) {
+      case 'list':
+        sendList();
+        return;
+      case 'edit':
+        if (req.edit && typeof req.edit.id === 'string' && req.edit.patch) applySpaceEdit(req.edit);
+        return;
+      case 'unarchive':
+        if (id) void unarchiveSpace(id);
+        return;
+      case 'delete':
+        if (id && (state.archived.spaces.some((s) => s.id === id) || canArchive(state, id)))
+          deleteSpace(id);
+        return;
+      case 'groupCreate': {
+        const name = groupName(req.name);
+        if (name) state.createGroup(name);
+        return;
+      }
+      case 'groupEdit':
+        applyGroupEdit(req.edit);
+        return;
+      case 'groupReorder':
+        if (Array.isArray(req.ids))
+          state.reorderGroups(req.ids.filter((g) => typeof g === 'string'));
+        return;
+      case 'groupUnarchive':
+        if (id) void unarchiveGroup(id);
+        return;
+      case 'groupDelete':
+        if (
+          id &&
+          (state.groups.some((g) => g.id === id && g.archived) || canRemoveGroup(state.groups, id))
+        )
+          deleteGroup(id);
+    }
+  });
   const unsubscribe = useSpaces.subscribe((state, previous) => {
     if (
       state.spaces !== previous.spaces ||
@@ -173,86 +212,94 @@ export function bridgeSpaceEvents({ deleteSpace, deleteGroup }: BridgeActions): 
       state.groups !== previous.groups ||
       state.activeId !== previous.activeId
     )
-      void emit(LIST_EVENT, savedSpaces());
+      sendList();
   });
   return () => {
     unsubscribe();
-    for (const unlisten of pending) void unlisten.then((off) => off());
+    void pending.then((off) => off());
   };
 }
 
-/** Asks the main window to change a saved Space. */
+/** Asks Settings' host window to change a saved Space. */
 export function editSpace(id: string, patch: SpacePatch): Promise<void> {
-  return emit(EDIT_EVENT, { id, patch } satisfies SpaceEdit);
+  return request({ kind: 'edit', edit: { id, patch } });
 }
 
-/** Calls `archive` for each archive request. Returns the unlisten function. */
+/** Calls `archive` for each archive request from Settings. Returns the unlisten function. */
 export function listenArchiveRequests(archive: (id: string) => void): () => void {
-  const pending = listen<string>(ARCHIVE_EVENT, (event) => {
-    if (typeof event.payload === 'string') archive(event.payload);
+  const pending = listenRequests((req) => {
+    const id = requestId(req);
+    if (req.kind === 'archive' && id) archive(id);
   });
   return () => void pending.then((off) => off());
 }
 
-/** Asks the main window to archive a Space. */
+/** Asks Settings' host window to archive a Space. */
 export function requestArchive(id: string): Promise<void> {
-  return emit(ARCHIVE_EVENT, id);
+  return request({ kind: 'archive', id });
 }
 
-/** Asks the main window to delete a Space, archived or not. */
+/** Asks Settings' host window to delete a Space, archived or not. */
 export function requestDelete(id: string): Promise<void> {
-  return emit(DELETE_EVENT, id);
+  return request({ kind: 'delete', id });
 }
 
-/** Calls `archive` for each group archive request. Returns the unlisten function. */
+/** Calls `archive` for each group archive request from Settings. Returns the unlisten function. */
 export function listenGroupArchiveRequests(archive: (id: string) => void): () => void {
-  const pending = listen<string>(GROUP_ARCHIVE_EVENT, (event) => {
-    if (typeof event.payload === 'string') archive(event.payload);
+  const pending = listenRequests((req) => {
+    const id = requestId(req);
+    if (req.kind === 'groupArchive' && id) archive(id);
   });
   return () => void pending.then((off) => off());
 }
 
-/** Asks the main window to add a group, last. */
+/** Asks Settings' host window to add a group, last. */
 export function requestCreateGroup(name: string): Promise<void> {
-  return emit(GROUP_CREATE_EVENT, name);
+  return request({ kind: 'groupCreate', name });
 }
 
-/** Asks the main window to change a group. */
+/** Asks Settings' host window to change a group. */
 export function editGroup(id: string, patch: GroupPatch): Promise<void> {
-  return emit(GROUP_EDIT_EVENT, { id, patch } satisfies GroupEdit);
+  return request({ kind: 'groupEdit', edit: { id, patch } });
 }
 
-/** Asks the main window to put the live groups in this order. */
+/** Asks Settings' host window to put the live groups in this order. */
 export function requestReorderGroups(ids: string[]): Promise<void> {
-  return emit(GROUP_REORDER_EVENT, ids);
+  return request({ kind: 'groupReorder', ids });
 }
 
-/** Asks the main window to archive a group with its Spaces. */
+/** Asks Settings' host window to archive a group with its Spaces. */
 export function requestArchiveGroup(id: string): Promise<void> {
-  return emit(GROUP_ARCHIVE_EVENT, id);
+  return request({ kind: 'groupArchive', id });
 }
 
-/** Asks the main window to unarchive a group with its Spaces. */
+/** Asks Settings' host window to unarchive a group with its Spaces. */
 export function requestUnarchiveGroup(id: string): Promise<void> {
-  return emit(GROUP_UNARCHIVE_EVENT, id);
+  return request({ kind: 'groupUnarchive', id });
 }
 
-/** Asks the main window to delete a group with its Spaces. */
+/** Asks Settings' host window to delete a group with its Spaces. */
 export function requestDeleteGroup(id: string): Promise<void> {
-  return emit(GROUP_DELETE_EVENT, id);
+  return request({ kind: 'groupDelete', id });
 }
 
-/** Asks the main window to unarchive a Space. */
+/** Asks Settings' host window to unarchive a Space. */
 export function requestUnarchive(id: string): Promise<void> {
-  return emit(UNARCHIVE_EVENT, id);
+  return request({ kind: 'unarchive', id });
 }
 
-/** Returns the saved Spaces, then the archived ones; `null` until the main window answers. */
+/** Returns the saved Spaces, then the archived ones; `null` until Settings' host window answers. */
 export function useSavedSpaces(): SavedSpaces | null {
   const [spaces, setSpaces] = useState<SavedSpaces | null>(null);
   useEffect(() => {
-    const pending = listen<SavedSpaces>(LIST_EVENT, (event) => setSpaces(event.payload));
-    void pending.then(() => emit(LIST_REQUEST_EVENT));
+    const pending = getCurrentWebviewWindow().listen<SavedSpaces>(LIST_EVENT, (event) =>
+      setSpaces(event.payload),
+    );
+    void pending.then(() =>
+      request({ kind: 'list' }).catch((error: unknown) => {
+        console.warn('[lut] could not ask for the Spaces:', error);
+      }),
+    );
     return () => void pending.then((off) => off());
   }, []);
   return spaces;

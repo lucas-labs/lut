@@ -58,5 +58,7 @@ or overwrite the first.
   returns `WriteResult`; `fs:file-written` gains `window`; `control_respond`, `control_frontend_ready`,
   `agent_decision_respond`, `pty_close_all`, `fs_search`, `fs_warm_index`, `fs_grep_interactive` and
   `window_presentation_state` act for the calling window.
-- No persisted data changes. The Spaces store still has one writer per window until E30-02 moves it to the backend.
+- No persisted data changes. E30-02 moves the Spaces store to the backend (ADR-011): its changes reach every window
+  as `lut://spaces-changed`, and Settings' Spaces requests (`lut:spaces-request`) and lists (`lut:spaces-list`) go to
+  one window each.
 - Dev builds get a "New window (dev)" command; the user-facing New window arrives with E30-04.
