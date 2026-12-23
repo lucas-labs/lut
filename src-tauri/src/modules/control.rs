@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, SyncSender};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, SystemTime};
@@ -53,12 +53,21 @@ struct ControlCore {
     ready_windows: Mutex<HashSet<String>>,
     shutting_down: AtomicBool,
     active_connections: AtomicUsize,
-    /// CLI requests waiting for an answer, by id: the window each was sent to, and its reply slot.
-    pending: Mutex<HashMap<String, (String, SyncSender<FrontendResponse>)>>,
+    /// CLI requests waiting for an answer, by request id.
+    pending: Mutex<HashMap<String, PendingRequest>>,
+    /// Numbers each dispatch, so cleanup removes its own request and not a later one with its id.
+    dispatches: AtomicU64,
     hooks: HookState,
     panes: Mutex<HashMap<u32, PaneCredential>>,
     starting: Mutex<HashSet<String>>,
     started: Condvar,
+}
+
+/// A CLI request sent to a window: the window, the dispatch, and its reply slot.
+struct PendingRequest {
+    window: String,
+    dispatch: u64,
+    sender: SyncSender<FrontendResponse>,
 }
 
 #[derive(Clone)]
@@ -72,6 +81,7 @@ impl Default for ControlState {
             shutting_down: AtomicBool::new(false),
             active_connections: AtomicUsize::new(0),
             pending: Mutex::new(HashMap::new()),
+            dispatches: AtomicU64::new(0),
             hooks: HookState::default(),
             panes: Mutex::new(HashMap::new()),
             starting: Mutex::new(HashSet::new()),
@@ -181,24 +191,76 @@ impl ControlState {
         }
     }
 
-    /// The window's page reloads or the window is gone: it answers no CLI request and shows no
-    /// agent decision until its new page announces them, and the agents waiting on it go on.
+    fn pending(&self) -> std::sync::MutexGuard<'_, HashMap<String, PendingRequest>> {
+        self.0.pending.lock().expect("control pending poisoned")
+    }
+
+    /// Registers a CLI request sent to `window` and returns its dispatch and reply slot. Refused
+    /// when too many wait, the id already waits, or the window stopped answering meanwhile.
+    fn await_answer(
+        &self,
+        id: &str,
+        window: &str,
+    ) -> Result<(u64, Receiver<FrontendResponse>), (&'static str, &'static str)> {
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let dispatch = self.0.dispatches.fetch_add(1, Ordering::Relaxed);
+        {
+            let mut pending = self.pending();
+            if pending.len() >= MAX_PENDING_REQUESTS {
+                return Err(("server_busy", "too many pending frontend requests"));
+            }
+            if pending.contains_key(id) {
+                return Err(("duplicate_id", "request id is already pending"));
+            }
+            pending.insert(
+                id.to_string(),
+                PendingRequest {
+                    window: window.to_string(),
+                    dispatch,
+                    sender,
+                },
+            );
+        }
+        // Checked after registering: a window that left before is caught here, one that leaves
+        // after drops the request (`window_gone`).
+        if !self.ready_windows().contains(window) {
+            self.forget(id, dispatch);
+            return Err((
+                "frontend_not_ready",
+                "lut is still restoring its workspace; try again shortly",
+            ));
+        }
+        Ok((dispatch, receiver))
+    }
+
+    /// Drops the request `id` if it is still the dispatch `dispatch`.
+    fn forget(&self, id: &str, dispatch: u64) {
+        let mut pending = self.pending();
+        if pending.get(id).is_some_and(|p| p.dispatch == dispatch) {
+            pending.remove(id);
+        }
+    }
+
     /// Hands a window's answer to the CLI request it was sent; an answer from another window is
     /// refused. False when nothing waits for it.
     fn respond(&self, window: &str, request_id: &str, response: FrontendResponse) -> bool {
-        let sender = {
-            let mut pending = self.0.pending.lock().expect("control pending poisoned");
+        let request = {
+            let mut pending = self.pending();
             match pending.get(request_id) {
-                Some((target, _)) if target == window => pending.remove(request_id),
+                Some(request) if request.window == window => pending.remove(request_id),
                 _ => None,
             }
         };
-        sender.is_some_and(|(_, sender)| sender.send(response).is_ok())
+        request.is_some_and(|request| request.sender.send(response).is_ok())
     }
 
+    /// The window's page reloads or the window is gone: it answers no CLI request and shows no
+    /// agent decision until its new page announces them, and the agents waiting on it go on.
+    /// The CLI requests it was sent end at once as unavailable.
     pub fn window_gone(&self, label: &str) {
         self.set_window_ready(label, false);
         self.0.hooks.broker.set_window_ready(label, false);
+        self.pending().retain(|_, request| request.window != label);
     }
 
     pub fn shutdown(&self) {
@@ -699,21 +761,10 @@ fn forward_to_frontend(
     request.caller.pane_id = caller.map(|pane| pane.leaf);
 
     let id = request.id.clone();
-    let (sender, receiver) = mpsc::sync_channel(1);
-    {
-        let mut pending = state.0.pending.lock().expect("control pending poisoned");
-        if pending.len() >= MAX_PENDING_REQUESTS {
-            return ControlResponse::failure(
-                id,
-                "server_busy",
-                "too many pending frontend requests",
-            );
-        }
-        if pending.contains_key(&id) {
-            return ControlResponse::failure(id, "duplicate_id", "request id is already pending");
-        }
-        pending.insert(id.clone(), (target.clone(), sender));
-    }
+    let (dispatch, receiver) = match state.await_answer(&id, &target) {
+        Ok(waiting) => waiting,
+        Err((code, message)) => return ControlResponse::failure(id, code, message),
+    };
 
     let frontend_request = FrontendRequest {
         id: id.clone(),
@@ -722,12 +773,7 @@ fn forward_to_frontend(
         caller: request.caller,
     };
     if let Err(error) = app.emit_to(target.as_str(), CONTROL_EVENT, frontend_request) {
-        state
-            .0
-            .pending
-            .lock()
-            .expect("control pending poisoned")
-            .remove(&id);
+        state.forget(&id, dispatch);
         return ControlResponse::failure(
             id,
             "frontend_unavailable",
@@ -746,12 +792,7 @@ fn forward_to_frontend(
             ControlResponse::failure(id, error.code, error.message)
         }
         Err(mpsc::RecvTimeoutError::Timeout) => {
-            state
-                .0
-                .pending
-                .lock()
-                .expect("control pending poisoned")
-                .remove(&id);
+            state.forget(&id, dispatch);
             ControlResponse::failure(id, "frontend_timeout", "lut UI did not respond in time")
         }
         Err(mpsc::RecvTimeoutError::Disconnected) => {
@@ -1060,13 +1101,8 @@ mod tests {
     #[test]
     fn only_the_window_a_cli_request_was_sent_to_can_answer_it() {
         let state = ControlState::default();
-        let (sender, receiver) = mpsc::sync_channel(1);
-        state
-            .0
-            .pending
-            .lock()
-            .unwrap()
-            .insert("req".into(), ("window-1".into(), sender));
+        state.set_window_ready("window-1", true);
+        let (_, receiver) = state.await_answer("req", "window-1").unwrap();
         let answer = || FrontendResponse {
             ok: true,
             result: None,
@@ -1077,6 +1113,38 @@ mod tests {
         assert!(state.respond("window-1", "req", answer()));
         assert!(receiver.try_recv().unwrap().ok);
         assert!(!state.respond("window-1", "req", answer()));
+    }
+
+    #[test]
+    fn a_cli_request_ends_when_its_window_goes_or_was_gone() {
+        let state = ControlState::default();
+        assert_eq!(
+            state.await_answer("early", "window-1").err().unwrap().0,
+            "frontend_not_ready"
+        );
+        assert!(state.pending().is_empty());
+        state.set_window_ready("window-1", true);
+        state.set_window_ready("main", true);
+        let (_, gone) = state.await_answer("req", "window-1").unwrap();
+        let (_, kept) = state.await_answer("other", "main").unwrap();
+        state.window_gone("window-1");
+        assert!(matches!(
+            gone.try_recv(),
+            Err(mpsc::TryRecvError::Disconnected)
+        ));
+        assert!(matches!(kept.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    }
+
+    #[test]
+    fn cleanup_of_a_timed_out_request_leaves_a_later_one_with_its_id() {
+        let state = ControlState::default();
+        state.set_window_ready("main", true);
+        let (old, _) = state.await_answer("req", "main").unwrap();
+        state.forget("req", old);
+        let (_, receiver) = state.await_answer("req", "main").unwrap();
+        state.forget("req", old);
+        assert_eq!(state.pending().len(), 1);
+        drop(receiver);
     }
 
     #[test]

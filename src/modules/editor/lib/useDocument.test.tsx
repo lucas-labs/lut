@@ -183,3 +183,73 @@ describe('useDocument queued work', () => {
     expect(writes()[writes().length - 1][1]).toMatchObject({ path: 'C:\\p\\b.rs' });
   });
 });
+
+describe('useDocument across a rename', () => {
+  const writes = () => mocks.invoke.mock.calls.filter(([command]) => command === 'fs_write_file');
+  const deferred = () => {
+    let finish: (value: unknown) => void = () => {};
+    mocks.invoke.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    return (value: unknown) => act(async () => finish(value));
+  };
+
+  it('drops a save queued for the old path, and the renamed document stays unsaved', async () => {
+    const finishFirst = deferred();
+    act(() => current().onChange('fn main() { 1 }'));
+    await settle();
+    let first: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      first = current().save();
+    });
+    await settle();
+    act(() => current().onChange('fn main() { 2 }'));
+    await settle();
+    let second: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      second = current().save();
+    });
+    act(() => root.render(createElement(Harness, { path: 'C:\\p\\b.rs' })));
+    await settle();
+    act(() => current().onChange('fn b() {}'));
+    await settle();
+    await finishFirst({ kind: 'written', mtime: 5 });
+    expect(await first).toBe(true);
+    expect(await second).toBe(false);
+    expect(writes()).toHaveLength(1);
+    expect(current().dirty).toBe(true);
+    expect(mocks.toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('drops a reload read of the old path', async () => {
+    const finishOld = deferred();
+    act(() => current().savedElsewhere());
+    mocks.invoke.mockResolvedValueOnce({ kind: 'text', content: 'fn b() {}', size: 9, mtime: 4 });
+    act(() => root.render(createElement(Harness, { path: 'C:\\p\\b.rs' })));
+    await settle();
+    await finishOld({ kind: 'text', content: 'fn a() {}', size: 9, mtime: 3 });
+    await settle();
+    expect(current().doc).toMatchObject({ content: 'fn b() {}' });
+  });
+});
+
+describe('useDocument when a watcher reload follows another window save', () => {
+  it('still warns when edits start before either read lands', async () => {
+    const finishSaved = (() => {
+      let finish: (value: unknown) => void = () => {};
+      mocks.invoke.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+      return (value: unknown) => act(async () => finish(value));
+    })();
+    let finishWatcher: (value: unknown) => void = () => {};
+    mocks.invoke.mockReturnValueOnce(new Promise((resolve) => (finishWatcher = resolve)));
+    act(() => current().savedElsewhere());
+    act(() => {
+      current().reload();
+    });
+    act(() => current().onChange('fn main() { todo!() }'));
+    await settle();
+    const disk = { kind: 'text', content: 'fn other() {}', size: 13, mtime: 2 };
+    await finishSaved(disk);
+    await act(async () => finishWatcher(disk));
+    await settle();
+    expect(mocks.toast.warning).toHaveBeenCalledTimes(1);
+  });
+});

@@ -12,6 +12,7 @@ type ReadResult =
   | { kind: 'toolarge'; size: number; limit: number };
 
 type WriteResult = { kind: 'written'; mtime: number } | { kind: 'conflict' };
+type WriteOutcome = 'written' | 'conflict' | 'stale';
 
 /// Mirrors FORCE_MAX_READ_BYTES in src-tauri fs/file.rs.
 export const FORCE_READ_LIMIT = 50 * 1024 * 1024;
@@ -58,34 +59,46 @@ export function useDocument({ path, onDirtyChange }: Options) {
   const diskMtimeRef = useRef<number | null>(null);
 
   const writesRef = useRef<Promise<unknown>>(Promise.resolve());
+  // The path open now: queued work for a path renamed since leaves the document alone.
+  const pathRef = useLatest(path);
+  // Bumped when a reload starts, the path changes or a write lands: a read started before is stale.
+  const reloadsRef = useRef(0);
+  // The warning of a reload a newer one superseded, owed if the newest is skipped. A landed write or a new path
+  // settles it.
+  const owedSkipRef = useRef<(() => void) | undefined>(undefined);
 
-  // Queues a write of the buffer; `checked` withholds it when the file changed on disk since the last known mtime, and
-  // then resolves false. The backend checks and writes in one step, so two windows saving at once cannot both pass;
-  // the queue makes this document's own writes take the mtime of the one before.
+  // Queues a write of the buffer. `checked` withholds it when the file changed on disk since the last known mtime
+  // ('conflict'). The backend checks and writes in one step, so two windows saving at once cannot both pass; the queue
+  // makes this document's own writes take the mtime of the one before. A write whose path was renamed before its turn
+  // is dropped ('stale'), and one that lands after a rename does not touch the renamed document.
   const writeToDisk = useCallback(
-    (checked: boolean): Promise<boolean> => {
-      const write = async (): Promise<boolean> => {
+    (checked: boolean): Promise<WriteOutcome> => {
+      const write = async (): Promise<WriteOutcome> => {
+        if (pathRef.current !== path) return 'stale';
         const content = bufferRef.current;
-        if (checked && content === savedRef.current) return true;
+        if (checked && content === savedRef.current) return 'written';
         const result = await invoke<WriteResult>('fs_write_file', {
           path,
           content: restoreEol(content, eolRef.current),
           source: 'editor',
           expectedMtime: checked ? diskMtimeRef.current : null,
         });
-        if (result.kind === 'conflict') return false;
+        if (result.kind === 'conflict') return 'conflict';
+        notifyDocumentSaved(path);
+        if (pathRef.current !== path) return 'written';
+        reloadsRef.current++;
+        owedSkipRef.current = undefined;
         diskMtimeRef.current = result.mtime;
         savedRef.current = content;
         // Edits typed while the write was in flight must stay dirty.
         setDirty(bufferRef.current !== content);
-        notifyDocumentSaved(path);
-        return true;
+        return 'written';
       };
       const next = writesRef.current.then(write, write);
       writesRef.current = next.catch(() => {});
       return next;
     },
-    [path],
+    [path, pathRef],
   );
   // The toast outlives a rename of the file: Overwrite writes to the path open now.
   const writeToDiskRef = useLatest(writeToDisk);
@@ -107,9 +120,9 @@ export function useDocument({ path, onDirtyChange }: Options) {
   // False when the write was withheld because the file changed on disk
   // since load.
   const saveNow = useCallback(async (): Promise<boolean> => {
-    if (await writeToDisk(true)) return true;
-    warnConflict('another program');
-    return false;
+    const outcome = await writeToDisk(true);
+    if (outcome === 'conflict') warnConflict('another program');
+    return outcome === 'written';
   }, [writeToDisk, warnConflict]);
 
   // Notify parent of dirty transitions.
@@ -165,6 +178,9 @@ export function useDocument({ path, onDirtyChange }: Options) {
     let cancelled = false;
     // "Open anyway" is a per-file decision; a new path starts unforced.
     forceRef.current = false;
+    // A reload of the previous path must not land in this one.
+    reloadsRef.current++;
+    owedSkipRef.current = undefined;
 
     readFromDisk(forceRef.current)
       .then((res) => {
@@ -187,12 +203,10 @@ export function useDocument({ path, onDirtyChange }: Options) {
       .catch((e) => setDoc({ status: 'error', message: String(e) }));
   }, [readFromDisk, adoptRead]);
 
-  const reloadsRef = useRef(0);
-
   // Skipped while dirty: never clobber unsaved edits. Re-checked when the
   // read resolves, since typing can start while it is in flight. `onSkipped`
-  // runs when either check skips it. A read a newer reload started after is
-  // dropped, so an older copy never lands last.
+  // runs when either check skips it, also when a newer reload took over. A
+  // stale read (see `reloadsRef`) is dropped, so an older copy never lands last.
   const reload = useCallback(
     (onSkipped?: () => void): boolean => {
       if (dirtyRef.current) {
@@ -200,11 +214,14 @@ export function useDocument({ path, onDirtyChange }: Options) {
         return false;
       }
       const reloadId = ++reloadsRef.current;
+      if (onSkipped) owedSkipRef.current = onSkipped;
       void readFromDisk(forceRef.current)
         .then((res) => {
           if (reloadId !== reloadsRef.current) return;
+          const owed = owedSkipRef.current;
+          owedSkipRef.current = undefined;
           if (!dirtyRef.current) adoptRead(res, true);
-          else onSkipped?.();
+          else owed?.();
         })
         // Transient failures (e.g. ENOENT mid atomic-rename) must not replace
         // a healthy buffer with an error screen.
