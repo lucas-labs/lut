@@ -65,12 +65,16 @@ export function useDocument({ path, onDirtyChange }: Options) {
   const reloadsRef = useRef(0);
   // The warning of a reload a newer read or a write superseded, owed if the buffer ends up dirty. A new path drops it.
   const owedSkipRef = useRef<(() => void) | undefined>(undefined);
+  // Whether the newest reload is still reading: a write that lands meanwhile makes it stale and reads again.
+  const reloadingRef = useRef(false);
+  // The current `reload`, for a write that lands over a reload in flight.
+  const reloadRef = useRef<(onSkipped?: () => void) => boolean>(() => false);
 
   // Queues a write of the buffer. `checked` withholds it when the file changed on disk since the last known mtime
   // ('conflict'). The backend checks and writes in one step, so of two windows saving at once only one passes, as far
   // as the file's mtime tells their writes apart; the queue makes this document's own writes take the mtime of the one
-  // before. A write whose path was renamed before its turn
-  // is dropped ('stale'), and one that lands after a rename does not touch the renamed document.
+  // before. A write whose path was renamed before its turn is dropped ('stale'), and one that lands after a rename does
+  // not touch the renamed document. A reload read in flight when a write lands started before it, so it runs again.
   const writeToDisk = useCallback(
     (checked: boolean): Promise<WriteOutcome> => {
       const write = async (): Promise<WriteOutcome> => {
@@ -87,16 +91,19 @@ export function useDocument({ path, onDirtyChange }: Options) {
         notifyDocumentSaved(path);
         if (pathRef.current !== path) return 'written';
         reloadsRef.current++;
+        const dropped = reloadingRef.current;
+        reloadingRef.current = false;
         const owed = owedSkipRef.current;
         owedSkipRef.current = undefined;
         diskMtimeRef.current = result.mtime;
         savedRef.current = content;
         // Edits typed while the write was in flight must stay dirty.
         const dirtyNow = bufferRef.current !== content;
+        dirtyRef.current = dirtyNow;
         setDirty(dirtyNow);
-        // The reload this write made stale owed a warning: it still holds over unsaved edits. A checked write passed,
-        // so the save it warns about came after this one.
-        if (checked && dirtyNow) owed?.();
+        // The dropped reload reads again, or warns at once over unsaved edits. A checked write passed, so the save its
+        // warning is about came after this one; Overwrite replaced that save and owes no warning.
+        if (dropped) reloadRef.current(checked ? owed : undefined);
         return 'written';
       };
       const next = writesRef.current.then(write, write);
@@ -105,22 +112,27 @@ export function useDocument({ path, onDirtyChange }: Options) {
     },
     [path, pathRef],
   );
-  // The toast outlives a rename of the file: Overwrite writes to the path open now.
-  const writeToDiskRef = useLatest(writeToDisk);
 
   // Warns that the file changed on disk under unsaved edits, written by `by`; overwriting is an explicit user action
-  // from the toast.
+  // from the toast. A rename closes the warning (see below), and Overwrite never writes to a path it did not name.
   const warnConflict = useCallback(
     (by: string) => {
       const name = path.split(/[\\/]/).pop() ?? path;
       toast.warning('File changed on disk', {
         id: `save-conflict:${path}`,
         description: `${name} was modified by ${by} while you had unsaved changes. Overwrite to keep your version.`,
-        action: { label: 'Overwrite', onClick: () => void writeToDiskRef.current(false) },
+        action: { label: 'Overwrite', onClick: () => void writeToDisk(false) },
       });
     },
-    [path, writeToDiskRef],
+    [path, writeToDisk],
   );
+
+  // Closes the conflict warning of the path open before: the next save warns again for the new path.
+  const warnedPathRef = useRef(path);
+  useEffect(() => {
+    if (warnedPathRef.current !== path) toast.dismiss(`save-conflict:${warnedPathRef.current}`);
+    warnedPathRef.current = path;
+  }, [path]);
 
   // False when the write was withheld because the file changed on disk
   // since load.
@@ -141,28 +153,34 @@ export function useDocument({ path, onDirtyChange }: Options) {
 
   const forceRef = useRef(false);
 
-  // The read (numbered by `reloadsRef`) whose result is shown: an older read that lands later is dropped.
+  // The newest read (numbered by `reloadsRef`) adopted: an older read that lands later is dropped.
   const shownReadRef = useRef(0);
+  // Whether a read of the path open now was shown; until then the saved text is the previous path's.
+  const shownRef = useRef(false);
 
-  // Adopts read `readId` as the new saved baseline and records it as shown when it publishes a state.
-  // `skipIfUnchanged` avoids the re-render when disk already matches the buffer (self-save / duplicate watcher event);
-  // initial loads must always publish a state.
+  // Adopts read `readId` as the new saved baseline and records it as the newest adopted. `skipIfUnchanged` avoids the
+  // re-render when disk already matches the shown buffer (self-save / duplicate watcher event); a path not shown yet
+  // always publishes a state.
   const adoptRead = useCallback((readId: number, res: ReadResult, skipIfUnchanged = false) => {
+    shownReadRef.current = readId;
     if (res.kind === 'text') {
       eolRef.current = detectEol(res.content);
       diskMtimeRef.current = res.mtime;
       const content = normalizeToLf(res.content);
-      if (skipIfUnchanged && content === savedRef.current) return;
+      const unchanged = shownRef.current && content === savedRef.current;
+      shownRef.current = true;
+      if (skipIfUnchanged && unchanged) return;
       savedRef.current = content;
       bufferRef.current = content;
       setDirty(false);
       setDoc({ status: 'ready', content, size: res.size });
     } else if (res.kind === 'binary') {
+      shownRef.current = true;
       setDoc({ status: 'binary', size: res.size });
     } else {
+      shownRef.current = true;
       setDoc({ status: 'toolarge', size: res.size, limit: res.limit });
     }
-    shownReadRef.current = readId;
   }, []);
 
   const readFromDisk = useCallback(
@@ -175,12 +193,15 @@ export function useDocument({ path, onDirtyChange }: Options) {
   );
 
   // Starts a load that must publish a state: the first read of a path, or "Open anyway". Taking a new read number
-  // makes older reads stale. Its result is dropped only when a newer read already published, since that one may hold
-  // edits by now.
+  // makes older reads stale. Its result is dropped when the document moved to another path, or when a newer read was
+  // already adopted, since that one may hold edits by now.
   const load = useCallback(
     (force: boolean, isCancelled: () => boolean = () => false) => {
       const readId = ++reloadsRef.current;
-      const outdated = () => isCancelled() || shownReadRef.current > readId;
+      reloadingRef.current = false;
+      shownRef.current = false;
+      const outdated = () =>
+        isCancelled() || pathRef.current !== path || shownReadRef.current > readId;
       readFromDisk(force)
         .then((res) => {
           if (!outdated()) adoptRead(readId, res);
@@ -189,7 +210,7 @@ export function useDocument({ path, onDirtyChange }: Options) {
           if (!outdated()) setDoc({ status: 'error', message: String(e) });
         });
     },
-    [readFromDisk, adoptRead],
+    [readFromDisk, adoptRead, path, pathRef],
   );
 
   // A new path starts loading, with nothing unsaved.
@@ -231,10 +252,12 @@ export function useDocument({ path, onDirtyChange }: Options) {
         return false;
       }
       const reloadId = ++reloadsRef.current;
+      reloadingRef.current = true;
       if (onSkipped) owedSkipRef.current = onSkipped;
       void readFromDisk(forceRef.current)
         .then((res) => {
           if (reloadId !== reloadsRef.current) return;
+          reloadingRef.current = false;
           const owed = owedSkipRef.current;
           owedSkipRef.current = undefined;
           if (!dirtyRef.current) adoptRead(reloadId, res, true);
@@ -242,11 +265,17 @@ export function useDocument({ path, onDirtyChange }: Options) {
         })
         // Transient failures (e.g. ENOENT mid atomic-rename) must not replace
         // a healthy buffer with an error screen.
-        .catch((e) => console.warn('[editor] reload failed', path, e));
+        .catch((e) => {
+          if (reloadId === reloadsRef.current) reloadingRef.current = false;
+          console.warn('[editor] reload failed', path, e);
+        });
       return true;
     },
     [readFromDisk, adoptRead, path],
   );
+  useEffect(() => {
+    reloadRef.current = reload;
+  }, [reload]);
 
   // Another lut window saved this file: a clean buffer reloads, a dirty one warns now rather than on its next save,
   // also when edits start while the reload reads.

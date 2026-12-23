@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
-  toast: { warning: vi.fn() },
+  toast: { warning: vi.fn(), dismiss: vi.fn() },
 }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
@@ -52,6 +52,7 @@ beforeEach(async () => {
   mocks.invoke.mockReset();
   mocks.invoke.mockResolvedValue({ kind: 'text', content: 'fn main() {}', size: 12, mtime: 1 });
   mocks.toast.warning.mockReset();
+  mocks.toast.dismiss.mockReset();
   root = createRoot(document.createElement('div'));
   act(() => root.render(createElement(Harness)));
   await settle();
@@ -174,7 +175,7 @@ describe('useDocument queued work', () => {
     expect(current().doc).toMatchObject({ content: 'new' });
   });
 
-  it('overwrites the path open now when the file was renamed after the warning', async () => {
+  it('closes the warning when the file is renamed, and its Overwrite writes nowhere', async () => {
     mocks.invoke.mockResolvedValueOnce({ kind: 'conflict' });
     act(() => current().onChange('fn main() { todo!() }'));
     await settle();
@@ -184,10 +185,10 @@ describe('useDocument queued work', () => {
     const [, options] = mocks.toast.warning.mock.calls[0];
     act(() => root.render(createElement(Harness, { path: 'C:\\p\\b.rs' })));
     await settle();
-    mocks.invoke.mockResolvedValueOnce({ kind: 'written', mtime: 7 });
+    expect(mocks.toast.dismiss).toHaveBeenCalledWith('save-conflict:C:\\p\\a.rs');
     await act(async () => options.action.onClick());
     await settle();
-    expect(writes()[writes().length - 1][1]).toMatchObject({ path: 'C:\\p\\b.rs' });
+    expect(writes()).toHaveLength(1);
   });
 });
 
@@ -279,6 +280,31 @@ describe('useDocument when a watcher reload follows another window save', () => 
   });
 });
 
+describe('useDocument when a save lands over a reload in flight', () => {
+  it('reads again and shows the newer file on a clean buffer', async () => {
+    mocks.invoke.mockResolvedValueOnce({ kind: 'conflict' });
+    act(() => current().onChange('fn main() { todo!() }'));
+    await settle();
+    await act(async () => {
+      await current().save();
+    });
+    const [, options] = mocks.toast.warning.mock.calls[0];
+    act(() => current().onChange('fn main() {}'));
+    await settle();
+    const finishOld = deferred();
+    act(() => current().savedElsewhere());
+    mocks.invoke.mockResolvedValueOnce({ kind: 'written', mtime: 7 });
+    mocks.invoke.mockResolvedValueOnce({ kind: 'text', content: 'fn theirs() {}', size: 14, mtime: 8 });
+    await act(async () => options.action.onClick());
+    await settle();
+    await finishOld({ kind: 'text', content: 'fn stale() {}', size: 13, mtime: 6 });
+    await settle();
+    expect(current().doc).toMatchObject({ content: 'fn theirs() {}' });
+    expect(current().dirty).toBe(false);
+    expect(mocks.toast.warning).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('useDocument when a read lands before the first load', () => {
   it('drops the first load once a newer read showed the file', async () => {
     const finishLoad = deferred();
@@ -295,13 +321,28 @@ describe('useDocument when a read lands before the first load', () => {
     expect(current().doc).toMatchObject({ content: 'fn newer() {}' });
   });
 
-  it('still shows the first load when the newer read changed nothing', async () => {
+  it('shows a newer read with the previous path text, and drops the first load after it', async () => {
     const finishLoad = deferred();
     act(() => root.render(createElement(Harness, { path: 'C:\\p\\b.rs' })));
+    mocks.invoke.mockResolvedValueOnce({ kind: 'text', content: 'fn main() {}', size: 12, mtime: 4 });
     act(() => current().savedElsewhere());
     await settle();
+    expect(current().doc).toMatchObject({ status: 'ready', content: 'fn main() {}' });
+    await finishLoad({ kind: 'text', content: 'fn older() {}', size: 13, mtime: 3 });
+    await settle();
+    expect(current().doc).toMatchObject({ content: 'fn main() {}' });
+  });
+
+  it('drops an Open anyway read once the document moved to another path', async () => {
+    const finishForced = deferred();
+    act(() => current().openAnyway());
+    const finishLoad = deferred();
+    act(() => root.render(createElement(Harness, { path: 'C:\\p\\b.rs' })));
+    await settle();
+    await finishForced({ kind: 'text', content: 'fn a() {}', size: 9, mtime: 3 });
+    await settle();
     expect(current().doc).toMatchObject({ status: 'loading' });
-    await finishLoad({ kind: 'text', content: 'fn b() {}', size: 9, mtime: 3 });
+    await finishLoad({ kind: 'text', content: 'fn b() {}', size: 9, mtime: 4 });
     await settle();
     expect(current().doc).toMatchObject({ status: 'ready', content: 'fn b() {}' });
   });
