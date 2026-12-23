@@ -36,6 +36,12 @@ impl Ticket {
 }
 
 impl Supersede {
+    /// Starts a request of the window `window` under `key`: only a newer request of that same
+    /// window supersedes it.
+    pub fn begin_for(&self, window: &str, key: &str) -> Ticket {
+        self.begin(&format!("{window}:{key}"))
+    }
+
     pub fn begin(&self, key: &str) -> Ticket {
         let end = (0..=key.len().min(MAX_KEY_LEN))
             .rev()
@@ -68,6 +74,16 @@ impl Supersede {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_window_supersedes_only_its_own_requests() {
+        let supersede = super::Supersede::default();
+        let main = supersede.begin_for("main", "palette-files");
+        let other = supersede.begin_for("window-1", "palette-files");
+        assert!(main.is_current() && other.is_current());
+        let newer = supersede.begin_for("main", "palette-files");
+        assert!(main.is_superseded() && newer.is_current() && other.is_current());
+    }
+
     use super::*;
 
     #[test]

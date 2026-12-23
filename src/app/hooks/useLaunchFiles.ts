@@ -1,5 +1,4 @@
-import { consumeLaunchFiles } from '@/modules/platform';
-import { listen } from '@tauri-apps/api/event';
+import { consumeLaunchFiles, listenToWindow } from '@/modules/platform';
 import { useCallback, useEffect } from 'react';
 
 type LaunchFilesArgs = {
@@ -21,7 +20,7 @@ export function useLaunchFiles({ booted, openFile }: LaunchFilesArgs): void {
     let unlisten: (() => void) | undefined;
     let disposed = false;
     (async () => {
-      const off = await listen<string[]>('lut:open-file', (e) => {
+      const off = await listenToWindow<string[]>('lut:open-file', (e) => {
         openLaunchFiles(e.payload);
       });
       if (disposed) off();

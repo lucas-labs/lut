@@ -18,7 +18,7 @@ mod wire;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::thread;
 
 use portable_pty::PtySize;
@@ -47,6 +47,8 @@ pub struct PaneTarget {
     pub pty_id: u32,
     pub owner: Arc<str>,
     pub link: Arc<agent_detect::AgentLink>,
+    /// The pane, by its id in the owner window.
+    pub leaf: u32,
 }
 
 pub struct PtyState {
@@ -57,6 +59,9 @@ pub struct PtyState {
     hub: Hub,
     /// Resolved from the app's config on the first `lut-pty` request.
     origins: OnceLock<gate::AllowedOrigins>,
+    /// How many times each window's terminals were closed (reload, close). A terminal that was
+    /// still starting then is not registered: nothing would be left to close it.
+    closings: Mutex<HashMap<String, u64>>,
 }
 
 impl Default for PtyState {
@@ -66,6 +71,7 @@ impl Default for PtyState {
             next_id: AtomicU32::new(1),
             hub: Hub::new(),
             origins: OnceLock::new(),
+            closings: Mutex::new(HashMap::new()),
         }
     }
 }
@@ -80,21 +86,73 @@ impl PtyState {
         session
     }
 
-    /// The live terminal currently bound to a frontend pane, newest first when
-    /// a pane was respawned. Finished sessions are not live.
-    pub fn pane_target(&self, pane_id: u32) -> Option<PaneTarget> {
+    /// The live terminal `pty_id` when it runs in a frontend pane. Its id is the pane id the
+    /// control server knows (`LUT_PANE_ID`): unique in the process, unlike the pane's own id,
+    /// which only its window knows. Finished sessions are not live.
+    pub fn pane_target(&self, pty_id: u32) -> Option<PaneTarget> {
         let sessions = self.sessions.read().unwrap();
-        sessions
+        let session = sessions.get(&pty_id)?;
+        let leaf = session.pane_id?;
+        if session.finished.load(Ordering::Acquire) {
+            return None;
+        }
+        Some(PaneTarget {
+            pty_id,
+            owner: session.owner.clone(),
+            link: session.link.clone(),
+            leaf,
+        })
+    }
+
+    /// How many times the window `label`'s terminals were closed.
+    fn closings(&self, label: &str) -> u64 {
+        let closings = self.closings.lock().unwrap_or_else(|e| e.into_inner());
+        closings.get(label).copied().unwrap_or(0)
+    }
+
+    /// Registers a terminal that started, unless its window's terminals were closed since it
+    /// began (`closings` is the count it saw); then closes it and returns false.
+    fn publish(&self, id: u32, session: Arc<Session>, closings: u64) -> bool {
+        let mut sessions = self.sessions.write().unwrap();
+        if self.closings(&session.owner) != closings {
+            drop(sessions);
+            self.hub.submit(Command::Unregister { id });
+            reap(id, session, "window closed while it started");
+            return false;
+        }
+        sessions.insert(id, session);
+        true
+    }
+
+    /// Removes from the registry every terminal the window `label` owns. Counted first, so a
+    /// terminal still starting is closed when it finishes (`publish`).
+    fn remove_owned(&self, label: &str) -> Vec<(u32, Arc<Session>)> {
+        *self
+            .closings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(label.to_string())
+            .or_default() += 1;
+        let mut sessions = self.sessions.write().unwrap();
+        let ids: Vec<u32> = sessions
             .iter()
-            .filter(|(_, session)| {
-                session.pane_id == Some(pane_id) && !session.finished.load(Ordering::Acquire)
-            })
-            .max_by_key(|(id, _)| **id)
-            .map(|(id, session)| PaneTarget {
-                pty_id: *id,
-                owner: session.owner.clone(),
-                link: session.link.clone(),
-            })
+            .filter(|(_, session)| &*session.owner == label)
+            .map(|(id, _)| *id)
+            .collect();
+        ids.into_iter()
+            .filter_map(|id| sessions.remove(&id).map(|session| (id, session)))
+            .collect()
+    }
+
+    /// Closes every terminal the window `label` owns and returns how many.
+    pub fn close_owner(&self, label: &str) -> usize {
+        let owned = self.remove_owned(label);
+        let count = owned.len();
+        for (id, session) in owned {
+            self.hub.submit(Command::Unregister { id });
+            reap(id, session, "close_all");
+        }
+        count
     }
 
     /// The window's page navigated away (reload, HMR): its stream token dies
@@ -116,18 +174,7 @@ impl PtyState {
         self.hub.submit(Command::RemoveWebview {
             label: Arc::from(label),
         });
-        let owned: Vec<(u32, Arc<Session>)> = {
-            let mut sessions = self.sessions.write().unwrap();
-            let ids: Vec<u32> = sessions
-                .iter()
-                .filter(|(_, session)| &*session.owner == label)
-                .map(|(id, _)| *id)
-                .collect();
-            ids.into_iter()
-                .filter_map(|id| sessions.remove(&id).map(|session| (id, session)))
-                .collect()
-        };
-        for (id, session) in owned {
+        for (id, session) in self.remove_owned(label) {
             reap(id, session, "webview destroyed");
         }
     }
@@ -273,6 +320,7 @@ pub async fn pty_open(
     colors: Option<TerminalColors>,
 ) -> Result<PtyOpened, LaunchError> {
     let id = state.next_id.fetch_add(1, Ordering::Relaxed);
+    let closings = state.closings(webview.label());
     let shell_control = control.inner().clone();
     let control_app = app.clone();
     let owner: Arc<str> = Arc::from(webview.label());
@@ -293,7 +341,8 @@ pub async fn pty_open(
             let control_env = if wsl {
                 None
             } else {
-                pane_id.and_then(|pane_id| shell_control.shell_env(pane_id))
+                // The terminal's own id is its pane id for the CLI and agent hooks.
+                pane_id.and_then(|_| shell_control.shell_env(id))
             };
             let credential = control_env.clone();
             let pending = credential
@@ -351,7 +400,9 @@ pub async fn pty_open(
             log::error!("pty_open failed: {e}");
             e
         })?;
-    state.sessions.write().unwrap().insert(id, session);
+    if !state.publish(id, session, closings) {
+        return Err(LaunchError::spawn_failed("the window closed or reloaded"));
+    }
     if let Some(env) = credential {
         control.activate_shell(
             &env,
@@ -552,19 +603,14 @@ fn running_programs(session: &Session) -> Vec<String> {
     foreground::running_programs(session.shell_pid, git_bash_launcher)
 }
 
-// A fresh webview load orphans the previous frontend's sessions in this still
-// running process; reap them on boot before any new tab spawns.
+/// Closes the terminals the calling window's previous page left running, before its new page
+/// opens any. Other windows' terminals are not touched.
 #[tauri::command]
-pub fn pty_close_all(state: tauri::State<PtyState>) -> Result<usize, String> {
-    let drained: Vec<(u32, Arc<Session>)> = {
-        let mut sessions = state.sessions.write().unwrap();
-        sessions.drain().collect()
-    };
-    let count = drained.len();
-    for (id, session) in drained {
-        state.hub.submit(Command::Unregister { id });
-        reap(id, session, "close_all");
-    }
+pub fn pty_close_all(
+    webview: tauri::Webview,
+    state: tauri::State<PtyState>,
+) -> Result<usize, String> {
+    let count = state.close_owner(webview.label());
     if count > 0 {
         log::info!("pty_close_all: reaped {count} orphaned session(s)");
     }
@@ -800,6 +846,19 @@ mod launch_tests {
     }
 }
 
+#[cfg(test)]
+mod closing_tests {
+    use super::*;
+
+    #[test]
+    fn closing_a_windows_terminals_is_counted_for_that_window_only() {
+        let state = PtyState::default();
+        state.close_owner("window-1");
+        state.destroy_webview("window-1");
+        assert_eq!((state.closings("window-1"), state.closings("main")), (2, 0));
+    }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::session::{spawn_with, Host};
@@ -881,32 +940,65 @@ mod tests {
     }
 
     #[test]
-    fn a_pane_resolves_to_its_newest_live_terminal_only() {
+    fn a_pane_terminal_is_found_by_its_own_id_in_any_window() {
         let state = Arc::new(PtyState::default());
+        // Two windows whose panes have the same id.
         let first = open_in_pane(&state, 1, "main", Some(7));
-        let other = open_in_pane(&state, 2, "main", Some(8));
+        let other = open_in_pane(&state, 2, "window-1", Some(7));
         let unbound = open(&state, 3, "main");
-        assert_eq!(state.pane_target(7).map(|t| t.pty_id), Some(1));
-        assert_eq!(state.pane_target(8).map(|t| t.pty_id), Some(2));
+        let target = state.pane_target(1).unwrap();
+        assert_eq!((&*target.owner, target.leaf), ("main", 7));
+        assert!(std::sync::Arc::ptr_eq(&target.link, &first.link));
+        let target = state.pane_target(2).unwrap();
+        assert_eq!((&*target.owner, target.leaf), ("window-1", 7));
+        // A terminal outside a pane, or unknown, is no pane.
+        assert!(state.pane_target(3).is_none());
         assert!(state.pane_target(9).is_none());
 
-        // A respawn in the same pane wins over the older terminal.
-        let respawn = open_in_pane(&state, 4, "main", Some(7));
-        let target = state.pane_target(7).unwrap();
-        assert_eq!(target.pty_id, 4);
-        assert_eq!(&*target.owner, "main");
-        assert!(std::sync::Arc::ptr_eq(&target.link, &respawn.link));
-
         // A closed or finished terminal is no longer reachable.
-        drop(state.take(4));
-        assert_eq!(state.pane_target(7).map(|t| t.pty_id), Some(1));
+        drop(state.take(2));
+        assert!(state.pane_target(2).is_none());
         first.finished.store(true, Ordering::Release);
-        assert!(state.pane_target(7).is_none());
+        assert!(state.pane_target(1).is_none());
         let _ = (other, unbound);
-        for id in [1, 2, 3] {
+        for id in [1, 3] {
             if let Some(session) = state.take(id) {
                 reap(id, session, "test cleanup");
             }
+        }
+    }
+
+    #[test]
+    fn a_window_booting_closes_only_its_own_terminals() {
+        let state = Arc::new(PtyState::default());
+        let _mine = open(&state, 1, "window-1");
+        let theirs = open(&state, 2, "main");
+        assert_eq!(state.close_owner("window-1"), 1);
+        assert!(state.sessions.read().unwrap().get(&1).is_none());
+        assert!(state.sessions.read().unwrap().get(&2).is_some());
+        assert!(!theirs.queue_closed());
+        if let Some(session) = state.take(2) {
+            reap(2, session, "test cleanup");
+        }
+    }
+
+    #[test]
+    fn a_terminal_that_finishes_starting_after_its_window_closed_is_closed() {
+        let state = Arc::new(PtyState::default());
+        let closings = state.closings("window-1");
+        let late = open(&state, 1, "window-1");
+        let session = state.take(1).unwrap();
+        state.close_owner("window-1");
+        assert!(!state.publish(1, session, closings));
+        assert!(state.sessions.read().unwrap().get(&1).is_none());
+        wait_for("the late terminal to close", || late.queue_closed());
+        // A terminal that started after the closing is registered.
+        let fresh = open(&state, 2, "window-1");
+        let session = state.take(2).unwrap();
+        assert!(state.publish(2, session, state.closings("window-1")));
+        drop(fresh);
+        if let Some(session) = state.take(2) {
+            reap(2, session, "test cleanup");
         }
     }
 

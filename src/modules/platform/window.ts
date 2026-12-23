@@ -1,3 +1,6 @@
+import { invoke } from '@tauri-apps/api/core';
+import type { EventCallback, UnlistenFn } from '@tauri-apps/api/event';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { type CloseRequestedEvent, getCurrentWindow } from '@tauri-apps/api/window';
 import { IS_WINDOWS } from './os';
 
@@ -21,6 +24,24 @@ function subscribe(listen: () => Promise<Unsubscribe>): Unsubscribe {
     stopped = true;
     stop?.();
   };
+}
+
+/** Returns this window's label: `main`, `window-<n>` or `settings`. */
+export function currentWindowLabel(): string {
+  return getCurrentWebviewWindow().label;
+}
+
+/**
+ * Listens to `event` when it is sent to this window or to every window. Tauri also delivers an event sent to another
+ * window to every global `listen()`, so an event meant for one window is heard through this.
+ */
+export function listenToWindow<T>(event: string, handler: EventCallback<T>): Promise<UnlistenFn> {
+  return getCurrentWebviewWindow().listen<T>(event, handler);
+}
+
+/** Opens another terminal window. Development builds only: the backend has the command only there. */
+export async function openDevWindow(): Promise<void> {
+  await invoke<string>('window_open_dev');
 }
 
 /**

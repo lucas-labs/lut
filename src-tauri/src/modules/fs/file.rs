@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 use std::{fs, io::Read};
 
@@ -131,40 +132,89 @@ struct FileWrittenEvent {
     path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<String>,
+    /// The window that saved: the others reload their copy or warn about it.
+    window: String,
 }
 
-/// Returns the new mtime so the editor can track disk state for conflict
-/// detection without a follow-up stat.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum WriteResult {
+    /// Written; the new mtime lets the editor track disk state without a follow-up stat.
+    Written { mtime: u64 },
+    /// Not written: the file changed on disk since `expected_mtime`.
+    Conflict,
+}
+
+/// Serializes lut's own writes, so two windows saving one file cannot both pass the mtime check.
+static WRITES: Mutex<()> = Mutex::new(());
+
+/// Writes `content` to `target`, unless the file exists with an mtime other than `expected_mtime`.
+/// Keeps the file's permissions and reports a new file to the index.
+fn write_checked(
+    target: &Path,
+    content: &[u8],
+    expected_mtime: Option<u64>,
+    index: &FileIndexState,
+) -> Result<WriteResult, String> {
+    let _writing = WRITES.lock().unwrap_or_else(|e| e.into_inner());
+    let original = fs::metadata(target).ok();
+    if let (Some(expected), Some(meta)) = (expected_mtime, original.as_ref()) {
+        if mtime_millis(meta) != expected {
+            return Ok(WriteResult::Conflict);
+        }
+    }
+    write_atomic(target, content).map_err(|e| {
+        log::warn!("fs_write_file({}) failed: {e}", target.display());
+        e.to_string()
+    })?;
+
+    if let Some(perms) = original.as_ref().map(|m| m.permissions()) {
+        let _ = fs::set_permissions(target, perms);
+    }
+    if original.is_none() {
+        note_changed(index, target);
+    }
+    let mtime = fs::metadata(target).map(|m| mtime_millis(&m)).unwrap_or(0);
+    Ok(WriteResult::Written { mtime })
+}
+
+/// Writes a file and tells every window who saved it. With `expected_mtime`, a file changed on
+/// disk since then is left as it is and reported as a conflict.
 #[tauri::command]
 pub async fn fs_write_file(
     path: String,
     content: String,
     source: Option<String>,
+    expected_mtime: Option<u64>,
     app: tauri::AppHandle,
+    webview: tauri::Webview,
     index: tauri::State<'_, FileIndexState>,
-) -> Result<u64, String> {
+) -> Result<WriteResult, String> {
     let index = index.inner().clone();
-    let (path, mtime) = blocking(move || {
-        let target = host_path(&path);
-        let original = fs::metadata(&target).ok();
-        write_atomic(&target, content.as_bytes()).map_err(|e| {
-            log::warn!("fs_write_file({}) failed: {e}", target.display());
-            e.to_string()
-        })?;
-
-        if let Some(perms) = original.as_ref().map(|m| m.permissions()) {
-            let _ = fs::set_permissions(&target, perms);
-        }
-        if original.is_none() {
-            note_changed(&index, &target);
-        }
-        let mtime = fs::metadata(&target).map(|m| mtime_millis(&m)).unwrap_or(0);
-        Ok((path, mtime))
+    let (path, result) = blocking(move || {
+        let result = write_checked(
+            &host_path(&path),
+            content.as_bytes(),
+            expected_mtime,
+            &index,
+        )?;
+        Ok((path, result))
     })
     .await?;
-    let _ = app.emit("fs:file-written", FileWrittenEvent { path, source });
+    if result == WriteResult::Conflict {
+        return Ok(result);
+    }
+    let window = webview.label().to_string();
+    let _ = app.emit(
+        "fs:file-written",
+        FileWrittenEvent {
+            path,
+            source,
+            window,
+        },
+    );
 
-    Ok(mtime)
+    Ok(result)
 }
 
 #[tauri::command]
@@ -247,7 +297,46 @@ fn stat_path(path: String) -> Result<FileStat, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_saved_file_names_the_window_that_saved_it() {
+        let event = super::FileWrittenEvent {
+            path: "/p/a.rs".into(),
+            source: Some("editor".into()),
+            window: "window-1".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            serde_json::json!({ "path": "/p/a.rs", "source": "editor", "window": "window-1" })
+        );
+    }
+
     use super::*;
+
+    #[test]
+    fn a_write_checked_against_another_mtime_leaves_the_file_alone() {
+        use super::{write_checked, FileIndexState, WriteResult};
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.txt");
+        let index = FileIndexState::default();
+        // A missing file has nothing to conflict with.
+        let WriteResult::Written { mtime } = write_checked(&file, b"one", Some(1), &index).unwrap()
+        else {
+            panic!("a new file is written");
+        };
+        assert!(matches!(
+            write_checked(&file, b"two", Some(mtime), &index).unwrap(),
+            WriteResult::Written { .. }
+        ));
+        assert_eq!(
+            write_checked(&file, b"three", Some(1), &index).unwrap(),
+            WriteResult::Conflict
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "two");
+        assert!(matches!(
+            write_checked(&file, b"four", None, &index).unwrap(),
+            WriteResult::Written { .. }
+        ));
+    }
 
     #[test]
     fn file_reads_stop_at_one_byte_over_the_limit() {

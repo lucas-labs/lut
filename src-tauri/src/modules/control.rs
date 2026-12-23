@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, SyncSender};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, SystemTime};
@@ -17,7 +17,8 @@ use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
 
 use crate::modules::agent_events::{self, AgentHost, HookState, TauriAgentHost};
-use crate::modules::{fs, workspace};
+use crate::modules::pty::PaneTarget;
+use crate::modules::{fs, windows, workspace};
 
 const CONTROL_EVENT: &str = "lut:control-request";
 const FRONTEND_TIMEOUT: Duration = Duration::from_secs(5);
@@ -48,14 +49,25 @@ struct PaneCredential {
 
 struct ControlCore {
     runtime: OnceLock<RuntimeInfo>,
-    frontend_ready: AtomicBool,
+    /// The windows that answer CLI requests.
+    ready_windows: Mutex<HashSet<String>>,
     shutting_down: AtomicBool,
     active_connections: AtomicUsize,
-    pending: Mutex<HashMap<String, SyncSender<FrontendResponse>>>,
+    /// CLI requests waiting for an answer, by request id.
+    pending: Mutex<HashMap<String, PendingRequest>>,
+    /// Numbers each dispatch, so cleanup removes its own request and not a later one with its id.
+    dispatches: AtomicU64,
     hooks: HookState,
     panes: Mutex<HashMap<u32, PaneCredential>>,
     starting: Mutex<HashSet<String>>,
     started: Condvar,
+}
+
+/// A CLI request sent to a window: the window, the dispatch, and its reply slot.
+struct PendingRequest {
+    window: String,
+    dispatch: u64,
+    sender: SyncSender<FrontendResponse>,
 }
 
 #[derive(Clone)]
@@ -65,10 +77,11 @@ impl Default for ControlState {
     fn default() -> Self {
         Self(Arc::new(ControlCore {
             runtime: OnceLock::new(),
-            frontend_ready: AtomicBool::new(false),
+            ready_windows: Mutex::new(HashSet::new()),
             shutting_down: AtomicBool::new(false),
             active_connections: AtomicUsize::new(0),
             pending: Mutex::new(HashMap::new()),
+            dispatches: AtomicU64::new(0),
             hooks: HookState::default(),
             panes: Mutex::new(HashMap::new()),
             starting: Mutex::new(HashSet::new()),
@@ -161,9 +174,98 @@ impl ControlState {
         &self.0.hooks
     }
 
+    fn ready_windows(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
+        self.0
+            .ready_windows
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Records whether the window `label` answers CLI requests.
+    fn set_window_ready(&self, label: &str, ready: bool) {
+        let mut windows = self.ready_windows();
+        if ready {
+            windows.insert(label.to_string());
+        } else {
+            windows.remove(label);
+        }
+    }
+
+    fn pending(&self) -> std::sync::MutexGuard<'_, HashMap<String, PendingRequest>> {
+        self.0.pending.lock().expect("control pending poisoned")
+    }
+
+    /// Registers a CLI request sent to `window` and returns its dispatch and reply slot. Refused
+    /// when too many wait, the id already waits, or the window stopped answering meanwhile.
+    fn await_answer(
+        &self,
+        id: &str,
+        window: &str,
+    ) -> Result<(u64, Receiver<FrontendResponse>), (&'static str, &'static str)> {
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let dispatch = self.0.dispatches.fetch_add(1, Ordering::Relaxed);
+        {
+            let mut pending = self.pending();
+            if pending.len() >= MAX_PENDING_REQUESTS {
+                return Err(("server_busy", "too many pending frontend requests"));
+            }
+            if pending.contains_key(id) {
+                return Err(("duplicate_id", "request id is already pending"));
+            }
+            pending.insert(
+                id.to_string(),
+                PendingRequest {
+                    window: window.to_string(),
+                    dispatch,
+                    sender,
+                },
+            );
+        }
+        // Checked after registering: a window that left before is caught here, one that leaves
+        // after drops the request (`window_gone`).
+        if !self.ready_windows().contains(window) {
+            self.forget(id, dispatch);
+            return Err((
+                "frontend_not_ready",
+                "lut is still restoring its workspace; try again shortly",
+            ));
+        }
+        Ok((dispatch, receiver))
+    }
+
+    /// Drops the request `id` if it is still the dispatch `dispatch`.
+    fn forget(&self, id: &str, dispatch: u64) {
+        let mut pending = self.pending();
+        if pending.get(id).is_some_and(|p| p.dispatch == dispatch) {
+            pending.remove(id);
+        }
+    }
+
+    /// Hands a window's answer to the CLI request it was sent; an answer from another window is
+    /// refused. False when nothing waits for it.
+    fn respond(&self, window: &str, request_id: &str, response: FrontendResponse) -> bool {
+        let request = {
+            let mut pending = self.pending();
+            match pending.get(request_id) {
+                Some(request) if request.window == window => pending.remove(request_id),
+                _ => None,
+            }
+        };
+        request.is_some_and(|request| request.sender.send(response).is_ok())
+    }
+
+    /// The window's page reloads or the window is gone: it answers no CLI request and shows no
+    /// agent decision until its new page announces them, and the agents waiting on it go on.
+    /// The CLI requests it was sent end at once as unavailable.
+    pub fn window_gone(&self, label: &str) {
+        self.set_window_ready(label, false);
+        self.0.hooks.broker.set_window_ready(label, false);
+        self.pending().retain(|_, request| request.window != label);
+    }
+
     pub fn shutdown(&self) {
         self.0.shutting_down.store(true, Ordering::Release);
-        self.0.frontend_ready.store(false, Ordering::Release);
+        self.ready_windows().clear();
         self.0.hooks.broker.reset_all();
         self.0
             .panes
@@ -337,8 +439,8 @@ fn serve_connection(
     };
     let response = if request.method == METHOD_HOOK {
         match authenticate(&request, state, host) {
-            Ok(Some(pty_id)) => {
-                agent_events::handle_bound(stream, &request, state.hooks(), host, pty_id)
+            Ok(Some(pane)) => {
+                agent_events::handle_bound(stream, &request, state.hooks(), host, pane.pty_id)
             }
             Ok(None) => unreachable!("hook authentication requires a pane credential"),
             Err(response) => response,
@@ -402,7 +504,7 @@ fn authenticate(
     request: &ControlRequest,
     state: &ControlState,
     host: &dyn AgentHost,
-) -> Result<Option<u32>, ControlResponse> {
+) -> Result<Option<PaneTarget>, ControlResponse> {
     if !valid_request_id(&request.id) {
         return Err(ControlResponse::failure(
             SERVER_RESPONSE_ID,
@@ -473,13 +575,13 @@ fn authenticate(
     {
         return Err(unauthorized());
     }
-    if host
+    let Some(target) = host
         .pane(pane)
-        .is_none_or(|p| p.pty_id != credential.pty_id)
-    {
+        .filter(|target| target.pty_id == credential.pty_id)
+    else {
         panes.remove(&pane);
         return Err(unauthorized());
-    }
+    };
     if request.method == METHOD_HOOK {
         if !credential.seen.insert(request.id.clone()) {
             return Err(ControlResponse::failure(
@@ -495,7 +597,7 @@ fn authenticate(
             }
         }
     }
-    Ok(Some(credential.pty_id))
+    Ok(Some(target))
 }
 
 fn route_request(
@@ -503,9 +605,11 @@ fn route_request(
     app: &tauri::AppHandle,
     state: &ControlState,
 ) -> ControlResponse {
-    if let Err(response) = authenticate(&request, state, &TauriAgentHost(app)) {
-        return response;
-    }
+    let host = TauriAgentHost(app);
+    let caller = match authenticate(&request, state, &host) {
+        Ok(caller) => caller,
+        Err(response) => return response,
+    };
 
     match request.method.as_str() {
         METHOD_PING => ControlResponse::success(
@@ -524,7 +628,7 @@ fn route_request(
                 "methods": METHODS,
             }),
         ),
-        METHOD_IDENTIFY => forward_to_frontend(request, app, state),
+        METHOD_IDENTIFY => forward_to_frontend(request, caller, app, state),
         METHOD_OPEN => {
             let params: OpenParams = match serde_json::from_value(request.params.clone()) {
                 Ok(params) => params,
@@ -540,7 +644,7 @@ fn route_request(
                 Ok(params) => match serde_json::to_value(params) {
                     Ok(params) => {
                         request.params = params;
-                        forward_to_frontend(request, app, state)
+                        forward_to_frontend(request, caller, app, state)
                     }
                     Err(error) => ControlResponse::failure(
                         request.id,
@@ -617,35 +721,50 @@ fn normalize_open_target(
     Ok((params, canonical))
 }
 
+/// The window that answers a CLI request: the caller's pane's window, or, for a caller outside
+/// lut, the last focused window (any ready one when none was focused yet). `None` when that
+/// window does not answer requests yet: the caller retries rather than acting in another window.
+fn request_target(
+    caller_window: Option<&str>,
+    by_focus: &[String],
+    ready: &HashSet<String>,
+) -> Option<String> {
+    let Some(window) = caller_window.or(by_focus.first().map(String::as_str)) else {
+        return ready.iter().min().cloned();
+    };
+    ready.contains(window).then(|| window.to_string())
+}
+
 fn forward_to_frontend(
-    request: ControlRequest,
+    mut request: ControlRequest,
+    caller: Option<PaneTarget>,
     app: &tauri::AppHandle,
     state: &ControlState,
 ) -> ControlResponse {
-    if !state.0.frontend_ready.load(Ordering::Acquire) {
+    let by_focus = app
+        .try_state::<windows::FocusedWindows>()
+        .map(|focus| focus.by_focus())
+        .unwrap_or_default();
+    let target = request_target(
+        caller.as_ref().map(|pane| &*pane.owner),
+        &by_focus,
+        &state.ready_windows(),
+    );
+    let Some(target) = target else {
         return ControlResponse::failure(
             request.id,
             "frontend_not_ready",
             "lut is still restoring its workspace; try again shortly",
         );
-    }
+    };
+    // The window knows its panes by its own ids.
+    request.caller.pane_id = caller.map(|pane| pane.leaf);
 
     let id = request.id.clone();
-    let (sender, receiver) = mpsc::sync_channel(1);
-    {
-        let mut pending = state.0.pending.lock().expect("control pending poisoned");
-        if pending.len() >= MAX_PENDING_REQUESTS {
-            return ControlResponse::failure(
-                id,
-                "server_busy",
-                "too many pending frontend requests",
-            );
-        }
-        if pending.contains_key(&id) {
-            return ControlResponse::failure(id, "duplicate_id", "request id is already pending");
-        }
-        pending.insert(id.clone(), sender);
-    }
+    let (dispatch, receiver) = match state.await_answer(&id, &target) {
+        Ok(waiting) => waiting,
+        Err((code, message)) => return ControlResponse::failure(id, code, message),
+    };
 
     let frontend_request = FrontendRequest {
         id: id.clone(),
@@ -653,13 +772,8 @@ fn forward_to_frontend(
         params: request.params,
         caller: request.caller,
     };
-    if let Err(error) = app.emit_to("main", CONTROL_EVENT, frontend_request) {
-        state
-            .0
-            .pending
-            .lock()
-            .expect("control pending poisoned")
-            .remove(&id);
+    if let Err(error) = app.emit_to(target.as_str(), CONTROL_EVENT, frontend_request) {
+        state.forget(&id, dispatch);
         return ControlResponse::failure(
             id,
             "frontend_unavailable",
@@ -678,38 +792,36 @@ fn forward_to_frontend(
             ControlResponse::failure(id, error.code, error.message)
         }
         Err(mpsc::RecvTimeoutError::Timeout) => {
-            state
-                .0
-                .pending
-                .lock()
-                .expect("control pending poisoned")
-                .remove(&id);
+            state.forget(&id, dispatch);
             ControlResponse::failure(id, "frontend_timeout", "lut UI did not respond in time")
         }
-        Err(mpsc::RecvTimeoutError::Disconnected) => {
-            ControlResponse::failure(id, "frontend_unavailable", "lut UI response channel closed")
-        }
+        // The window closed or reloaded; its page may have acted on the request before it went.
+        Err(mpsc::RecvTimeoutError::Disconnected) => ControlResponse::failure(
+            id,
+            "frontend_unavailable",
+            "the lut window closed or reloaded before answering; the request may have run",
+        ),
     }
 }
 
+/// Records whether the calling window answers CLI requests.
 #[tauri::command]
-pub fn control_frontend_ready(state: tauri::State<'_, ControlState>, ready: bool) {
-    state.0.frontend_ready.store(ready, Ordering::Release);
+pub fn control_frontend_ready(
+    webview: tauri::Webview,
+    state: tauri::State<'_, ControlState>,
+    ready: bool,
+) {
+    state.set_window_ready(webview.label(), ready);
 }
 
 #[tauri::command]
 pub fn control_respond(
+    webview: tauri::Webview,
     state: tauri::State<'_, ControlState>,
     request_id: String,
     response: FrontendResponse,
 ) -> bool {
-    let sender = state
-        .0
-        .pending
-        .lock()
-        .expect("control pending poisoned")
-        .remove(&request_id);
-    sender.is_some_and(|sender| sender.send(response).is_ok())
+    state.respond(webview.label(), &request_id, response)
 }
 
 fn write_response(stream: &mut TcpStream, response: &ControlResponse) -> std::io::Result<()> {
@@ -955,6 +1067,98 @@ mod tests {
             column: None,
             focus: true,
         }
+    }
+
+    fn windows(labels: &[&str]) -> HashSet<String> {
+        labels.iter().map(|label| label.to_string()).collect()
+    }
+
+    #[test]
+    fn a_pane_request_goes_to_its_window_and_waits_for_it_to_be_ready() {
+        let focus = ["window-1".to_string(), "main".to_string()];
+        let ready = windows(&["main", "window-1"]);
+        assert_eq!(
+            request_target(Some("main"), &focus, &ready).as_deref(),
+            Some("main")
+        );
+        // The pane's window reloads: the request is not sent to another window.
+        assert_eq!(request_target(Some("window-2"), &focus, &ready), None);
+    }
+
+    #[test]
+    fn a_request_from_outside_goes_to_the_last_focused_window() {
+        let ready = windows(&["main", "window-1"]);
+        let focus = ["window-1".to_string(), "main".to_string()];
+        assert_eq!(
+            request_target(None, &focus, &ready).as_deref(),
+            Some("window-1")
+        );
+        // The last focused window is reloading: no other window answers for it.
+        let focus = ["window-2".to_string(), "main".to_string()];
+        assert_eq!(request_target(None, &focus, &ready), None);
+        // No window was focused yet.
+        assert_eq!(request_target(None, &[], &ready).as_deref(), Some("main"));
+        assert_eq!(request_target(None, &focus, &windows(&[])), None);
+    }
+
+    #[test]
+    fn only_the_window_a_cli_request_was_sent_to_can_answer_it() {
+        let state = ControlState::default();
+        state.set_window_ready("window-1", true);
+        let (_, receiver) = state.await_answer("req", "window-1").unwrap();
+        let answer = || FrontendResponse {
+            ok: true,
+            result: None,
+            error: None,
+        };
+        assert!(!state.respond("main", "req", answer()));
+        assert!(receiver.try_recv().is_err());
+        assert!(state.respond("window-1", "req", answer()));
+        assert!(receiver.try_recv().unwrap().ok);
+        assert!(!state.respond("window-1", "req", answer()));
+    }
+
+    #[test]
+    fn a_cli_request_ends_when_its_window_goes_or_was_gone() {
+        let state = ControlState::default();
+        assert_eq!(
+            state.await_answer("early", "window-1").err().unwrap().0,
+            "frontend_not_ready"
+        );
+        assert!(state.pending().is_empty());
+        state.set_window_ready("window-1", true);
+        state.set_window_ready("main", true);
+        let (_, gone) = state.await_answer("req", "window-1").unwrap();
+        let (_, kept) = state.await_answer("other", "main").unwrap();
+        state.window_gone("window-1");
+        assert!(matches!(
+            gone.try_recv(),
+            Err(mpsc::TryRecvError::Disconnected)
+        ));
+        assert!(matches!(kept.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    }
+
+    #[test]
+    fn cleanup_of_a_timed_out_request_leaves_a_later_one_with_its_id() {
+        let state = ControlState::default();
+        state.set_window_ready("main", true);
+        let (old, _) = state.await_answer("req", "main").unwrap();
+        state.forget("req", old);
+        let (_, receiver) = state.await_answer("req", "main").unwrap();
+        state.forget("req", old);
+        assert_eq!(state.pending().len(), 1);
+        drop(receiver);
+    }
+
+    #[test]
+    fn readiness_is_kept_and_cleared_per_window() {
+        let state = ControlState::default();
+        state.set_window_ready("main", true);
+        state.set_window_ready("window-1", true);
+        state.hooks().broker.set_window_ready("main", true);
+        state.window_gone("main");
+        assert_eq!(*state.ready_windows(), windows(&["window-1"]));
+        assert!(!state.hooks().broker.ui_ready("main"));
     }
 
     fn read_error(bytes: Vec<u8>) -> ReadRequestError {
@@ -1249,12 +1453,15 @@ mod tests {
             assert!(authenticate(&request, &server.state, server.host.as_ref()).is_err());
             request.method = METHOD_HOOK.into();
             assert_eq!(
-                authenticate(&request, &server.state, server.host.as_ref()).unwrap(),
+                authenticate(&request, &server.state, server.host.as_ref())
+                    .unwrap()
+                    .map(|pane| pane.pty_id),
                 Some(9)
             );
             assert_eq!(
                 authenticate(&request, &server.state, server.host.as_ref())
-                    .unwrap_err()
+                    .err()
+                    .unwrap()
                     .error
                     .unwrap()
                     .code,
@@ -1270,7 +1477,9 @@ mod tests {
                 .activate_shell(&fresh, 10, server.host.as_ref());
             request.token = fresh.token;
             assert_eq!(
-                authenticate(&request, &server.state, server.host.as_ref()).unwrap(),
+                authenticate(&request, &server.state, server.host.as_ref())
+                    .unwrap()
+                    .map(|pane| pane.pty_id),
                 Some(10)
             );
             request.id = "hook-3".into();
@@ -1279,8 +1488,37 @@ mod tests {
             request.token = TOKEN.into();
             request.method = METHOD_PING.into();
             assert_eq!(
-                authenticate(&request, &server.state, server.host.as_ref()).unwrap(),
+                authenticate(&request, &server.state, server.host.as_ref())
+                    .unwrap()
+                    .map(|pane| pane.pty_id),
                 None
+            );
+        }
+
+        #[test]
+        fn a_pane_request_keeps_its_window_and_a_closed_pane_is_refused() {
+            let server = serve();
+            let request = ControlRequest {
+                protocol: PROTOCOL_VERSION,
+                id: "identify".into(),
+                token: server.token.clone(),
+                method: METHOD_IDENTIFY.into(),
+                params: json!({}),
+                caller: lut_control_protocol::CallerContext { pane_id: Some(3) },
+            };
+            let pane = authenticate(&request, &server.state, server.host.as_ref())
+                .unwrap()
+                .unwrap();
+            assert_eq!((&*pane.owner, pane.leaf), ("main", 3));
+            *server.host.live.lock().unwrap() = None;
+            assert_eq!(
+                authenticate(&request, &server.state, server.host.as_ref())
+                    .err()
+                    .unwrap()
+                    .error
+                    .unwrap()
+                    .code,
+                "unauthorized"
             );
         }
 
@@ -1364,7 +1602,8 @@ mod tests {
             };
             let pty = authenticate(&request, &server.state, server.host.as_ref())
                 .unwrap()
-                .unwrap();
+                .unwrap()
+                .pty_id;
             assert_eq!(pty, 9);
             server.host.live.lock().unwrap().as_mut().unwrap().pty_id = 10;
             let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -1453,7 +1692,7 @@ mod tests {
                         thread::sleep(Duration::from_millis(5));
                     };
                 let decision = HookDecision::Allow { remember: Some(0) };
-                assert!(state.hooks().broker.resolve(&id, decision));
+                assert!(state.hooks().broker.resolve(&id, "main", decision));
             });
             let output = invoke(
                 &environment(&server, &server.token),

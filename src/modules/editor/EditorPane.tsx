@@ -58,6 +58,8 @@ export type EditorPaneHandle = {
   getPath: () => string;
   /** Re-read the file from disk. Skips silently if the buffer is dirty. */
   reload: () => boolean;
+  /** Another lut window saved the file: reload a clean buffer, or warn about the unsaved edits at once. */
+  savedElsewhere: () => void;
   /** Move the cursor to a 1-based line and center it, once content is ready. */
   gotoLine: (line: number, options?: { focus?: boolean }) => void;
   /** Apply CodeMirror's undo/redo commands. */
@@ -98,7 +100,7 @@ export const EditorPane = memo(
   forwardRef<EditorPaneHandle, Props>(function EditorPane(props, ref) {
     const { path, overrideLanguage, onDirtyChange, onSaved, onClose, mediaActive = true } = props;
 
-    const { doc, onChange, save, reload, adoptDiskText, openAnyway } = useDocument({
+    const { doc, onChange, save, reload, savedElsewhere, adoptDiskText, openAnyway } = useDocument({
       path,
       onDirtyChange,
     });
@@ -106,6 +108,7 @@ export const EditorPane = memo(
       (doc.status === 'binary' || doc.status === 'toolarge') && mediaPreviewKind(path) ? path : null,
     );
     const reloadRef = useRef(reload);
+    const savedElsewhereRef = useRef(savedElsewhere);
     const adoptDiskTextRef = useRef(adoptDiskText);
     const cmRef = useRef<ReactCodeMirrorRef>(null);
     const [cursor] = useState(() => new CursorStore());
@@ -177,6 +180,7 @@ export const EditorPane = memo(
     // each commit rather than during render.
     useLayoutEffect(() => {
       reloadRef.current = reload;
+      savedElsewhereRef.current = savedElsewhere;
       adoptDiskTextRef.current = adoptDiskText;
       saveRef.current = save;
       onSavedRef.current = onSaved;
@@ -397,6 +401,7 @@ export const EditorPane = memo(
         },
         getPath: () => path,
         reload: () => reloadRef.current(),
+        savedElsewhere: () => savedElsewhereRef.current(),
         gotoLine: (line: number, options) => {
           pendingLineRef.current = {
             path,

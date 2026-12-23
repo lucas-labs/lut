@@ -24,10 +24,16 @@ vi.mock('@tauri-apps/api/core', () => ({
   convertFileSrc: (path: string, protocol: string) => `${protocol}://localhost/${path}`,
 }));
 
-vi.mock('@tauri-apps/api/event', () => ({
-  listen: mocks.listen.mockImplementation((_name, callback) => {
-    mocks.signal = callback;
-    return Promise.resolve(() => {});
+mocks.listen.mockImplementation((_name, callback) => {
+  mocks.signal = callback;
+  return Promise.resolve(() => {});
+});
+
+// Per-window events are heard through this window's own listener.
+vi.mock('@tauri-apps/api/webviewWindow', () => ({
+  getCurrentWebviewWindow: () => ({
+    label: 'main',
+    listen: (...args: unknown[]) => mocks.listen(...args),
   }),
 }));
 

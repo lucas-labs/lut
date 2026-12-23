@@ -2,7 +2,7 @@ pub mod modules;
 
 #[cfg(target_os = "macos")]
 use modules::app_menu;
-use modules::{agent, control, fonts, fs, git, lsp, pty, shell, vibrancy, workspace};
+use modules::{agent, control, fonts, fs, git, lsp, pty, shell, vibrancy, windows, workspace};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -144,9 +144,9 @@ async fn open_settings_window(
         let _ = window.show();
         let _ = window.set_focus();
         if let Some(tab) = tab {
-            // emit() serializes via JSON — no string-escape footgun, unlike
+            // emit_to() serializes via JSON — no string-escape footgun, unlike
             // eval() with format!(). Frontend listens via Tauri event API.
-            let _ = window.emit("lut:settings-tab", SettingsTarget { tab, item });
+            let _ = app.emit_to("settings", "lut:settings-tab", SettingsTarget { tab, item });
         }
         return Ok(());
     }
@@ -284,12 +284,10 @@ pub fn run() {
                 if let Some(state) = webview.try_state::<pty::PtyState>() {
                     state.reset_webview(webview.label());
                 }
-                // The reloaded page has no decision UI until it announces one.
+                // The reloaded page answers no CLI request and shows no decision until it
+                // announces it.
                 if let Some(state) = webview.try_state::<control::ControlState>() {
-                    state
-                        .hooks()
-                        .broker
-                        .set_window_ready(webview.label(), false);
+                    state.window_gone(webview.label());
                 }
             }
         })
@@ -298,6 +296,7 @@ pub fn run() {
             modules::bench::guard(_app.handle())?;
             #[cfg(target_os = "macos")]
             modules::window_presentation::macos::install(_app.handle());
+            windows::build_terminal_window(_app.handle(), windows::MAIN)?;
             // Fatal on purpose: without a config dir no store (profiles, settings, themes) can work.
             let config_dir = _app.path().app_config_dir()?;
             _app.manage(modules::profiles::store::ProfilesState::load(
@@ -308,10 +307,6 @@ pub fn run() {
             modules::profiles::commands::detect_in_background(_app.handle());
             if let Err(error) = control::start(_app.handle().clone(), control_for_setup.clone()) {
                 log::warn!("could not start lut control server: {error}");
-            }
-            if let Some(main) = _app.get_webview_window("main") {
-                modules::browser_features::disable(&main);
-                modules::window_icon::install(&main);
             }
             #[cfg(target_os = "macos")]
             if let Some(main) = _app.get_webview_window("main") {
@@ -329,6 +324,7 @@ pub fn run() {
         })
         .manage(pty::PtyState::default())
         .manage(modules::window_presentation::WindowPresentationState::default())
+        .manage(windows::FocusedWindows::default())
         .manage(control_state)
         .manage(fs::watch::FsWatchState::default())
         .manage(fs::assets::AssetGrants::default())
@@ -435,6 +431,8 @@ pub fn run() {
             get_launch_files,
             app_about,
             open_settings_window,
+            #[cfg(debug_assertions)]
+            windows::window_open_dev,
             agent::agent_enable_hooks,
             agent::agent_disable_hooks,
             agent::agent_hooks_plan,
@@ -459,6 +457,15 @@ pub fn run() {
             match event {
                 tauri::RunEvent::WindowEvent {
                     label,
+                    event: tauri::WindowEvent::Focused(true),
+                    ..
+                } => {
+                    if let Some(focus) = app.try_state::<windows::FocusedWindows>() {
+                        focus.focused(&label);
+                    }
+                }
+                tauri::RunEvent::WindowEvent {
+                    label,
                     event: tauri::WindowEvent::Destroyed,
                     ..
                 } => {
@@ -468,6 +475,19 @@ pub fn run() {
                     if let Some(state) = app.try_state::<pty::PtyState>() {
                         state.destroy_webview(&label);
                     }
+                    if let Some(state) = app.try_state::<control::ControlState>() {
+                        state.window_gone(&label);
+                    }
+                    if let Some(focus) = app.try_state::<windows::FocusedWindows>() {
+                        focus.forget(&label);
+                    }
+                    if let Some(state) =
+                        app.try_state::<modules::window_presentation::WindowPresentationState>()
+                    {
+                        state.forget(&label);
+                    }
+                    #[cfg(target_os = "macos")]
+                    modules::window_presentation::macos::forget(&label);
                 }
                 // Servers exit on stdin EOF, but destructors are not guaranteed
                 // on process exit; kill explicitly.
@@ -509,7 +529,12 @@ pub fn run() {
                     if let Some(state) = app.try_state::<LaunchFiles>() {
                         *state.0.lock().expect("LaunchFiles mutex poisoned") = target.files.clone();
                     }
-                    let _ = app.emit("lut:open-file", target.files);
+                    let focused = app
+                        .try_state::<windows::FocusedWindows>()
+                        .and_then(|focus| focus.by_focus().into_iter().next());
+                    if let Some(label) = focused {
+                        let _ = app.emit_to(label.as_str(), "lut:open-file", target.files);
+                    }
                 }
                 _ => {}
             }

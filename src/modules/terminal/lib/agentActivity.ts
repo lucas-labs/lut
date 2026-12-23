@@ -1,4 +1,4 @@
-import { listen } from '@tauri-apps/api/event';
+import { listenToWindow } from '@/modules/platform';
 import { create } from 'zustand';
 
 export type AgentPhase = 'working' | 'attention' | 'finished' | 'idle';
@@ -138,7 +138,7 @@ function applySignal(payload: AgentSignal): void {
 // reports per-pty lifecycle: started, working, attention, finished, exited.
 export function ensureAgentActivityListener(): Promise<void> {
   if (listenerReady) return listenerReady;
-  listenerReady = listen<AgentSignal>('lut:agent-signal', (e) => {
+  listenerReady = listenToWindow<AgentSignal>('lut:agent-signal', (e) => {
     applySignal(e.payload);
     for (const handler of signalHandlers) {
       try {

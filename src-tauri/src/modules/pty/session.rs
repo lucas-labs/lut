@@ -257,6 +257,8 @@ pub fn spawn(
 ) -> Result<Arc<Session>, LaunchError> {
     let emitter = app.clone();
     let notifier = app.clone();
+    // Only the window that owns the terminal hears about it.
+    let (signal_owner, notify_owner) = (owner.clone(), owner.clone());
     spawn_with(
         Host {
             id,
@@ -264,10 +266,10 @@ pub fn spawn(
             hub,
             class,
             signal: Arc::new(move |signal| {
-                let _ = emitter.emit(AGENT_EVENT, signal);
+                let _ = emitter.emit_to(&*signal_owner, AGENT_EVENT, signal);
             }),
             notify: Arc::new(move |notification| {
-                let _ = notifier.emit(NOTIFICATION_EVENT, notification);
+                let _ = notifier.emit_to(&*notify_owner, NOTIFICATION_EVENT, notification);
             }),
             pane_id,
             link: AgentLink::new(),
