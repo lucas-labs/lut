@@ -16,6 +16,8 @@ const fake = vi.hoisted(() => ({
   groups: null as { id: string; name: string; archived?: true; activeId?: string }[] | null,
   activeGroupId: null as string | null,
   launchArgDir: undefined as string | undefined,
+  /** Runs when boot authorizes a folder, as another window's change would land meanwhile. */
+  beforeAuthorize: null as (() => void) | null,
   prefs: {
     init: async () => undefined,
     ephemeralSpace: {
@@ -43,7 +45,13 @@ vi.mock('@/modules/settings/preferences', () => ({
 }));
 vi.mock('@/modules/workspace', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/modules/workspace')>()),
-  workspaceNative: { workspaceAuthorize: async () => undefined },
+  workspaceNative: {
+    workspaceAuthorize: async () => {
+      const before = fake.beforeAuthorize;
+      fake.beforeAuthorize = null;
+      before?.();
+    },
+  },
 }));
 
 const { savedGroups, savedSpaces, spacesBackend } = await import('./fakeSpacesBackend');
@@ -90,6 +98,7 @@ async function boot(doc = savedDoc()) {
 }
 
 beforeEach(() => {
+  fake.beforeAuthorize = null;
   fake.saved = [];
   fake.states = new Map();
   fake.activeId = null;
@@ -368,6 +377,54 @@ describe('booting beside another window', () => {
     await bootSpaces({ launchCwd: '/launch', home: '/home' });
     expect(savedSpaces().map((s) => s.id)).toEqual(['default']);
     expect(savedGroups().map((g) => g.id)).toEqual(['default']);
+    expect(useSpaces.getState()).toMatchObject({ hydrated: true, activeId: 'default' });
     expect(useSpaces.getState().spaces.map((s) => s.id)).toEqual(['default']);
+  });
+
+  it('reads the Spaces again when another window changed them, even with nothing to save', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    spacesBackend.reset({
+      spaces: [savedSpace('a'), savedSpace('b')],
+      groups: [{ id: 'default', name: 'Default', activeId: 'b' }],
+    });
+    spacesBackend.afterLoad = () =>
+      spacesBackend.applyFrom('window-2', [
+        { op: 'remove', list: 'spaces', id: 'b' },
+        { op: 'patch', list: 'groups', id: 'default', fields: { activeId: 'a' } },
+      ]);
+    await bootSpaces({ launchCwd: '/launch', home: '/home' });
+    expect(useSpaces.getState()).toMatchObject({ hydrated: true, activeId: 'a' });
+    expect(useSpaces.getState().spaces.map((s) => s.id)).toEqual(['a']);
+  });
+
+  it('reads the Spaces again when another window moved the file aside first', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    spacesBackend.reset({ spaces: 'broken' });
+    spacesBackend.moveAside = null;
+    // The other window moved it aside, then saved its first Space.
+    spacesBackend.afterLoad = () => {
+      spacesBackend.doc = {
+        groups: [{ id: 'default', name: 'Default' }],
+        spaces: [{ ...savedSpace('default'), name: 'Default' }],
+      };
+      spacesBackend.revision += 2;
+    };
+    await bootSpaces({ launchCwd: '/launch', home: '/home' });
+    expect(savedSpaces().map((s) => s.id)).toEqual(['default']);
+    expect(useSpaces.getState()).toMatchObject({ hydrated: true, activeId: 'default' });
+  });
+
+  it('shows a change another window made while the folders were authorized', async () => {
+    fake.prefs.ephemeralSpace.enabled = false;
+    spacesBackend.reset({
+      spaces: [{ ...savedSpace('a'), root: '/a' }],
+      groups: [{ id: 'default', name: 'Default' }],
+    });
+    fake.beforeAuthorize = () =>
+      spacesBackend.applyFrom('window-2', [
+        { op: 'patch', list: 'spaces', id: 'a', fields: { name: 'Renamed' } },
+      ]);
+    await bootSpaces({ launchCwd: '/launch', home: '/home' });
+    expect(useSpaces.getState().spaces[0]).toMatchObject({ id: 'a', name: 'Renamed' });
   });
 });

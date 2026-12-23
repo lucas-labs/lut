@@ -64,6 +64,14 @@ describe('applying operations to the Spaces document', () => {
     expect(ids(next)).toEqual(['a', 'c']);
   });
 
+  it('moves an item last, and skips one that is gone', () => {
+    const next = applyOps(doc, [
+      { op: 'moveLast', list: 'spaces', id: 'a' },
+      { op: 'moveLast', list: 'spaces', id: 'gone' },
+    ]);
+    expect(ids(next)).toEqual(['b', 'c', 'a']);
+  });
+
   it('reorders items within the places they hold, leaving the others', () => {
     expect(ids(applyOps(doc, [{ op: 'reorder', list: 'spaces', ids: ['c', 'a'] }]))).toEqual([
       'c',

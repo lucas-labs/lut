@@ -226,7 +226,13 @@ impl SpacesStore {
             let bytes = serde_json::to_vec_pretty(&inner.doc).map_err(|e| e.to_string())?;
             (bytes, inner.revision)
         };
-        write_atomic(path, &bytes).map_err(|error| error.to_string())?;
+        match write_atomic(path, &bytes) {
+            Ok(()) => {}
+            // The new content is in place; only making the rename durable failed. Reporting a
+            // failure would have the caller undo a change the file already holds.
+            Err(error) if error.committed => log::warn!("[spaces] saved, but {error}"),
+            Err(error) => return Err(error.to_string()),
+        }
         let mut inner = self.inner();
         inner.saved_revision = inner.saved_revision.max(revision);
         Ok(())

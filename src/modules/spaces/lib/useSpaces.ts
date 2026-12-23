@@ -287,7 +287,11 @@ export const useSpaces = create<State>((set, get) => {
       // A Space of an archived group comes back with its group only.
       if (!found || prev.groups.some((g) => g.id === found.groupId && g.archived)) return null;
       const { archived: _archived, ...space } = found;
-      sendSpaces([{ op: 'remove', list: 'spaces', id }, insertSpace(space)]);
+      // Only the mark and the place change: another window's edit to the Space stays.
+      sendSpaces([
+        { op: 'patch', list: 'spaces', id, fields: { archived: null } },
+        { op: 'moveLast', list: 'spaces', id },
+      ]);
       return space;
     },
 
@@ -316,12 +320,13 @@ export const useSpaces = create<State>((set, get) => {
         listed = true;
         await flushSpacesStore();
       } catch (error) {
-        // Not written to the file: it leaves the saved Spaces, and stays ephemeral here.
+        // Not written to the file: it leaves the saved Spaces, and stays ephemeral here, with any edit made meanwhile.
+        const latest = get().spaces.find((s) => s.id === id) ?? saved;
         if (listed) sendSpaces(deleteSpace(id));
         const now = get().spaces;
         if (!now.some((s) => s.id === id)) {
           const spaces = [...now];
-          spaces.splice(Math.min(at, spaces.length), 0, { ...saved, ephemeral: mark });
+          spaces.splice(Math.min(at, spaces.length), 0, { ...latest, ephemeral: mark });
           set({ spaces });
         }
         throw error;
@@ -357,7 +362,11 @@ export const useSpaces = create<State>((set, get) => {
         if (listed.ephemeral) {
           set({ spaces: [...prev.spaces.filter((s) => s.id !== spaceId), move(listed)] });
         } else {
-          sendSpaces([{ op: 'remove', list: 'spaces', id: spaceId }, insertSpace(move(listed))]);
+          const { groupId: to, updatedAt } = move(listed);
+          sendSpaces([
+            { op: 'patch', list: 'spaces', id: spaceId, fields: { groupId: to, updatedAt } },
+            { op: 'moveLast', list: 'spaces', id: spaceId },
+          ]);
         }
         if (prev.activeId === spaceId) activate(spaceId);
         return;

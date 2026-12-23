@@ -388,6 +388,23 @@ describe('archiving a Space group', () => {
     await expect(unarchiveGroup('work')).resolves.toBe(false);
   });
 
+  it('leaves out the tabs of a Space deleted while the group is unarchived', async () => {
+    await archiveGroup('work', leave);
+    let release = () => {};
+    authorize.gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const unarchiving = unarchiveGroup('work');
+    spacesBackend.applyFrom('window-2', [
+      { op: 'remove', list: 'spaces', id: 'w1' },
+      { op: 'removeState', id: 'w1' },
+    ]);
+    release();
+    await expect(unarchiving).resolves.toBe(true);
+    expect(listed()).toEqual(['a', 'w2']);
+    expect(nav().tabs.map((t) => t.spaceId)).toEqual(['a', 'w2']);
+  });
+
   it('saves a Space again when a tab opens in it while another Space is written', async () => {
     const openInW1 = (ops: { op: string; id?: string }[]) => {
       if (ops[0].id === 'w2' && nav().tabs.filter((t) => t.spaceId === 'w1').length === 1)

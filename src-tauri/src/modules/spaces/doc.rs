@@ -1,5 +1,5 @@
 //! The operations windows send to change the Spaces document. They know nothing about Spaces:
-//! they add, change, remove and reorder items of a list by id, and set top-level values. The rules
+//! they add, change, remove, move and reorder items of a list by id, and set top-level values. The rules
 //! about Spaces stay in the frontend, which also applies the same operations to its own copy
 //! (`src/modules/spaces/lib/doc.ts`).
 
@@ -46,6 +46,8 @@ pub enum Op {
     },
     /// Removes the item; a missing one is skipped.
     Remove { list: ListKey, id: String },
+    /// Moves the item to the end of its list; a missing one is skipped.
+    MoveLast { list: ListKey, id: String },
     /// Puts these items, in this order, in the places they hold; the others keep theirs.
     Reorder { list: ListKey, ids: Vec<String> },
     /// Sets a Space's saved tabs.
@@ -105,6 +107,13 @@ fn apply(doc: &mut Doc, op: &Op) -> Result<(), String> {
             let items = list_mut(doc, *list)?;
             if let Some(at) = position(items, id) {
                 items.remove(at);
+            }
+        }
+        Op::MoveLast { list, id } => {
+            let items = list_mut(doc, *list)?;
+            if let Some(at) = position(items, id) {
+                let item = items.remove(at);
+                items.push(item);
             }
         }
         Op::Reorder { list, ids } => reorder(list_mut(doc, *list)?, ids),
@@ -262,6 +271,17 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ids(&d, "groups"), ["b"]);
+    }
+
+    #[test]
+    fn move_last_puts_the_item_at_the_end_and_skips_a_missing_one() {
+        let mut d = doc(json!({ "spaces": [{ "id": "a" }, { "id": "b" }, { "id": "c" }] }));
+        let batch = ops(json!([
+            { "op": "moveLast", "list": "spaces", "id": "a" },
+            { "op": "moveLast", "list": "spaces", "id": "gone" },
+        ]));
+        apply_all(&mut d, &batch).unwrap();
+        assert_eq!(ids(&d, "spaces"), ["b", "c", "a"]);
     }
 
     #[test]

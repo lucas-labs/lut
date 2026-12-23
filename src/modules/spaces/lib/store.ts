@@ -148,6 +148,11 @@ function adopt(doc: Record<string, unknown>, at: number): void {
   refresh();
 }
 
+/** Returns the revision of the document as the backend last confirmed it to this window. */
+export function spacesRevision(): number {
+  return revision;
+}
+
 /** Returns the Spaces document as this window shows it. */
 export function spacesDoc(): SpacesDoc {
   return shown;
@@ -163,7 +168,12 @@ export function onSpacesDocChange(listener: (doc: SpacesDoc) => void): () => voi
  * Loads and validates the saved Spaces. Has the file moved aside when it does not have their shape, and returns the
  * defaults; copied aside before broken tabs are dropped. Either failing blocks saving in every window.
  */
-export async function loadAll(): Promise<SpacesLoad> {
+export function loadAll(): Promise<SpacesLoad> {
+  return load(true);
+}
+
+/** Loads the Spaces; with `mayReload`, once more when another window already moved the file aside. */
+async function load(mayReload: boolean): Promise<SpacesLoad> {
   listening ??= listen<Changed>(CHANGED_EVENT, (event) => receive(event.payload));
   await listening;
   // Changes heard until the document arrives wait, and those it doesn't hold yet are applied after it.
@@ -176,7 +186,8 @@ export async function loadAll(): Promise<SpacesLoad> {
     const copy = await copyBrokenTabs(brokenTabs);
     return {
       data,
-      revision,
+      // The revision `data` was read at: changes heard meanwhile are shown, but not in it.
+      revision: opened.revision,
       recovered: opened.notice,
       brokenTabs: copy ? brokenTabs : [],
       brokenTabsCopy: copy,
@@ -185,11 +196,16 @@ export async function loadAll(): Promise<SpacesLoad> {
     if (!(error instanceof ShapeError)) throw error;
     const aside = await invoke<Aside>('spaces_move_aside', { reason: error.message });
     writesBlocked = aside.blocked;
+    // Another window moved it aside first, and may have saved Spaces since: they are read again.
+    if (aside.recovered === null) {
+      if (mayReload) return load(false);
+      throw error;
+    }
     adopt({}, aside.revision);
     return {
       data: { spaces: [], groups: [defaultGroup()], activeGroupId: null, states: new Map() },
-      revision,
-      recovered: aside.recovered ?? opened.notice,
+      revision: aside.revision,
+      recovered: aside.recovered,
       brokenTabs: [],
       brokenTabsCopy: null,
     };

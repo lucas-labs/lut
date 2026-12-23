@@ -21,6 +21,7 @@ import {
   type SpaceMeta,
   spacesDoc,
   type SpacesLoad,
+  spacesRevision,
   type SpaceState,
 } from './store';
 import { TOOLS_FOLLOW_DEFAULT } from './toolsFollow';
@@ -204,12 +205,18 @@ async function readStart(launch: Launch): Promise<{ load: SpacesLoad; start: Sta
     const load = await loadAll();
     reportSpacesLoad(load);
     const start = planStart(load, spacesDoc(), launch);
-    try {
-      await commitSpaces(start.ops, load.revision);
-      return { load, start };
-    } catch (error) {
-      if (!isStale(error) || attempt >= BOOT_ATTEMPTS) throw error;
+    if (start.ops.length === 0) {
+      // With nothing to save, the plan still must come from the document as it is now.
+      if (spacesRevision() === load.revision) return { load, start };
+    } else {
+      try {
+        await commitSpaces(start.ops, load.revision);
+        return { load, start };
+      } catch (error) {
+        if (!isStale(error)) throw error;
+      }
     }
+    if (attempt >= BOOT_ATTEMPTS) throw new Error('the Spaces kept changing while lut started');
   }
 }
 
@@ -230,17 +237,22 @@ export async function bootSpaces({ launchCwd, home }: Omit<Params, 'ready'>): Pr
     const launchArgDir = getLaunchArgDir() ?? null;
     const { load, start } = await readStart({ launchCwd, home, launchArgDir });
     const { states } = load.data;
-    const view = spacesView(spacesDoc(), {
-      spaces: start.kind === 'ephemeral' ? [start.ephemeral] : [],
-      archived: { spaces: [], states: new Map() },
-      groups: [],
-    });
+    const viewNow = () =>
+      spacesView(spacesDoc(), {
+        spaces: start.kind === 'ephemeral' ? [start.ephemeral] : [],
+        archived: { spaces: [], states: new Map() },
+        groups: [],
+      });
+    const view = viewNow();
     if (!view) return;
     const saved = view.spaces.filter((s) => s.ephemeral === undefined);
-    const hydrate = () =>
+    // The Spaces as they are when it runs: another window may have changed them while the folders were authorized.
+    const hydrate = () => {
+      const now = viewNow() ?? view;
       useSpaces
         .getState()
-        .hydrate(view.spaces, start.active, activeIndexes(states), view.archived, view.groups);
+        .hydrate(now.spaces, start.active, activeIndexes(states), now.archived, now.groups);
+    };
     setActiveSpaceForNewTabs(start.active);
 
     if (start.kind === 'first') {

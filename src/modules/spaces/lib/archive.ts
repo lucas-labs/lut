@@ -316,11 +316,14 @@ export async function unarchiveGroup(groupId: string): Promise<boolean> {
   });
   await authorizeDirs(restored, back);
   if (archivingGroups.has(groupId) || !isArchived()) return false;
-  useSpaces.getState().unarchiveGroup(groupId);
-  for (const space of back)
-    seedActiveTab(space.id, archived.states.get(space.id)?.activeTabIndex ?? 0);
+  // A Space deleted or archived on its own meanwhile stays out, with its tabs.
+  const comeBack = new Set(useSpaces.getState().unarchiveGroup(groupId));
+  for (const space of back) {
+    if (comeBack.has(space.id))
+      seedActiveTab(space.id, archived.states.get(space.id)?.activeTabIndex ?? 0);
+  }
   const { tabs, activeId, replaceTabs } = nav();
-  replaceTabs([...tabs, ...restored], activeId);
+  replaceTabs([...tabs, ...restored.filter((t) => comeBack.has(t.spaceId))], activeId);
   try {
     await flushSpacesStore();
   } catch (error) {

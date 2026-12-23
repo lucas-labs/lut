@@ -1,6 +1,6 @@
 /**
  * The operations that change the Spaces document, as the backend applies them
- * (`src-tauri/src/modules/spaces/doc.rs`). They know nothing about Spaces: they add, change, remove and reorder items
+ * (`src-tauri/src/modules/spaces/doc.rs`). They know nothing about Spaces: they add, change, remove, move and reorder items
  * of a list by id, and set top-level values.
  */
 
@@ -18,6 +18,8 @@ export type SpacesOp =
   | { op: 'patch'; list: ListKey; id: string; fields: Record<string, unknown> }
   /** Removes the item; a missing one is skipped. */
   | { op: 'remove'; list: ListKey; id: string }
+  /** Moves the item to the end of its list; a missing one is skipped. */
+  | { op: 'moveLast'; list: ListKey; id: string }
   /** Puts these items, in this order, in the places they hold; the others keep theirs. */
   | { op: 'reorder'; list: ListKey; ids: string[] }
   | { op: 'setState'; id: string; state: unknown }
@@ -69,6 +71,12 @@ function applyOne(doc: Record<string, unknown>, op: SpacesOp): void {
     case 'remove':
       doc[op.list] = listOf(doc, op.list).filter((item) => idOf(item) !== op.id);
       return;
+    case 'moveLast': {
+      const items = listOf(doc, op.list);
+      const moving = items.find((item) => idOf(item) === op.id);
+      if (moving !== undefined) doc[op.list] = [...items.filter((i) => i !== moving), moving];
+      return;
+    }
     case 'reorder': {
       const items = [...listOf(doc, op.list)];
       const places: number[] = [];

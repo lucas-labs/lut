@@ -109,6 +109,22 @@ describe('saving the ephemeral Space', () => {
     });
     expect(ids()).toEqual(['eph', 'a', 'b']);
   });
+
+  it('stays ephemeral with an edit made while it was being written, when the file is not', async () => {
+    let fail = (_error: Error) => {};
+    spacesBackend.beforeFlush.push(() => new Promise<void>((_resolve, reject) => (fail = reject)));
+    const saving = useSpaces.getState().save('eph');
+    await vi.waitFor(() => expect(spacesBackend.beforeFlush).toEqual([]));
+    useSpaces.getState().rename('eph', 'Renamed');
+    fail(new Error('disk full'));
+    await expect(saving).rejects.toThrow('disk full');
+    expect(useSpaces.getState().spaces[0]).toMatchObject({
+      id: 'eph',
+      name: 'Renamed',
+      ephemeral: { name: 'Scratch' },
+    });
+    expect(savedSpaces().map((s) => s.id)).toEqual(['a', 'b']);
+  });
 });
 
 describe('a Space edited in two windows', () => {
@@ -205,6 +221,27 @@ describe('archived Spaces in the Spaces store', () => {
     expect(spacesBackend.doc['state:a']).toEqual(state);
     useSpaces.getState().unarchive('a');
     expect(ids()).toEqual(['eph', 'b', 'a']);
+  });
+
+  it("unarchives it keeping another window's rename, and never brings back one it deleted", async () => {
+    spacesBackend.holding = true;
+    useSpaces.getState().unarchive('b');
+    spacesBackend.applyFrom('window-2', [
+      { op: 'patch', list: 'spaces', id: 'b', fields: { name: 'Theirs' } },
+    ]);
+    spacesBackend.release();
+    await Promise.resolve();
+    expect(savedSpaces().map((s) => [s.id, s.name, s.archived])).toEqual([
+      ['a', 'a', undefined],
+      ['b', 'Theirs', undefined],
+    ]);
+    useSpaces.getState().archive('b', { tabs: [], activeTabIndex: 0 });
+    spacesBackend.holding = true;
+    useSpaces.getState().unarchive('b');
+    spacesBackend.applyFrom('window-2', [{ op: 'remove', list: 'spaces', id: 'b' }]);
+    spacesBackend.release();
+    await Promise.resolve();
+    expect(savedSpaces().map((s) => s.id)).toEqual(['a']);
   });
 
   it('lets neither the ephemeral Space nor the last one be archived', () => {
