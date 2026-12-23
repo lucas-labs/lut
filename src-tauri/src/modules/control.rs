@@ -795,9 +795,12 @@ fn forward_to_frontend(
             state.forget(&id, dispatch);
             ControlResponse::failure(id, "frontend_timeout", "lut UI did not respond in time")
         }
-        Err(mpsc::RecvTimeoutError::Disconnected) => {
-            ControlResponse::failure(id, "frontend_unavailable", "lut UI response channel closed")
-        }
+        // The window closed or reloaded; its page may have acted on the request before it went.
+        Err(mpsc::RecvTimeoutError::Disconnected) => ControlResponse::failure(
+            id,
+            "frontend_unavailable",
+            "the lut window closed or reloaded before answering; the request may have run",
+        ),
     }
 }
 

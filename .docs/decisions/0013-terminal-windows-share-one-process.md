@@ -29,11 +29,12 @@ or overwrite the first.
   the last focused terminal window, or any ready one when none was focused yet. If that window does not answer requests
   (it is loading), the answer is `frontend_not_ready` and the caller retries; no other window answers for it. An answer
   (`control_respond`) is taken only from the window the request was sent to; a window that reloads or closes ends its
-  pending requests as unavailable. Agent decisions are answered only by the window they were sent to.
+  pending requests as unavailable, saying the request may have run, since its page may have acted on it first. Agent decisions are answered only by the window they were sent to.
 - **Saves.** `fs_write_file` takes `expected_mtime` and returns `{ kind: 'written', mtime }` or `{ kind: 'conflict' }`.
   With `expected_mtime`, an existing file whose mtime differs is left as it is; a missing file is written; without it
-  the write is unconditional (the editor's Overwrite). lut's writes are serialized, so two windows cannot both pass the
-  check. `fs:file-written` names the saving `window`; on a conflict nothing is written and no event is sent.
+  the write is unconditional (the editor's Overwrite). lut's writes are serialized, so each check sees the write before
+  it. The check is only as precise as the mtime, compared in milliseconds and stored more coarsely by some file
+  systems: a file written twice within one tick looks unchanged, and a second save over it passes. `fs:file-written` names the saving `window`; on a conflict nothing is written and no event is sent.
 - **Per-window state.** Search cancel keys are `"<window>:<key>"`; macOS presentation (occlusion, live resize) is kept
   per window, with the machine's sleep applied to every window.
 

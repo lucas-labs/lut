@@ -41,6 +41,13 @@ async function settle() {
   });
 }
 
+// Holds the next invoke open; the returned function resolves it.
+const deferred = () => {
+  let finish: (value: unknown) => void = () => {};
+  mocks.invoke.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  return (value: unknown) => act(async () => finish(value));
+};
+
 beforeEach(async () => {
   mocks.invoke.mockReset();
   mocks.invoke.mockResolvedValue({ kind: 'text', content: 'fn main() {}', size: 12, mtime: 1 });
@@ -186,11 +193,6 @@ describe('useDocument queued work', () => {
 
 describe('useDocument across a rename', () => {
   const writes = () => mocks.invoke.mock.calls.filter(([command]) => command === 'fs_write_file');
-  const deferred = () => {
-    let finish: (value: unknown) => void = () => {};
-    mocks.invoke.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
-    return (value: unknown) => act(async () => finish(value));
-  };
 
   it('drops a save queued for the old path, and the renamed document stays unsaved', async () => {
     const finishFirst = deferred();
@@ -251,5 +253,56 @@ describe('useDocument when a watcher reload follows another window save', () => 
     await act(async () => finishWatcher(disk));
     await settle();
     expect(mocks.toast.warning).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns when a save of its own lands over a reload that owed the warning', async () => {
+    act(() => current().onChange('fn main() { todo!() }'));
+    await settle();
+    const finishWrite = deferred();
+    let saved: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      saved = current().save();
+    });
+    await settle();
+    // Undone back to the saved text while the save is in flight: clean, so the reload runs.
+    act(() => current().onChange('fn main() {}'));
+    await settle();
+    const finishRead = deferred();
+    act(() => current().savedElsewhere());
+    await finishWrite({ kind: 'written', mtime: 5 });
+    expect(await saved).toBe(true);
+    await finishRead({ kind: 'text', content: 'fn other() {}', size: 13, mtime: 6 });
+    await settle();
+    expect(current().dirty).toBe(true);
+    expect(mocks.toast.warning).toHaveBeenCalledTimes(1);
+    expect(mocks.toast.warning.mock.calls[0][1].description).toContain('another lut window');
+  });
+});
+
+describe('useDocument when a read lands before the first load', () => {
+  it('drops the first load once a newer read showed the file', async () => {
+    const finishLoad = deferred();
+    act(() => root.render(createElement(Harness, { path: 'C:\\p\\b.rs' })));
+    mocks.invoke.mockResolvedValueOnce({ kind: 'text', content: 'fn newer() {}', size: 13, mtime: 4 });
+    act(() => current().savedElsewhere());
+    await settle();
+    expect(current().doc).toMatchObject({ content: 'fn newer() {}' });
+    act(() => current().onChange('fn edited() {}'));
+    await settle();
+    await finishLoad({ kind: 'text', content: 'fn older() {}', size: 13, mtime: 3 });
+    await settle();
+    expect(current().dirty).toBe(true);
+    expect(current().doc).toMatchObject({ content: 'fn newer() {}' });
+  });
+
+  it('still shows the first load when the newer read changed nothing', async () => {
+    const finishLoad = deferred();
+    act(() => root.render(createElement(Harness, { path: 'C:\\p\\b.rs' })));
+    act(() => current().savedElsewhere());
+    await settle();
+    expect(current().doc).toMatchObject({ status: 'loading' });
+    await finishLoad({ kind: 'text', content: 'fn b() {}', size: 9, mtime: 3 });
+    await settle();
+    expect(current().doc).toMatchObject({ status: 'ready', content: 'fn b() {}' });
   });
 });
